@@ -293,21 +293,43 @@ html[data-theme="dark"] tbody tr:hover td {
     background: var(--surface-2) !important;
 }
 
-.content-area input:not([type="checkbox"]):not([type="radio"]),
+.content-area input:not([type="checkbox"]):not([type="radio"]):not(.table-search input),
 .content-area select,
 .content-area textarea,
 .modal-card input:not([type="checkbox"]):not([type="radio"]),
 .modal-card select,
 .modal-card textarea,
+.search-select-trigger,
+.date-picker-trigger,
 html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="dark"] .content-area select,
 html[data-theme="dark"] .content-area textarea,
 html[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="dark"] .modal-card select,
-html[data-theme="dark"] .modal-card textarea {
+html[data-theme="dark"] .modal-card textarea,
+html[data-theme="dark"] .search-select-trigger,
+html[data-theme="dark"] .date-picker-trigger {
     background: var(--surface) !important;
     border: 1px solid var(--border) !important;
     color: var(--text) !important;
+    outline: none !important;
+}
+
+.content-area input:not([type="checkbox"]):not([type="radio"]):focus,
+.content-area select:focus,
+.content-area textarea:focus,
+.modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
+.modal-card select:focus,
+.modal-card textarea:focus,
+html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]):focus,
+html[data-theme="dark"] .content-area select:focus,
+html[data-theme="dark"] .content-area textarea:focus,
+html[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
+html[data-theme="dark"] .modal-card select:focus,
+html[data-theme="dark"] .modal-card textarea:focus {
+    outline: none !important;
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important;
 }
 
 .table-search,
@@ -317,11 +339,35 @@ html[data-theme="dark"] .table-search {
     color: var(--text) !important;
 }
 
+.table-search:focus-within,
+.topbar .top-search:focus-within,
+html[data-theme="dark"] .table-search:focus-within,
+html[data-theme="dark"] .topbar .top-search:focus-within {
+    border-color: var(--primary) !important;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important;
+}
+
 .content-area .table-search input,
-html[data-theme="dark"] .content-area .table-search input {
+.content-area .table-search input:focus,
+html[data-theme="dark"] .content-area .table-search input,
+html[data-theme="dark"] .content-area .table-search input:focus,
+.topbar .top-search input,
+.topbar .top-search input:focus,
+html[data-theme="dark"] .topbar .top-search input,
+html[data-theme="dark"] .topbar .top-search input:focus {
     background: transparent !important;
     border: 0 !important;
+    outline: none !important;
     box-shadow: none !important;
+    color: var(--text) !important;
+}
+
+.search-select-menu,
+.date-picker-popup,
+html[data-theme="dark"] .search-select-menu,
+html[data-theme="dark"] .date-picker-popup {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
     color: var(--text) !important;
 }
 
