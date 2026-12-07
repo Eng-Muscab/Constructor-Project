@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
-import DataTable, { Column } from "./DataTable";
-import { sheetFromColumns } from "./DataTable";
+import { createPortal } from "react-dom";
+import DataTable, { Column, sheetFromColumns } from "./DataTable";
 import Icon, { IconName } from "./Icon";
 import PageHead from "./PageHead";
 import { exportSheet, ExportFormat } from "../lib/spreadsheet";
@@ -29,10 +29,12 @@ type ConstructionTableProps<T extends { id: string }> = {
     error?: string;
 };
 
+type MenuCoords = { top?: number; bottom?: number; right: number };
+
 /**
  * Reusable Construction ERP table page shell:
  * combines PageHead (PDF/Excel/Print/Refresh/Add New), DataTable (looping columns & rows),
- * and a single `⋮` Action dropdown menu per row.
+ * and a single `⋮` Action dropdown menu per row rendered via Portal so it never clips.
  */
 export default function ConstructionTable<T extends { id: string }>({
     title,
@@ -52,12 +54,32 @@ export default function ConstructionTable<T extends { id: string }>({
 }: ConstructionTableProps<T>) {
     const viewRef = useRef<T[]>([]);
     const [openRowId, setOpenRowId] = useState<string | null>(null);
-    const menuContainerRef = useRef<HTMLDivElement | null>(null);
+    const [openItems, setOpenItems] = useState<RowActionItem[]>([]);
+    const [menuCoords, setMenuCoords] = useState<MenuCoords | null>(null);
+    const triggerRef = useRef<HTMLButtonElement | null>(null);
+    const menuRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
-        if (!openRowId) return;
+        if (!openRowId) {
+            setMenuCoords(null);
+            return;
+        }
+        const updatePosition = () => {
+            const rect = triggerRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const spaceBelow = window.innerHeight - rect.bottom;
+            const right = Math.max(12, window.innerWidth - rect.right);
+            if (spaceBelow < 160 && rect.top > 160) {
+                setMenuCoords({ bottom: window.innerHeight - rect.top + 6, right });
+            } else {
+                setMenuCoords({ top: rect.bottom + 6, right });
+            }
+        };
+        updatePosition();
+
         const onDocClick = (event: MouseEvent) => {
-            if (!menuContainerRef.current?.contains(event.target as Node)) {
+            const target = event.target as Node;
+            if (!triggerRef.current?.contains(target) && !menuRef.current?.contains(target)) {
                 setOpenRowId(null);
             }
         };
@@ -66,9 +88,13 @@ export default function ConstructionTable<T extends { id: string }>({
         };
         document.addEventListener("mousedown", onDocClick);
         document.addEventListener("keydown", onEsc);
+        window.addEventListener("resize", updatePosition);
+        window.addEventListener("scroll", updatePosition, true);
         return () => {
             document.removeEventListener("mousedown", onDocClick);
             document.removeEventListener("keydown", onEsc);
+            window.removeEventListener("resize", updatePosition);
+            window.removeEventListener("scroll", updatePosition, true);
         };
     }, [openRowId]);
 
@@ -114,47 +140,66 @@ export default function ConstructionTable<T extends { id: string }>({
                               if (!items.length) return null;
                               const isOpen = openRowId === row.id;
                               return (
-                                  <div
-                                      className="table-action-wrap"
-                                      ref={isOpen ? menuContainerRef : undefined}
-                                  >
+                                  <div className="table-action-wrap">
                                       <button
+                                          ref={isOpen ? triggerRef : undefined}
                                           type="button"
                                           className="table-action-dots"
                                           aria-label="Row actions"
                                           aria-expanded={isOpen}
                                           onClick={(e) => {
                                               e.stopPropagation();
-                                              setOpenRowId(isOpen ? null : row.id);
+                                              if (isOpen) {
+                                                  setOpenRowId(null);
+                                              } else {
+                                                  triggerRef.current = e.currentTarget;
+                                                  setOpenItems(items);
+                                                  setOpenRowId(row.id);
+                                              }
                                           }}
                                       >
                                           <Icon name="more" size={16} />
                                       </button>
-                                      {isOpen && (
-                                          <div className="control-menu table-action-menu" role="menu">
-                                              {items.map((item) => (
-                                                  <button
-                                                      key={item.label}
-                                                      type="button"
-                                                      role="menuitem"
-                                                      className={item.danger ? "is-danger" : undefined}
-                                                      onClick={() => {
-                                                          setOpenRowId(null);
-                                                          item.onClick();
-                                                      }}
-                                                  >
-                                                      {item.icon && <Icon name={item.icon} size={14} />}
-                                                      <span>{item.label}</span>
-                                                  </button>
-                                              ))}
-                                          </div>
-                                      )}
                                   </div>
                               );
                           }
                         : undefined
                 }
             />
+
+            {openRowId &&
+                menuCoords &&
+                createPortal(
+                    <div
+                        ref={menuRef}
+                        className="control-menu table-action-menu"
+                        role="menu"
+                        style={{
+                            position: "fixed",
+                            top: menuCoords.top,
+                            bottom: menuCoords.bottom,
+                            right: menuCoords.right,
+                            zIndex: 1200,
+                        }}
+                    >
+                        {openItems.map((item) => (
+                            <button
+                                key={item.label}
+                                type="button"
+                                role="menuitem"
+                                className={item.danger ? "is-danger" : undefined}
+                                onClick={() => {
+                                    setOpenRowId(null);
+                                    item.onClick();
+                                }}
+                            >
+                                {item.icon && <Icon name={item.icon} size={14} />}
+                                <span>{item.label}</span>
+                            </button>
+                        ))}
+                    </div>,
+                    document.body
+                )}
         </section>
     );
 }
