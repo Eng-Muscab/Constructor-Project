@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
+import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
@@ -71,6 +72,7 @@ const ProjectsPage: React.FC = () => {
     const [statusModalProject, setStatusModalProject] = useState<Project | null>(null);
     const [nextStatus, setNextStatus] = useState("active");
     const [statusReason, setStatusReason] = useState("");
+    const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -239,17 +241,21 @@ const ProjectsPage: React.FC = () => {
         }
     };
 
-    const handleArchive = async (id: string) => {
-        if (!window.confirm("Archive this project? It will be retained for audit history.")) return;
+    const handleArchive = async (reason: string) => {
+        if (!deleteTarget) return;
+        setSaving(true);
         setError("");
         try {
-            await axiosInstance.delete(`/construction/projects/${id}`);
+            await axiosInstance.delete(`/construction/projects/${deleteTarget.id}`, { data: { reason } });
             toast.success("Project archived successfully.");
+            setDeleteTarget(null);
             await loadData();
         } catch (err) {
             const msg = getErrorMessage(err);
             setError(msg);
             toast.error(msg);
+        } finally {
+            setSaving(false);
         }
     };
 
@@ -308,7 +314,7 @@ const ProjectsPage: React.FC = () => {
                             setError("");
                         },
                     },
-                    { label: "Archive", icon: "delete", danger: true, onClick: () => void handleArchive(row.id) },
+                    { label: "Archive", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
                 ]}
             />
 
@@ -419,6 +425,14 @@ const ProjectsPage: React.FC = () => {
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
+            <DeleteDialog
+                open={!!deleteTarget}
+                title="Archive Project"
+                message={`Are you sure you want to archive ${deleteTarget?.reference || ""} (${deleteTarget?.name || ""})? It will be retained in the audit history.`}
+                pending={saving}
+                onClose={() => setDeleteTarget(null)}
+                onDelete={(reason) => void handleArchive(reason)}
+            />
         </>
     );
 };

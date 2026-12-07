@@ -916,6 +916,20 @@ html[data-theme="dark"] .table-action-menu button.is-danger:hover {
     color: var(--danger) !important;
 }
 
+.btn-delete-confirm,
+html[data-theme="dark"] .btn-delete-confirm {
+    background: var(--danger) !important;
+    color: #ffffff !important;
+    border: 0 !important;
+}
+
+.btn-cancel,
+html[data-theme="dark"] .btn-cancel {
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--border) !important;
+}
+
 /* =========================================================
    Construction Dashboard KPI Cards & Charts
    ========================================================= */
