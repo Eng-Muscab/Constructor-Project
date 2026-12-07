@@ -9,6 +9,8 @@ import Unauthorized from "../pages/Unauthorized";
 const Home = lazy(() => import("../pages/Home"));
 const ConstructionDashboard = lazy(() => import("../pages/ConstructionDashboard"));
 const ConstructionReports = lazy(() => import("../pages/ConstructionReports"));
+const ProjectsPage = lazy(() => import("../pages/ProjectsPage"));
+const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
 const ConstructionResourcePage = lazy(() => import("../pages/ConstructionResourcePage"));
 const Login = lazy(() => import("../pages/Login"));
 const NotFound = lazy(() => import("../pages/NotFound"));
@@ -137,8 +139,6 @@ const schoolFeatureRoutes: RouteConfig[] = [
 ];
 
 const constructionResourcePermissions: Record<string, string> = {
-    projects: "projects",
-    "work-categories": "work categories",
     "material-categories": "material categories",
     materials: "materials",
     departments: "departments",
@@ -198,6 +198,18 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<Roles />),
         layout: "default",
         permissions: ["view roles"],
+    },
+    {
+        path: "/construction/projects",
+        element: page(<ProjectsPage />),
+        layout: "default",
+        permissions: ["view projects"],
+    },
+    {
+        path: "/construction/work-categories",
+        element: page(<WorkCategoriesPage />),
+        layout: "default",
+        permissions: ["view work categories"],
     },
     ...constructionFeatureRoutes,
     {
