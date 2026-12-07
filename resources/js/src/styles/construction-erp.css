@@ -838,6 +838,87 @@ html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
 }
 
 /* =========================================================
+   Reusable Table `⋮` Action Button & Dropdown Menu
+   ========================================================= */
+.table-action-wrap {
+    position: relative;
+    display: inline-flex;
+    justify-content: center;
+}
+
+.table-action-dots,
+html[data-theme="dark"] .table-action-dots {
+    display: grid !important;
+    place-items: center !important;
+    width: 34px !important;
+    height: 34px !important;
+    padding: 0 !important;
+    border: 1px solid var(--border) !important;
+    border-radius: 8px !important;
+    background: var(--surface) !important;
+    color: var(--text-muted) !important;
+    cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+}
+
+.table-action-dots:hover,
+html[data-theme="dark"] .table-action-dots:hover {
+    border-color: var(--primary) !important;
+    color: var(--primary) !important;
+    background: var(--primary-soft) !important;
+}
+
+.table-action-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    z-index: 80;
+    min-width: 155px;
+    padding: 6px;
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    background: var(--surface) !important;
+    box-shadow: 0 12px 28px rgb(4 17 31 / 18%);
+    display: grid;
+    gap: 2px;
+}
+
+.table-action-menu button,
+html[data-theme="dark"] .table-action-menu button {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    width: 100% !important;
+    min-height: 34px !important;
+    padding: 6px 10px !important;
+    border: 0 !important;
+    border-radius: 7px !important;
+    background: transparent !important;
+    color: var(--text) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    text-align: left !important;
+    cursor: pointer;
+}
+
+.table-action-menu button:hover,
+html[data-theme="dark"] .table-action-menu button:hover {
+    background: var(--surface-2) !important;
+    color: var(--primary) !important;
+}
+
+.table-action-menu button.is-danger,
+html[data-theme="dark"] .table-action-menu button.is-danger {
+    color: var(--danger) !important;
+}
+
+.table-action-menu button.is-danger:hover,
+html[data-theme="dark"] .table-action-menu button.is-danger:hover {
+    background: color-mix(in srgb, var(--danger) 12%, transparent) !important;
+    color: var(--danger) !important;
+}
+
+/* =========================================================
    Construction Dashboard KPI Cards & Charts
    ========================================================= */
 .construction-kpis {

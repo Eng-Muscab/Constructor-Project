@@ -1,12 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import DataTable, { Column, sheetFromColumns } from "../components/DataTable";
-import Icon from "../components/Icon";
+import ConstructionTable from "../components/ConstructionTable";
+import { Column } from "../components/DataTable";
 import Modal from "../components/Modal";
-import PageHead from "../components/PageHead";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
-import { exportSheet, ExportFormat } from "../lib/spreadsheet";
 import axiosInstance from "../utils/axios";
 import "./entity/EntityFormModal.css";
 
@@ -47,7 +45,6 @@ const WorkCategoriesPage: React.FC = () => {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-    const viewRef = useRef<WorkCategory[]>([]);
 
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -57,9 +54,7 @@ const WorkCategoriesPage: React.FC = () => {
         setLoading(true);
         setError("");
         try {
-            const res = await axiosInstance.get("/construction/work-categories", {
-                params: { per_page: 100 },
-            });
+            const res = await axiosInstance.get("/construction/work-categories", { params: { per_page: 100 } });
             setCategories(extractList(res));
         } catch (err) {
             setError(getErrorMessage(err));
@@ -183,44 +178,19 @@ const WorkCategoriesPage: React.FC = () => {
         }
     };
 
-    const handleExport = (format: ExportFormat) => {
-        const list = viewRef.current.length ? viewRef.current : categories;
-        exportSheet(format, "work-categories", "Work Categories", sheetFromColumns(columns, list));
-    };
-
     return (
-        <section className="construction-page">
-            <PageHead
+        <>
+            <ConstructionTable
                 title="Work Categories"
                 description="Organize construction scopes into top-level divisions and sub-categories."
-                onExport={handleExport}
-                onRefresh={() => void loadCategories()}
-            >
-                <button type="button" className="btn btn-primary" onClick={openCreate}>
-                    <Icon name="plus" size={16} /> Add New
-                </button>
-            </PageHead>
-
-            {error && !formOpen && (
-                <div role="alert" className="alert alert-danger" style={{ marginBottom: "1rem" }}>
-                    {error}
-                </div>
-            )}
-
-            <DataTable
-                title="Work Categories"
+                exportFileName="work-categories"
                 rows={categories}
                 columns={columns}
-                viewRef={viewRef}
-                searchPlaceholder="Search"
-                emptyText={loading ? "Loading work categories…" : "No work categories found."}
-                actions={(row) => (
-                    <div className="row-actions">
-                        <button type="button" title="Edit" aria-label="Edit work category" onClick={() => openEdit(row)}>
-                            <Icon name="edit" size={15} />
-                        </button>
-                    </div>
-                )}
+                loading={loading}
+                error={!formOpen ? error : ""}
+                onAddNew={openCreate}
+                onRefresh={() => void loadCategories()}
+                rowActions={(row) => [{ label: "Edit", icon: "edit", onClick: () => openEdit(row) }]}
             />
 
             <Modal
@@ -231,9 +201,7 @@ const WorkCategoriesPage: React.FC = () => {
                 onClose={() => setFormOpen(false)}
                 footer={
                     <>
-                        <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>
-                            Cancel
-                        </button>
+                        <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
                         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave()}>
                             {saving ? "Saving…" : "Save Category"}
                         </button>
@@ -243,12 +211,7 @@ const WorkCategoriesPage: React.FC = () => {
                 <div className="form-grid">
                     <label className="field full">
                         <span>Parent Division</span>
-                        <SearchSelect
-                            value={form.parent_id}
-                            choices={parentChoices}
-                            onChange={(val) => setForm({ ...form, parent_id: val })}
-                            placeholder="Select parent division"
-                        />
+                        <SearchSelect value={form.parent_id} choices={parentChoices} onChange={(val) => setForm({ ...form, parent_id: val })} placeholder="Select parent division" />
                     </label>
                     <label className="field">
                         <span>Code *</span>
@@ -276,25 +239,16 @@ const WorkCategoriesPage: React.FC = () => {
                     </label>
                     <label className="field full">
                         <span>Description</span>
-                        <textarea
-                            rows={2}
-                            value={form.description}
-                            onChange={(e) => setForm({ ...form, description: e.target.value })}
-                            placeholder="Enter scope description"
-                        />
+                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter scope description" />
                     </label>
                     <label className="field full" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                        <input
-                            type="checkbox"
-                            checked={form.is_active}
-                            onChange={(e) => setForm({ ...form, is_active: e.target.checked })}
-                        />
+                        <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
                         <span>Active category</span>
                     </label>
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
-        </section>
+        </>
     );
 };
 

@@ -1,13 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import DataTable, { Column, sheetFromColumns } from "../components/DataTable";
+import ConstructionTable from "../components/ConstructionTable";
+import { Column } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
-import Icon from "../components/Icon";
 import Modal from "../components/Modal";
-import PageHead from "../components/PageHead";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
-import { exportSheet, ExportFormat } from "../lib/spreadsheet";
 import axiosInstance from "../utils/axios";
 import "./entity/EntityFormModal.css";
 
@@ -26,10 +24,7 @@ type Project = {
     status: string;
 };
 
-type UserOption = {
-    id: number;
-    name: string;
-};
+type UserOption = { id: number; name: string };
 
 const STATUS_OPTIONS = ["planning", "active", "on_hold", "completed", "cancelled"] as const;
 
@@ -68,7 +63,6 @@ const ProjectsPage: React.FC = () => {
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-    const viewRef = useRef<Project[]>([]);
 
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -178,8 +172,7 @@ const ProjectsPage: React.FC = () => {
 
     const openCreate = () => {
         setEditingId(null);
-        const suggestedRef = `PRJ-${String(projects.length + 1).padStart(3, "0")}`;
-        setForm({ ...emptyForm(), reference: suggestedRef });
+        setForm({ ...emptyForm(), reference: `PRJ-${String(projects.length + 1).padStart(3, "0")}` });
         setFieldErrors({});
         setError("");
         setFormOpen(true);
@@ -281,43 +274,20 @@ const ProjectsPage: React.FC = () => {
         }
     };
 
-    const handleExport = (format: ExportFormat) => {
-        const list = viewRef.current.length ? viewRef.current : filteredProjects;
-        exportSheet(format, "projects-register", "Projects Register", sheetFromColumns(columns, list));
-    };
-
     return (
-        <section className="construction-page">
-            <PageHead
+        <>
+            <ConstructionTable
                 title="Projects"
                 description="Manage multi-site construction projects, managers, contracts, and status history."
-                onExport={handleExport}
-                onRefresh={() => void loadData()}
-            >
-                <button type="button" className="btn btn-primary" onClick={openCreate}>
-                    <Icon name="plus" size={16} /> Add New
-                </button>
-            </PageHead>
-
-            {error && !formOpen && !statusModalProject && (
-                <div role="alert" className="alert alert-danger" style={{ marginBottom: "1rem" }}>
-                    {error}
-                </div>
-            )}
-
-            <DataTable
-                title="Projects Register"
+                exportFileName="projects-register"
                 rows={filteredProjects}
                 columns={columns}
-                viewRef={viewRef}
-                searchPlaceholder="Search"
-                emptyText={loading ? "Loading projects…" : "No projects found."}
+                loading={loading}
+                error={!formOpen && !statusModalProject ? error : ""}
+                onAddNew={openCreate}
+                onRefresh={() => void loadData()}
                 filters={
-                    <select
-                        aria-label="Filter by status"
-                        value={statusFilter}
-                        onChange={(e) => setStatusFilter(e.target.value)}
-                    >
+                    <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
                         <option value="all">All Statuses</option>
                         {STATUS_OPTIONS.map((s) => (
                             <option key={s} value={s}>
@@ -326,34 +296,20 @@ const ProjectsPage: React.FC = () => {
                         ))}
                     </select>
                 }
-                actions={(row) => (
-                    <div className="row-actions">
-                        <button type="button" title="Edit" aria-label="Edit project" onClick={() => openEdit(row)}>
-                            <Icon name="edit" size={15} />
-                        </button>
-                        <button
-                            type="button"
-                            title="Change Status"
-                            aria-label="Change project status"
-                            onClick={() => {
-                                setStatusModalProject(row);
-                                setNextStatus(row.status || "active");
-                                setStatusReason("");
-                                setError("");
-                            }}
-                        >
-                            <Icon name="refresh" size={15} />
-                        </button>
-                        <button
-                            type="button"
-                            title="Archive"
-                            aria-label="Archive project"
-                            onClick={() => void handleArchive(row.id)}
-                        >
-                            <Icon name="delete" size={15} />
-                        </button>
-                    </div>
-                )}
+                rowActions={(row) => [
+                    { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
+                    {
+                        label: "Change Status",
+                        icon: "refresh",
+                        onClick: () => {
+                            setStatusModalProject(row);
+                            setNextStatus(row.status || "active");
+                            setStatusReason("");
+                            setError("");
+                        },
+                    },
+                    { label: "Archive", icon: "delete", danger: true, onClick: () => void handleArchive(row.id) },
+                ]}
             />
 
             <Modal
@@ -364,9 +320,7 @@ const ProjectsPage: React.FC = () => {
                 onClose={() => setFormOpen(false)}
                 footer={
                     <>
-                        <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>
-                            Cancel
-                        </button>
+                        <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
                         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave()}>
                             {saving ? "Saving…" : "Save Project"}
                         </button>
@@ -400,19 +354,11 @@ const ProjectsPage: React.FC = () => {
                     </label>
                     <label className="field">
                         <span>Client Name</span>
-                        <input
-                            value={form.client_name}
-                            onChange={(e) => setForm({ ...form, client_name: e.target.value })}
-                            placeholder="Enter client name"
-                        />
+                        <input value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} placeholder="Enter client name" />
                     </label>
                     <label className="field">
                         <span>Site Location</span>
-                        <input
-                            value={form.location}
-                            onChange={(e) => setForm({ ...form, location: e.target.value })}
-                            placeholder="Enter site location"
-                        />
+                        <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Enter site location" />
                     </label>
                     <label className="field">
                         <span>Project Manager</span>
@@ -425,51 +371,23 @@ const ProjectsPage: React.FC = () => {
                     </label>
                     <label className="field">
                         <span>Contract Amount</span>
-                        <input
-                            type="number"
-                            step="any"
-                            min="0"
-                            value={form.contract_amount}
-                            onChange={(e) => setForm({ ...form, contract_amount: e.target.value })}
-                            placeholder="e.g. 0.00"
-                        />
+                        <input type="number" step="any" min="0" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
                     </label>
                     <label className="field">
                         <span>Planned Start Date</span>
-                        <DatePicker
-                            value={form.planned_start_date}
-                            onChange={(val) => setForm({ ...form, planned_start_date: val })}
-                            placeholder="Select start date"
-                            ariaLabel="Planned Start Date"
-                        />
+                        <DatePicker value={form.planned_start_date} onChange={(val) => setForm({ ...form, planned_start_date: val })} placeholder="Select start date" ariaLabel="Planned Start Date" />
                     </label>
                     <label className="field">
                         <span>Planned End Date</span>
-                        <DatePicker
-                            value={form.planned_end_date}
-                            min={form.planned_start_date || undefined}
-                            onChange={(val) => setForm({ ...form, planned_end_date: val })}
-                            placeholder="Select end date"
-                            ariaLabel="Planned End Date"
-                        />
+                        <DatePicker value={form.planned_end_date} min={form.planned_start_date || undefined} onChange={(val) => setForm({ ...form, planned_end_date: val })} placeholder="Select end date" ariaLabel="Planned End Date" />
                     </label>
                     <label className="field">
                         <span>Currency</span>
-                        <input
-                            maxLength={3}
-                            value={form.currency_code}
-                            onChange={(e) => setForm({ ...form, currency_code: e.target.value.toUpperCase() })}
-                            placeholder="USD"
-                        />
+                        <input maxLength={3} value={form.currency_code} onChange={(e) => setForm({ ...form, currency_code: e.target.value.toUpperCase() })} placeholder="USD" />
                     </label>
                     <label className="field full">
                         <span>Description</span>
-                        <textarea
-                            rows={2}
-                            value={form.description}
-                            onChange={(e) => setForm({ ...form, description: e.target.value })}
-                            placeholder="Enter project scope and notes"
-                        />
+                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter project scope and notes" />
                     </label>
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
@@ -482,9 +400,7 @@ const ProjectsPage: React.FC = () => {
                 onClose={() => setStatusModalProject(null)}
                 footer={
                     <>
-                        <button type="button" className="btn btn-light" onClick={() => setStatusModalProject(null)}>
-                            Cancel
-                        </button>
+                        <button type="button" className="btn btn-light" onClick={() => setStatusModalProject(null)}>Cancel</button>
                         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleStatusSave()}>
                             {saving ? "Updating…" : "Update Status"}
                         </button>
@@ -494,26 +410,16 @@ const ProjectsPage: React.FC = () => {
                 <div className="form-grid">
                     <label className="field full">
                         <span>Project Status *</span>
-                        <SearchSelect
-                            value={nextStatus}
-                            choices={statusChoices}
-                            onChange={(val) => setNextStatus(val)}
-                            placeholder="Select status"
-                        />
+                        <SearchSelect value={nextStatus} choices={statusChoices} onChange={(val) => setNextStatus(val)} placeholder="Select status" />
                     </label>
                     <label className="field full">
                         <span>Reason / Audit Note</span>
-                        <textarea
-                            rows={2}
-                            value={statusReason}
-                            onChange={(e) => setStatusReason(e.target.value)}
-                            placeholder="Optional note for status history"
-                        />
+                        <textarea rows={2} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Optional note for status history" />
                     </label>
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
-        </section>
+        </>
     );
 };
 
