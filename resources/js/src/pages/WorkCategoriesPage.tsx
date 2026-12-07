@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import DataTable, { Column, sheetFromColumns } from "../components/DataTable";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
@@ -166,13 +167,17 @@ const WorkCategoriesPage: React.FC = () => {
         try {
             if (editingId === null) {
                 await axiosInstance.post("/construction/work-categories", payload);
+                toast.success("Work category saved successfully.");
             } else {
                 await axiosInstance.patch(`/construction/work-categories/${editingId}`, payload);
+                toast.success("Work category updated successfully.");
             }
             setFormOpen(false);
             await loadCategories();
         } catch (err) {
-            setError(getErrorMessage(err));
+            const msg = getErrorMessage(err);
+            setError(msg);
+            toast.error(msg);
         } finally {
             setSaving(false);
         }

@@ -753,6 +753,91 @@ html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
 }
 
 /* =========================================================
+   Centered System Alerts & Sonner Toasts (Save/Update/Delete)
+   ========================================================= */
+.alert,
+.bg-primary-transparent,
+.bg-success-transparent,
+.bg-warning-transparent,
+.bg-info-transparent,
+.bg-danger-transparent {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 0.85rem 1.15rem;
+    border-radius: 10px;
+    font-weight: 500;
+    font-size: 14px;
+    text-align: center;
+}
+
+.alert-primary,
+.bg-primary-transparent {
+    background: color-mix(in srgb, var(--primary) 12%, transparent) !important;
+    color: var(--primary) !important;
+    border: 1px solid color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.alert-success,
+.bg-success-transparent {
+    background: color-mix(in srgb, var(--success) 14%, transparent) !important;
+    color: var(--success) !important;
+    border: 1px solid color-mix(in srgb, var(--success) 30%, transparent);
+}
+
+.alert-warning,
+.bg-warning-transparent {
+    background: color-mix(in srgb, var(--warning) 14%, transparent) !important;
+    color: var(--warning) !important;
+    border: 1px solid color-mix(in srgb, var(--warning) 30%, transparent);
+}
+
+.alert-info,
+.bg-info-transparent {
+    background: color-mix(in srgb, var(--info) 12%, transparent) !important;
+    color: var(--info) !important;
+    border: 1px solid color-mix(in srgb, var(--info) 28%, transparent);
+}
+
+.alert-danger,
+.bg-danger-transparent {
+    background: color-mix(in srgb, var(--danger) 13%, transparent) !important;
+    color: var(--danger) !important;
+    border: 1px solid color-mix(in srgb, var(--danger) 28%, transparent);
+}
+
+[data-sonner-toaster][data-x-position="center"] [data-sonner-toast] {
+    border-radius: 10px !important;
+    font-weight: 500 !important;
+    box-shadow: 0 12px 28px rgb(4 17 31 / 18%) !important;
+}
+
+[data-sonner-toast][data-type="success"] {
+    background: color-mix(in srgb, var(--success) 14%, var(--surface)) !important;
+    border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border)) !important;
+    color: var(--success) !important;
+}
+
+[data-sonner-toast][data-type="error"] {
+    background: color-mix(in srgb, var(--danger) 14%, var(--surface)) !important;
+    border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--border)) !important;
+    color: var(--danger) !important;
+}
+
+[data-sonner-toast][data-type="warning"] {
+    background: color-mix(in srgb, var(--warning) 14%, var(--surface)) !important;
+    border: 1px solid color-mix(in srgb, var(--warning) 35%, var(--border)) !important;
+    color: var(--warning) !important;
+}
+
+[data-sonner-toast][data-type="info"] {
+    background: color-mix(in srgb, var(--info) 14%, var(--surface)) !important;
+    border: 1px solid color-mix(in srgb, var(--info) 35%, var(--border)) !important;
+    color: var(--info) !important;
+}
+
+/* =========================================================
    Construction Dashboard KPI Cards & Charts
    ========================================================= */
 .construction-kpis {

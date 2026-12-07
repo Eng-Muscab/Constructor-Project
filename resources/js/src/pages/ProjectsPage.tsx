@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import DataTable, { Column, sheetFromColumns } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
@@ -229,13 +230,17 @@ const ProjectsPage: React.FC = () => {
         try {
             if (editingId === null) {
                 await axiosInstance.post("/construction/projects", payload);
+                toast.success("Project saved successfully.");
             } else {
                 await axiosInstance.patch(`/construction/projects/${editingId}`, payload);
+                toast.success("Project updated successfully.");
             }
             setFormOpen(false);
             await loadData();
         } catch (err) {
-            setError(getErrorMessage(err));
+            const msg = getErrorMessage(err);
+            setError(msg);
+            toast.error(msg);
         } finally {
             setSaving(false);
         }
@@ -246,9 +251,12 @@ const ProjectsPage: React.FC = () => {
         setError("");
         try {
             await axiosInstance.delete(`/construction/projects/${id}`);
+            toast.success("Project archived successfully.");
             await loadData();
         } catch (err) {
-            setError(getErrorMessage(err));
+            const msg = getErrorMessage(err);
+            setError(msg);
+            toast.error(msg);
         }
     };
 
@@ -261,10 +269,13 @@ const ProjectsPage: React.FC = () => {
                 status: nextStatus,
                 reason: statusReason.trim() || null,
             });
+            toast.success("Project status updated successfully.");
             setStatusModalProject(null);
             await loadData();
         } catch (err) {
-            setError(getErrorMessage(err));
+            const msg = getErrorMessage(err);
+            setError(msg);
+            toast.error(msg);
         } finally {
             setSaving(false);
         }
