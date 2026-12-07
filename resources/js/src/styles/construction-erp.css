@@ -652,8 +652,14 @@ html[data-theme="dark"] .topbar .top-search input {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent);
 }
 
-.search-modal-input-box input,
-html[data-theme="dark"] .search-modal-input-box input {
+html[data-theme="dark"] .search-modal-input-box {
+    background: transparent !important;
+}
+
+.search-modal-card .search-modal-input-box input,
+.search-modal-card .search-modal-input-box input:focus,
+html[data-theme="dark"] .search-modal-card .search-modal-input-box input,
+html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
     flex: 1;
     min-width: 0;
     border: 0 !important;
