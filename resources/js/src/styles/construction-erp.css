@@ -301,7 +301,7 @@ html[data-theme="dark"] tbody tr:hover td {
 .modal-card textarea,
 .search-select-trigger,
 .date-picker-trigger,
-html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]),
+html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]):not(.table-search input),
 html[data-theme="dark"] .content-area select,
 html[data-theme="dark"] .content-area textarea,
 html[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]),
@@ -315,13 +315,13 @@ html[data-theme="dark"] .date-picker-trigger {
     outline: none !important;
 }
 
-.content-area input:not([type="checkbox"]):not([type="radio"]):focus,
+.content-area input:not([type="checkbox"]):not([type="radio"]):not(.table-search input):focus,
 .content-area select:focus,
 .content-area textarea:focus,
 .modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
 .modal-card select:focus,
 .modal-card textarea:focus,
-html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]):focus,
+html[data-theme="dark"] .content-area input:not([type="checkbox"]):not([type="radio"]):not(.table-search input):focus,
 html[data-theme="dark"] .content-area select:focus,
 html[data-theme="dark"] .content-area textarea:focus,
 html[data-theme="dark"] .modal-card input:not([type="checkbox"]):not([type="radio"]):focus,
@@ -332,9 +332,14 @@ html[data-theme="dark"] .modal-card textarea:focus {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important;
 }
 
-.table-search,
-html[data-theme="dark"] .table-search {
+.table-search {
     background: var(--surface) !important;
+    border: 1px solid var(--border) !important;
+    color: var(--text) !important;
+}
+
+html[data-theme="dark"] .table-search {
+    background: transparent !important;
     border: 1px solid var(--border) !important;
     color: var(--text) !important;
 }
@@ -347,8 +352,12 @@ html[data-theme="dark"] .topbar .top-search:focus-within {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 18%, transparent) !important;
 }
 
+.content-area .panel .table-search input,
+.content-area .panel .table-search input:focus,
 .content-area .table-search input,
 .content-area .table-search input:focus,
+html[data-theme="dark"] .content-area .panel .table-search input,
+html[data-theme="dark"] .content-area .panel .table-search input:focus,
 html[data-theme="dark"] .content-area .table-search input,
 html[data-theme="dark"] .content-area .table-search input:focus,
 .topbar .top-search input,
