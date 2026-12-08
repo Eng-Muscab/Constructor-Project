@@ -43,7 +43,7 @@ export default function FinanceDashboard() {
         { label: "Today's Collections", value: metrics.incomeToday, helper: "Receipts received today", icon: "money", tone: "success", link: "/finance/fees" },
         { label: "This Month's Collections", value: metrics.incomeMonth, helper: "Paid student receipts", icon: "chart", tone: "primary", link: "/finance/fees" },
         { label: "Outstanding Charges", value: metrics.outstanding, helper: "Still to be collected", icon: "receipt", tone: "warning", link: "/finance/charges" },
-        { label: "This Month's Expenses", value: metrics.expenseMonth, helper: "Approved school expenses", icon: "wallet", tone: "danger", link: "/expenses" },
+        { label: "This Month's Expenses", value: metrics.expenseMonth, helper: "Approved operating expenses", icon: "wallet", tone: "danger", link: "/expenses" },
         { label: "Expense Payments", value: metrics.paidExpensesMonth, helper: "Payments made this month", icon: "file", tone: "info", link: "/expenses/payments" },
         { label: "Pending Payroll", value: metrics.pendingPayroll, helper: "Unpaid salary entries", icon: "calendar", tone: "secondary", link: "/payroll" },
     ];

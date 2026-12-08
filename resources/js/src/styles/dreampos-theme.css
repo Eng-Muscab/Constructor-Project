@@ -88,7 +88,7 @@ select.table-input{background-image:url("data:image/svg+xml,%3csvg xmlns='http:/
 .table-tools button{height:38px;border:1px solid var(--dp-border);border-radius:5px;background:#fff;color:var(--dp-title);font-size:14px;font-weight:600;padding:0 12px;display:inline-flex;align-items:center;gap:6px}
 .dt-export{height:38px!important;min-height:38px!important}
 table{font-size:14px}
-.template-datatable th,.data-table th,.table thead th{height:auto;padding:12px 16px;background:var(--dp-light);border-bottom:1px solid var(--dp-border);color:var(--dp-title);font-size:14px;font-weight:600;text-transform:none;letter-spacing:0}
+.template-datatable th,.data-table th,.table thead th{height:auto;padding:12px 16px;background:var(--dp-light);border-bottom:1px solid var(--dp-border);color:var(--dp-title);font-size:14px;font-weight:700;text-transform:none;letter-spacing:0}
 .template-datatable td,.data-table td,.table td{height:auto;padding:12px 16px;border-bottom:1px solid var(--dp-border);color:var(--dp-body);font-size:14px;vertical-align:middle}
 .template-datatable tbody tr,.data-table tbody tr{height:auto}
 .template-datatable tbody tr:hover td{background:#fcfcfd}

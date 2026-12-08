@@ -866,9 +866,16 @@ html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
 }
 
 .construction-kpi-label {
+    display: inline-flex;
+    align-items: center;
+    gap: .45rem;
     color: var(--text-muted);
     font-size: .85rem;
     font-weight: 600;
+}
+
+.construction-kpi-label .ui-icon {
+    color: var(--primary);
 }
 
 .construction-kpi-badge {
@@ -1017,6 +1024,17 @@ html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
     gap: .65rem;
 }
 
+.construction-breakdown-list > section {
+    display: grid;
+    gap: .65rem;
+}
+
+.construction-breakdown-list > section h3 {
+    margin: .25rem 0 0;
+    color: var(--text-muted);
+    font-size: .82rem;
+}
+
 .construction-breakdown-item {
     display: grid;
     gap: .25rem;
@@ -1062,4 +1080,109 @@ html[data-theme="dark"] .search-modal-card .search-modal-input-box input:focus {
         grid-template-columns: 1fr;
         justify-items: center;
     }
+}
+
+.construction-kpis,
+.construction-analysis-metrics {
+    margin-bottom: 1.5rem;
+}
+
+.construction-analysis-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 1rem;
+}
+
+.construction-analysis-metrics a {
+    text-decoration: none;
+    transition: border-color .16s, box-shadow .16s;
+}
+
+.construction-analysis-metrics a:hover {
+    border-color: var(--primary);
+    box-shadow: 0 6px 20px rgb(10 37 64 / 10%);
+}
+
+.construction-data-warning {
+    margin-bottom: 1rem;
+    padding: .8rem 1rem;
+    border: 1px solid color-mix(in srgb, var(--warning) 45%, var(--border));
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--warning) 10%, var(--surface));
+    color: var(--text);
+}
+
+.construction-chart-card > p,
+.construction-svg-wrap > p {
+    color: var(--text-muted);
+}
+
+.construction-svg-wrap {
+    min-height: 190px;
+}
+
+.construction-chart-gridline {
+    stroke: var(--border);
+    stroke-dasharray: 4 4;
+}
+
+.construction-chart-axis,
+.construction-chart-value {
+    fill: var(--text-muted);
+    font-size: 11px;
+}
+
+.construction-chart-value {
+    fill: var(--text);
+    font-weight: 700;
+}
+
+.construction-data-table-wrap {
+    overflow-x: auto;
+}
+
+.construction-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--text);
+    font-size: .84rem;
+    text-align: left;
+}
+
+.construction-data-table th,
+.construction-data-table td {
+    padding: .7rem .55rem;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+}
+
+.construction-data-table th {
+    color: var(--text-muted);
+    font-size: .75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.construction-data-table td small {
+    display: block;
+    margin-top: .2rem;
+    color: var(--text-muted);
+}
+
+.construction-inventory-summary {
+    display: flex;
+    align-items: baseline;
+    gap: .65rem;
+    flex-wrap: wrap;
+}
+
+.construction-inventory-summary strong {
+    color: var(--text);
+    font-size: 2rem;
+}
+
+.construction-inventory-summary span,
+.construction-inventory-summary small {
+    color: var(--text-muted);
 }

@@ -204,7 +204,7 @@ export const STUDENTS_REPORTS: ReportDef[] = [
                     { label: "Male", value: rows.filter(s => s.gender === "Male").length, tone: "blue" },
                     { label: "Female", value: rows.filter(s => s.gender === "Female").length, tone: "violet" },
                     {
-                        label: "Share of School",
+                        label: "Share of Organization",
                         value: pct((rows.length / Math.max(1, activeTotal)) * 100, 0),
                         tone: "green",
                     },

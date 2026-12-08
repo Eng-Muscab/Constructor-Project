@@ -5,6 +5,8 @@ import axiosInstance from '../utils/axios';
 export interface Organization {
     id?: number;
     name: string;
+    tagline?: string | null;
+    brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
     logo_url?: string;
     logo_dark_url?: string;
@@ -31,6 +33,11 @@ export class OrganizationApi extends BaseApi<Organization> {
      */
     async getProfile(): Promise<Organization> {
         const response = await axiosInstance.get(`${this.endpoint}/profile`);
+        return response.data.data;
+    }
+
+    async getBranding(): Promise<Organization> {
+        const response = await axiosInstance.get(`${this.endpoint}/branding`);
         return response.data.data;
     }
 

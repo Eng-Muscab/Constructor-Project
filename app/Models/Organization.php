@@ -19,6 +19,8 @@ class Organization extends Model
      */
     protected $fillable = [
         'name',
+        'tagline',
+        'brand_display_mode',
         'founded_date',
         'logo_url',
         'logo_dark_url',

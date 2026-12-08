@@ -106,7 +106,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
 
     return <section className="panel school-table-panel template-datatable data-table">
         <div className="panel-toolbar dt-toolbar">
-            <div className="table-search"><Icon name="search" size={16}/><input value={search} onChange={e => setSearch(e.target.value)} placeholder={tr(searchPlaceholder)} aria-label={tr(searchPlaceholder)}/>{search && <button className="dt-clear" onClick={() => setSearch("")} aria-label={tr("Clear search")}><Icon name="close" size={12}/></button>}</div>
+            <div className="table-search"><input value={search} onChange={e => setSearch(e.target.value)} placeholder={tr(searchPlaceholder)} aria-label={tr(searchPlaceholder)}/>{search && <button className="dt-clear" onClick={() => setSearch("")} aria-label={tr("Clear search")}><Icon name="close" size={12}/></button>}</div>
             {filters && <div className="table-tools">{filters}</div>}
         </div>
         {selectable && selectedRows.length > 0 && <div className="dt-bulkbar"><span>{tr(`${selectedRows.length} selected`)}</span><button className="text-button" onClick={clear}>{tr("Clear selection")}</button><div>{bulkActions?.(selectedRows, clear)}</div></div>}
@@ -117,7 +117,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
                     {columns.map(column => <th key={column.key} className={`${column.className || ""} ${column.align ? `align-${column.align}` : ""}`}>
                         {column.sortable === false ? tr(column.header) : <button className={`dt-sort ${sort?.key === column.key ? sort.dir : ""}`} onClick={() => cycleSort(column.key)}>{tr(column.header)}<span aria-hidden="true"/></button>}
                     </th>)}
-                    {actions && <th className="dt-actions-head">{tr("Action")}</th>}
+                    {actions && <th className="dt-actions-head">{tr("Actions")}</th>}
                 </tr></thead>
                 <tbody>
                     {visible.map((row, index) => <tr

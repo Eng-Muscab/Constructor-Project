@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useForgotPassword, useLogin } from "../hooks/useAuth";
 import { useT } from "../lib/i18n";
 import Icon from "../components/Icon";
+import { useOptionalOrganization } from "../contexts/OrganizationContext";
 
 const REMEMBERED_EMAIL = "remembered_email";
 const THEME_STORAGE_KEY = "school-theme";
@@ -25,6 +26,10 @@ export default function Login() {
     const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
     const [theme, setTheme] = useState<"light" | "dark">(resolveLoginTheme);
     const { tr } = useT();
+    const organization = useOptionalOrganization()?.organization;
+    const logo = theme === "dark"
+        ? organization?.logo_dark_url || organization?.logo_url
+        : organization?.logo_url || organization?.logo_dark_url;
 
     // Login is outside AppShell, so it owns a visible appearance control too.
     useEffect(() => {
@@ -84,18 +89,20 @@ export default function Login() {
             </div>
             <section className="login-card" aria-labelledby="login-title">
                 <div className="login-brand">
-                    <span className="login-brand-mark" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
-                            <path d="M5 27V11L15 5V27" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M15 13L27 9V27" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
-                            <path d="M3 27H29" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"/>
-                            <rect x="8.5" y="13.5" width="3" height="3" rx="0.6" fill="currentColor"/>
-                            <rect x="8.5" y="19" width="3" height="3" rx="0.6" fill="currentColor"/>
-                            <rect x="19" y="15" width="3.5" height="3" rx="0.6" fill="currentColor"/>
-                            <rect x="19" y="20.5" width="3.5" height="3" rx="0.6" fill="currentColor"/>
-                        </svg>
-                    </span>
-                    <div><b>{tr("Build ERP")}</b><small>{tr("Construction Management")}</small></div>
+                    {logo
+                        ? <img className="login-brand-image" src={logo} alt=""/>
+                        : <span className="login-brand-mark" aria-hidden="true">
+                            <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                <path d="M5 27V11L15 5V27" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
+                                <path d="M15 13L27 9V27" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>
+                                <path d="M3 27H29" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"/>
+                                <rect x="8.5" y="13.5" width="3" height="3" rx="0.6" fill="currentColor"/>
+                                <rect x="8.5" y="19" width="3" height="3" rx="0.6" fill="currentColor"/>
+                                <rect x="19" y="15" width="3.5" height="3" rx="0.6" fill="currentColor"/>
+                                <rect x="19" y="20.5" width="3.5" height="3" rx="0.6" fill="currentColor"/>
+                            </svg>
+                        </span>}
+                    <div><b>{organization?.name || tr("Construction ERP")}</b><small>{organization?.tagline?.trim() || tr("Project Management")}</small></div>
                 </div>
                 <header className="login-heading">
                     <h1 id="login-title">{tr("Welcome back")}</h1>

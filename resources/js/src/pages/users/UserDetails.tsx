@@ -3,20 +3,35 @@ import { IUser } from "../../types";
 import { userCode } from "./userForm";
 
 /** Read-only profile view for a single user. */
-export default function UserDetails({ user, onBack }: { user: IUser; onBack: () => void }) {
+export default function UserDetails({ user, onBack, canEdit, onReset, onToggleAccess, isUpdatingAccess }: {
+    user: IUser;
+    onBack: () => void;
+    canEdit: boolean;
+    onReset: () => void;
+    onToggleAccess: () => void;
+    isUpdatingAccess: boolean;
+}) {
     const role = user.roles?.[0]?.name || "No Role";
+    const status = user.status || "active";
+    const active = status === "active";
     return <div className="record-details">
         <div className="details-heading">
             <div><h1>User Details</h1><p>Complete user account and contact information</p></div>
-            <button className="btn btn-light" onClick={onBack}>← Back to users</button>
+            <div className="details-heading-actions">
+                {canEdit && <>
+                    <button type="button" className="btn btn-light" onClick={onReset}>Reset Password</button>
+                    <button type="button" className="btn btn-light" onClick={onToggleAccess} disabled={isUpdatingAccess}>{active ? "Deactivate" : "Activate"}</button>
+                </>}
+                <button type="button" className="btn btn-light" onClick={onBack}>← Back to users</button>
+            </div>
         </div>
         <section className="details-profile panel">
             <div className="user-cell">
-                <img className="details-avatar" src={user.profile_image || "/assets/img/profiles/avatar-01.jpg"} alt=""/>
+                <img className="details-avatar" src={user.profile_image || "/assets/img/warehouse/avatar-01.png"} alt=""/>
                 <div><h2>{user.name}</h2><p>{userCode(user)} · {user.user_type || "Staff"}</p></div>
             </div>
             <div>
-                <span className={`status-pill ${user.status === "inactive" ? "inactive" : ""}`}><i/> {user.status || "Active"}</span>
+                <span className={`status-pill ${active ? "" : status === "suspended" ? "suspended" : "inactive"}`}><i/> {status}</span>
                 <small>Assigned role</small>
                 <b>{role}</b>
             </div>

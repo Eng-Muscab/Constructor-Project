@@ -146,54 +146,81 @@
     align-items: center;
 }
 
-/* User access categories use the same compact, horizontal tab treatment as the other modules. */
-.user-account-tools {
+/* Users list follows the compact DreamPOS table in the reference. */
+.users-page .template-datatable { margin: 0; border: 1px solid var(--dp-border, #e6eaed); border-radius: 8px; }
+.users-page .template-datatable .panel-toolbar { min-height: 68px; padding: 14px 19px; }
+.users-page .template-datatable .table-search {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 16px;
-    margin: 0 0 14px;
-    padding: 13px 16px;
-    border: 1px solid var(--school-card-border, #e4e8ee);
-    border-radius: 12px;
-    background: linear-gradient(100deg, rgba(255, 159, 67, .11), transparent 52%), var(--school-card-surface, #fff);
+    width: 200px;
+    max-width: 100%;
+    height: 36px;
+    padding: 0 9px;
+    gap: 7px;
+    border: 1px solid var(--dp-border, #e6eaed);
+    border-radius: 6px;
+    background: #fff;
+    color: #8a94a3;
 }
-.user-account-tools > div { display: grid; gap: 3px; }
-.user-account-tools b { color: var(--school-card-ink, #13213a); font-size: 14px; }
-.user-account-tools span { color: var(--school-card-muted, #68758a); font-size: 12px; }
-.user-account-tools .btn { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 7px; }
-.user-category-tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin: 0 0 14px;
+.users-page .template-datatable .table-search input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--dp-title, #212b36);
+    font-size: 12px;
 }
-.user-category-tabs button {
+.users-page .template-datatable .table-tools select {
+    width: 74px;
+    min-width: 74px;
+    height: 34px;
+    padding-left: 10px;
+    font-size: 12px;
+}
+.users-page .template-datatable th {
+    height: 40px;
+    padding: 8px 16px;
+    font-size: 13px;
+    font-weight: 700;
+}
+.users-page .template-datatable td {
+    height: 50px;
+    padding: 8px 16px;
+    font-size: 12px;
+}
+.users-page .template-datatable th:first-child,
+.users-page .template-datatable td:first-child { width: 48px; }
+.users-page .template-datatable th:nth-child(7) { width: 110px; }
+.users-page .template-datatable th:last-child { width: 220px; }
+.users-page .template-datatable td:last-child { text-align: right; }
+.users-page .template-datatable .row-actions { justify-content: flex-end; gap: 7px; }
+.users-page .template-datatable .row-actions button { width: 31px; height: 31px; padding: 7px; }
+.users-page .status-pill {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    min-height: 38px;
-    padding: 0 13px;
-    border: 1px solid #dfe5ec;
-    border-radius: 9px;
-    background: #fff;
-    color: #536277;
-    font: 600 13px inherit;
-    cursor: pointer;
+    gap: 5px;
+    min-height: 21px;
+    padding: 0 7px;
+    border-radius: 4px;
+    background: #65b879;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
 }
-.user-category-tabs button:hover { border-color: #fe9f43; color: #d87923; }
-.user-category-tabs button.active { border-color: #fe9f43; background: #fff2e6; color: #d87923; }
-.user-login { display: grid; gap: 2px; }
-.user-login small { color: #7b8798; font-size: 11px; }
-html[data-theme="dark"] .user-account-tools,
-html[data-theme="dark"] .user-category-tabs button { background: #1d2938; border-color: #3c4d61; }
-html[data-theme="dark"] .user-category-tabs button { color: #c5d0df; }
-html[data-theme="dark"] .user-category-tabs button.active { background: #332c25; border-color: #f0a75f; color: #ffc278; }
-html[data-theme="dark"] .user-login small { color: #aab7c7; }
+.users-page .status-pill i { width: 4px; height: 4px; border-radius: 50%; background: #fff; }
+.users-page .status-pill.inactive { background: #e31c28; }
+.users-page .status-pill.suspended { background: #eca74b; }
+.user-mode-pill { display: inline-flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
+.user-mode-pill i { width: 7px; height: 7px; border-radius: 50%; background: #9aa4b2; }
+.user-mode-pill.online { color: #479d62; }
+.user-mode-pill.online i { background: #5eb878; }
+.details-heading-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 @media (max-width: 700px) {
-    .user-account-tools { align-items: flex-start; flex-direction: column; }
-    .user-category-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+    .users-page .template-datatable .table-wrap { overflow-x: auto; }
+    .users-page .template-datatable table { min-width: 850px; }
+    .details-heading-actions { width: 100%; }
 }
 
 .module-tabs > a,

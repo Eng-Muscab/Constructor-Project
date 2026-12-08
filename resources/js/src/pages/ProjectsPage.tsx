@@ -287,7 +287,7 @@ const ProjectsPage: React.FC = () => {
     };
 
     return (
-        <section className="construction-page">
+        <section className="construction-page construction-page--table-only">
             <PageHead
                 title="Projects"
                 description="Manage multi-site construction projects, managers, contracts, and status history."

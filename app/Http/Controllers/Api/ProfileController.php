@@ -84,4 +84,29 @@ class ProfileController extends Controller
 
         return response()->json(['success' => true, 'profile_image' => $user->profile_image]);
     }
+
+    /**
+     * Remove the signed-in user's profile picture.
+     */
+    public function removeProfilePicture(Request $request)
+    {
+        $user = $request->user();
+        $storedPath = ltrim(str_replace('\\', '/', (string) $user->profile_image), '/');
+        $userImagePattern = '#^upload/profile_images/' . preg_quote((string) $user->id, '#') . '\.[a-z0-9]+$#i';
+
+        if (preg_match($userImagePattern, $storedPath)) {
+            $fullPath = public_path($storedPath);
+            if (is_file($fullPath) && ! unlink($fullPath)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'The profile picture could not be removed. Please try again.',
+                ], 500);
+            }
+        }
+
+        $user->profile_image = null;
+        $user->save();
+
+        return response()->json(['success' => true, 'profile_image' => null]);
+    }
 }

@@ -48,6 +48,21 @@ class ApiWorkflowTest extends TestCase
             ->getJson('/api/v1/school/activity')->assertOk();
     }
 
+    public function test_trash_requires_authentication_and_the_trash_permission(): void
+    {
+        $this->getJson('/api/v1/school/trash')->assertUnauthorized();
+
+        [$user, $branch] = $this->schoolUser([]);
+        Sanctum::actingAs($user);
+        $headers = ['X-Branch-Id' => (string) $branch->id];
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/school/trash')->assertForbidden();
+
+        $user->givePermissionTo(Permission::create(['name' => 'view trash items', 'guard_name' => 'web']));
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/school/trash')->assertOk();
+    }
+
     public function test_one_failed_batch_resource_does_not_discard_successful_resources(): void
     {
         [$user, $branch] = $this->schoolUser(['view levels', 'view broken resource']);

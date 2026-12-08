@@ -10,6 +10,8 @@ use Illuminate\Support\Arr;
 
 class UserController extends BaseController
 {
+    private const ONLINE_WINDOW_MINUTES = 5;
+
     protected $model = User::class;
 
     protected $searchableFields = ['name', 'email', 'username'];
@@ -80,8 +82,15 @@ class UserController extends BaseController
             default => null,
         };
 
+        $onlineSince = now()->subMinutes(self::ONLINE_WINDOW_MINUTES);
+        $now = now();
         $query = $this->applyApiFilters($query, $request, $this->searchableFields, $this->sortableFields, $this->defaultSortField, $this->defaultSortDirection)
-            ->with($this->relationships);
+            ->with($this->relationships)
+            ->withCount(['tokens as online_token_count' => fn ($tokens) => $tokens
+                ->where('last_used_at', '>=', $onlineSince)
+                ->where(fn ($activeTokens) => $activeTokens
+                    ->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', $now))]);
 
         return $this->paginateResponse($query, $request);
     }

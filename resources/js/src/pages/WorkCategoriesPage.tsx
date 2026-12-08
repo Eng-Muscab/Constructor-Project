@@ -189,7 +189,7 @@ const WorkCategoriesPage: React.FC = () => {
     };
 
     return (
-        <section className="construction-page">
+        <section className="construction-page construction-page--table-only">
             <PageHead
                 title="Work Categories"
                 description="Organize construction scopes into top-level divisions and sub-categories."

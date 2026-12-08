@@ -91,7 +91,7 @@ export default function StatusSettings() {
                     <select value={status} onChange={e => setStatus(e.target.value)} disabled={!selected}><option value="">{selected ? "Select status" : `Select a ${tab.singular.toLowerCase()} first`}</option>{options.map(o => <option key={o}>{o}</option>)}</select>
                     {selected && <small className="field-hint">{selected.name} is currently {selected.status}.</small>}
                 </label>
-                {kind !== "users" && <label className="field full"><span>Reason</span><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Optional, e.g. Transferred to another school"/></label>}
+                {kind !== "users" && <label className="field full"><span>Reason</span><input value={reason} onChange={e => setReason(e.target.value)} placeholder="Optional, e.g. Transferred from another organization"/></label>}
             </form>
         </Modal>
     </div>;

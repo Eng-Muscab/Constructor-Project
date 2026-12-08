@@ -35,6 +35,7 @@ import "./styles/auth-theme.css";
 import "./styles/rtl.css";
 import "./styles/construction-erp.css";
 import "./styles/construction-login.css";
+import "./styles/dreampos-shell.css";
 
 import { RouterProvider } from "react-router-dom";
 import router from "./router/index";
@@ -46,6 +47,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 
 import { setReduxStoreGetter } from "./utils/axios";
+import { OrganizationProvider } from "./contexts/OrganizationContext";
 const queryClient = new QueryClient({
     defaultOptions: {
         queries: {
@@ -63,7 +65,9 @@ root.render(
         <Suspense fallback={<div className="app-loading">Loading...</div>}>
             <Provider store={store}>
                 <QueryClientProvider client={queryClient}>
-                    <RouterProvider router={router} />
+                    <OrganizationProvider>
+                        <RouterProvider router={router} />
+                    </OrganizationProvider>
                     <Toaster richColors position="top-center" />
                 </QueryClientProvider>
             </Provider>

@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
+import { useOptionalOrganization } from "../contexts/OrganizationContext";
 import axiosInstance from "../utils/axios";
 
 type Question = { id: string; question: string; options: string[]; marks: number };
@@ -17,6 +18,7 @@ const clock = (seconds: number | null) => seconds === null ? "" : `${String(Math
 export default function OnlineExamRoom() {
     const { id } = useParams();
     const navigate = useNavigate();
+    const organization = useOptionalOrganization()?.organization;
     const [session, setSession] = useState<Session | null>(null);
     const [answers, setAnswers] = useState<Record<string, string>>({});
     const [remaining, setRemaining] = useState<number | null>(null);
@@ -86,7 +88,7 @@ export default function OnlineExamRoom() {
 
     return <main className="online-exam-blank">
         <header className="online-exam-room-header">
-            <div className="online-exam-room-brand"><span><Icon name="school" size={20}/></span><div><b>Al Masal School</b><small>Online Examination</small></div></div>
+            <div className="online-exam-room-brand"><span><Icon name="building" size={20}/></span><div><b>{organization?.name || "Construction ERP"}</b><small>Online Examination</small></div></div>
             <div className="online-exam-room-meta"><span>{session.paper.subject}</span><span className={`exam-timer ${remaining !== null && remaining < 300 ? "danger" : ""}`}><Icon name="clock" size={17}/>{timeEnded ? "Time ended" : `${clock(remaining)} remaining`}</span></div>
         </header>
         <section className="online-exam-room-shell">

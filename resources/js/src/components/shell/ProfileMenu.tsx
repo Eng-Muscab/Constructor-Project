@@ -19,11 +19,11 @@ export default function ProfileMenu() {
 
     return <div className="profile-wrap">
         <button className="profile-button header-profile avatar-only" title={user?.name || "User"} aria-label="Open user menu" onClick={() => setProfileOpen(!profileOpen)}>
-            <img src={user?.profile_image || "/assets/img/profiles/avatar-01.jpg"} alt={user?.name || "User"}/>
+            <img src={user?.profile_image || "/assets/img/warehouse/avatar-01.png"} alt={user?.name || "User"}/>
         </button>
         {profileOpen && <div className="profile-menu dreampos-profile">
             <div className="profile-summary">
-                <img src={user?.profile_image || "/assets/img/profiles/avatar-01.jpg"} alt=""/>
+                <img src={user?.profile_image || "/assets/img/warehouse/avatar-01.png"} alt=""/>
                 <div><b>{user?.name || "Admin User"}</b><small>{user?.roles?.[0]?.name || "Administrator"}</small></div>
             </div>
             <button onClick={() => { setProfileOpen(false); navigate("/profile"); }}><Icon name="user" size={15}/> {tr("My Profile")}</button>

@@ -28,7 +28,7 @@ export const studentsModule: EntityConfig = {
         { key: "newAddressArea", label: "New Address Area", required: true, list: false, import: false, placeholder: "e.g. Wardhiigley", visibleWhen: values => values.addressMode === "New Address" },
         { key: "admissionDate", label: "Admission Date", tableLabel: "A. Date", type: "date", default: () => todayIso() },
         { key: "admissionType", label: "Admission Type", required: true, type: "select", options: ["New", "Transfer"], default: "New", filter: true, aliases: ["admission type", "student type", "new or transfer"] },
-        { key: "previousSchool", label: "Previous School", list: false, placeholder: "e.g. Al-Nour School", visibleWhen: values => values.admissionType === "Transfer", aliases: ["previous school", "former school", "school from"] },
+        { key: "previousSchool", label: "Previous Institution", list: false, placeholder: "e.g. Previous organization", visibleWhen: values => values.admissionType === "Transfer", aliases: ["previous school", "former school", "school from"] },
         { key: "hasDisability", label: "Has Disability", required: true, type: "select", options: ["No", "Yes"], default: "No", filter: true, aliases: ["disability", "has disability", "special needs"] },
         { key: "disabilityDetails", label: "Disability Type", type: "select", options: ["Physical", "Visual", "Hearing", "Speech & Language", "Intellectual", "Learning", "Psychosocial", "Multiple", "Other"], list: false, visibleWhen: values => values.hasDisability === "Yes", aliases: ["disability type", "disability details", "special needs type"] },
         { key: "studentCategory", label: "Student Category", required: true, type: "select", options: ["Regular", "Refugee"], default: "Regular", filter: true, aliases: ["student category", "refugee status", "refugee"] },
@@ -50,7 +50,7 @@ export const studentsModule: EntityConfig = {
         if (parent) { row.guardian = String(parent.name); row.guardianPhone = String(parent.phone); }
         const address = db.addresses.find(a => a.id === row.addressId);
         if (address) row.address = addressLabel(address);
-        if (row.admissionType === "Transfer" && !String(row.previousSchool || "").trim()) return ["Previous School is required for a transfer student."];
+        if (row.admissionType === "Transfer" && !String(row.previousSchool || "").trim()) return ["Previous Institution is required for a transfer student."];
         if (row.hasDisability === "Yes" && !String(row.disabilityDetails || "").trim()) return ["Select a disability type, or select No."];
         return [];
     },

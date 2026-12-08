@@ -1,29 +1,34 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
 import axiosInstance from "../utils/axios";
+import Avatar from "../components/Avatar";
+import Icon from "../components/Icon";
+import Modal from "../components/Modal";
+import "./construction-resource-people.css";
 
 type Field = {
     key: string;
     label: string;
-    type?: "text" | "number" | "date" | "email" | "checkbox";
+    type?: "text" | "number" | "date" | "email" | "checkbox" | "select";
     required?: boolean;
+    options?: { label: string; value: string }[];
 };
 
 type ResourceDefinition = {
     title: string;
+    description?: string;
     fields: Field[];
     columns: string[];
     archive?: boolean;
 };
 
 const RESOURCES: Record<string, ResourceDefinition> = {
-    departments: { title: "Departments", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
+    departments: { title: "Departments", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["name", "code", "is_active", "created_at"] },
     projects: { title: "Projects", fields: [{ key: "reference", label: "Project reference", required: true }, { key: "name", label: "Project name", required: true }, { key: "client_name", label: "Client" }, { key: "location", label: "Location" }, { key: "planned_start_date", label: "Planned start", type: "date" }, { key: "planned_end_date", label: "Planned end", type: "date" }, { key: "contract_amount", label: "Contract amount", type: "number" }, { key: "currency_code", label: "Currency" }, { key: "manager_user_id", label: "Manager user ID", type: "number" }, { key: "description", label: "Description" }], columns: ["reference", "name", "client_name", "status", "planned_start_date"], archive: true },
     "work-categories": { title: "Work categories", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
     "material-categories": { title: "Material categories", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }], columns: ["code", "name"] },
     materials: { title: "Materials", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "unit", label: "Unit", required: true }, { key: "material_category_id", label: "Category ID", type: "number" }, { key: "reorder_level", label: "Reorder level", type: "number" }, { key: "default_unit_cost", label: "Default unit cost", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "unit", "reorder_level", "is_active"], archive: true },
     positions: { title: "Positions", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department ID", type: "number" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
-    employees: { title: "Employees", fields: [{ key: "employee_no", label: "Employee number", required: true }, { key: "first_name", label: "First name", required: true }, { key: "last_name", label: "Last name", required: true }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "department_id", label: "Department ID", type: "number" }, { key: "position_id", label: "Position ID", type: "number" }, { key: "hire_date", label: "Hire date", type: "date" }, { key: "user_id", label: "User ID", type: "number" }], columns: ["employee_no", "first_name", "last_name", "phone", "status"], archive: true },
+    employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "employee_no", label: "Employee number", required: true }, { key: "first_name", label: "First name", required: true }, { key: "last_name", label: "Last name", required: true }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "department_id", label: "Department", type: "select" }, { key: "position_id", label: "Designation", type: "select" }, { key: "hire_date", label: "Hire date", type: "date" }, { key: "user_id", label: "User ID", type: "number" }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"], archive: true },
     suppliers: { title: "Suppliers", fields: [{ key: "supplier_code", label: "Supplier code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "tax_number", label: "Tax number" }, { key: "address", label: "Address" }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
     warehouses: { title: "Warehouses", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "project_id", label: "Project ID", type: "number" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
     equipment: { title: "Equipment", fields: [{ key: "asset_no", label: "Asset number", required: true }, { key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "status"], archive: true },
@@ -38,57 +43,132 @@ const RESOURCES: Record<string, ResourceDefinition> = {
 };
 
 const emptyForm = (fields: Field[]): Record<string, string | boolean> =>
-    Object.fromEntries(fields.map((field) => [field.key, field.type === "checkbox" ? true : ""]));
+    Object.fromEntries(fields.map((field) => [field.key, field.type === "checkbox" ? true : field.type === "select" ? field.options?.[0]?.value || "" : ""]));
 
 const errorMessage = (error: unknown): string => {
     if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
     return "The request could not be completed.";
 };
 
-const ConstructionResourcePage: React.FC = () => {
-    const { resource = "" } = useParams();
+type ResourceRow = Record<string, unknown>;
+
+const responseRows = (response: unknown): ResourceRow[] => {
+    if (!response || typeof response !== "object") return [];
+    const data = (response as { data?: unknown }).data;
+    if (!data || typeof data !== "object") return [];
+    const rows = (data as { data?: unknown }).data;
+    return Array.isArray(rows) ? rows.filter((row): row is ResourceRow => !!row && typeof row === "object") : [];
+};
+
+const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) => {
     const definition = RESOURCES[resource];
     const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+    const [relatedRows, setRelatedRows] = useState<{ employees: ResourceRow[]; positions: ResourceRow[]; departments: ResourceRow[] }>({ employees: [], positions: [], departments: [] });
     const [form, setForm] = useState<Record<string, string | boolean>>({});
     const [editingId, setEditingId] = useState<number | null>(null);
     const [search, setSearch] = useState("");
+    const [statusFilter, setStatusFilter] = useState("");
+    const [designationFilter, setDesignationFilter] = useState("");
+    const [page, setPage] = useState(1);
+    const [perPage, setPerPage] = useState(10);
+    const [totalRows, setTotalRows] = useState(0);
+    const [selected, setSelected] = useState<Set<number>>(new Set());
+    const [displayMode, setDisplayMode] = useState<"list" | "grid">("list");
     const [error, setError] = useState("");
+    const [relatedError, setRelatedError] = useState("");
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
+    const [viewingRow, setViewingRow] = useState<Record<string, unknown> | null>(null);
+    const [archiveTarget, setArchiveTarget] = useState<ResourceRow | null>(null);
+    const [archiving, setArchiving] = useState(false);
+    const [archiveError, setArchiveError] = useState("");
 
     const endpoint = useMemo(() => `/construction/${resource}`, [resource]);
+
+    useEffect(() => {
+        setRows([]);
+        setPage(1);
+        setSelected(new Set());
+        setDisplayMode("list");
+    }, [resource]);
+
+    useEffect(() => {
+        if (resource !== "employees" && resource !== "departments") {
+            setRelatedRows({ employees: [], positions: [], departments: [] });
+            setRelatedError("");
+            return;
+        }
+
+        let current = true;
+        setRelatedError("");
+        const employeeRequest = axiosInstance.get("/construction/employees", { params: { per_page: 100 } });
+        const positionRequest = axiosInstance.get("/construction/positions", { params: { per_page: 100 } });
+        const departmentRequest = resource === "employees"
+            ? axiosInstance.get("/construction/departments", { params: { per_page: 100 } })
+            : Promise.resolve(null);
+
+        void Promise.all([employeeRequest, positionRequest, departmentRequest])
+            .then(([employeeResponse, positionResponse, departmentResponse]) => {
+                if (!current) return;
+                setRelatedRows({
+                    employees: responseRows(employeeResponse),
+                    positions: responseRows(positionResponse),
+                    departments: departmentResponse ? responseRows(departmentResponse) : [],
+                });
+            })
+            .catch((requestError: unknown) => {
+                if (current) setRelatedError(errorMessage(requestError));
+            });
+
+        return () => { current = false; };
+    }, [resource]);
 
     const loadRows = useCallback(async () => {
         if (!definition) return;
         setLoading(true);
         setError("");
         try {
-            const response = await axiosInstance.get(endpoint, { params: { per_page: 100, search: search || undefined } });
-            setRows(Array.isArray(response.data?.data) ? response.data.data : []);
+            const statusKey = resource === "departments" ? "is_active" : "status";
+            const response = await axiosInstance.get(endpoint, { params: { per_page: perPage, page, search: search || undefined, [statusKey]: statusFilter || undefined, position_id: resource === "employees" ? designationFilter || undefined : undefined } });
+            const resultRows = Array.isArray(response.data?.data) ? response.data.data : [];
+            setRows(resultRows);
+            setTotalRows(Number(response.data?.total ?? resultRows.length));
         } catch (requestError) {
             setError(errorMessage(requestError));
         } finally {
             setLoading(false);
         }
-    }, [definition, endpoint, search]);
+    }, [definition, endpoint, search, page, perPage, resource, statusFilter, designationFilter]);
 
     useEffect(() => {
         void loadRows();
     }, [loadRows]);
+    useEffect(() => { setPage(1); }, [search, perPage, statusFilter, designationFilter]);
 
     if (!definition) return <section className="card"><h1>Unknown construction module</h1></section>;
 
+    const singularTitle = definition.title.replace(/ies$/, "y").replace(/s$/, "");
+    const formFields = definition.fields.map((field) => {
+        if (resource === "employees" && field.key === "department_id") {
+            return { ...field, options: [{ label: "Select department", value: "" }, ...relatedRows.departments.map((row) => ({ label: String(row.name ?? ""), value: String(row.id) }))] };
+        }
+        if (resource === "employees" && field.key === "position_id") {
+            return { ...field, options: [{ label: "Select designation", value: "" }, ...relatedRows.positions.map((row) => ({ label: String(row.title ?? ""), value: String(row.id) }))] };
+        }
+        return field;
+    });
+
     const openCreate = () => {
         setEditingId(null);
-        setForm(emptyForm(definition.fields));
+        setForm(emptyForm(formFields));
         setFormOpen(true);
         setError("");
     };
 
     const openEdit = (row: Record<string, unknown>) => {
         setEditingId(Number(row.id));
-        setForm(Object.fromEntries(definition.fields.map((field) => {
+        setForm(Object.fromEntries(formFields.map((field) => {
             const value = row[field.key];
             return [field.key, field.type === "checkbox" ? Boolean(value) : value == null ? "" : String(value)];
         })));
@@ -101,7 +181,7 @@ const ConstructionResourcePage: React.FC = () => {
         setSaving(true);
         setError("");
         const payload = Object.fromEntries(Object.entries(form).map(([key, value]) => {
-            const field = definition.fields.find((item) => item.key === key);
+            const field = formFields.find((item) => item.key === key);
             return [key, field?.type === "number" ? (value === "" ? null : Number(value)) : value === "" ? null : value];
         }));
         try {
@@ -116,81 +196,285 @@ const ConstructionResourcePage: React.FC = () => {
         }
     };
 
-    const archive = async (id: number) => {
-        if (!window.confirm("Archive this record? It will be retained for audit history.")) return;
-        setError("");
+    const archive = async () => {
+        if (!archiveTarget) return;
+        setArchiving(true);
+        setArchiveError("");
         try {
-            await axiosInstance.delete(`${endpoint}/${id}`);
+            await axiosInstance.delete(`${endpoint}/${Number(archiveTarget.id)}`);
+            setArchiveTarget(null);
             await loadRows();
         } catch (requestError) {
-            setError(errorMessage(requestError));
+            setArchiveError(errorMessage(requestError));
+        } finally {
+            setArchiving(false);
         }
     };
 
+    const totalPages = Math.max(1, Math.ceil(totalRows / perPage));
+    const visibleRows = rows;
+    const isEmployees = resource === "employees";
+    const isDepartments = resource === "departments";
+    const columns = isEmployees
+        ? ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"]
+        : isDepartments
+            ? ["name", "head", "members", "total_members", "created_at", "is_active"]
+            : definition.columns;
+    const positionNames = new Map(relatedRows.positions.map((row) => [Number(row.id), String(row.title ?? "")]));
+    const departmentNames = new Map(relatedRows.departments.map((row) => [Number(row.id), String(row.name ?? "")]));
+    const employeeName = (row: ResourceRow) => `${row.first_name ?? ""} ${row.last_name ?? ""}`.trim();
+    const departmentEmployees = (row: ResourceRow) => relatedRows.employees.filter((employee) => Number(employee.department_id) === Number(row.id));
+    const departmentHead = (row: ResourceRow) => {
+        const members = departmentEmployees(row);
+        return members.find((employee) => /manager|maareeye/i.test(positionNames.get(Number(employee.position_id)) ?? "")) ?? members[0];
+    };
+    const employeeStats = {
+        total: relatedRows.employees.length,
+        active: relatedRows.employees.filter((row) => row.status === "active").length,
+        inactive: relatedRows.employees.filter((row) => row.status === "inactive" || row.status === "terminated").length,
+        newJoiners: relatedRows.employees.filter((row) => {
+            if (typeof row.hire_date !== "string") return false;
+            const joined = new Date(row.hire_date).getTime();
+            return Number.isFinite(joined) && joined >= Date.now() - 30 * 24 * 60 * 60 * 1000;
+        }).length,
+    };
+    const employeeColumns = ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"];
+    const departmentColumns = ["name", "head", "members", "total_members", "created_at", "is_active"];
+    const columnLabel = (column: string) => ({
+        employee_no: "ID",
+        first_name: "Employee",
+        position_id: isEmployees ? "Designation" : "Position",
+        department_id: "Department",
+        head: "HOD",
+        members: "Members",
+        total_members: "Total Members",
+        created_at: "Created On",
+        is_active: "Status",
+    }[column] ?? column.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()));
+    const departmentMemberNames = (row: ResourceRow) => departmentEmployees(row).map(employeeName).filter(Boolean);
+    const isActiveValue = (value: unknown) => value === true || value === 1 || value === "1";
+    const toggleRow = (id: number) => setSelected(current => {
+        const next = new Set(current);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
+    const toggleVisible = () => setSelected(current => {
+        const next = new Set(current);
+        const allSelected = visibleRows.length > 0 && visibleRows.every(row => next.has(Number(row.id)));
+        visibleRows.forEach(row => allSelected ? next.delete(Number(row.id)) : next.add(Number(row.id)));
+        return next;
+    });
+    const csvValue = (row: ResourceRow, column: string): string => {
+        if (isEmployees && column === "first_name") return employeeName(row);
+        if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) ?? "";
+        if (isEmployees && column === "department_id") return departmentNames.get(Number(row.department_id)) ?? "";
+        if (isDepartments && column === "head") {
+            const head = departmentHead(row);
+            return head ? employeeName(head) : "";
+        }
+        if (isDepartments && column === "members") return departmentMemberNames(row).join(", ");
+        if (isDepartments && column === "total_members") return String(departmentEmployees(row).length);
+        return String(row[column] ?? "");
+    };
+    const exportCsv = () => {
+        const exportColumns = isEmployees ? employeeColumns : isDepartments ? departmentColumns : definition.columns;
+        const csv = [exportColumns.map(columnLabel).join(","), ...rows.map(row => exportColumns.map(key => `"${csvValue(row, key).replaceAll('"', '""')}"`).join(","))].join("\r\n");
+        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `${resource}.csv`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+    };
+    const formatCell = (row: Record<string, unknown>, column: string) => {
+        if (isEmployees && column === "first_name") {
+            const name = employeeName(row);
+            return <div className="userimgname construction-person"><Avatar name={name}/><b>{name || "—"}</b></div>;
+        }
+        if (isEmployees && column === "employee_no") return <span className="record-id">{String(row[column] ?? "—")}</span>;
+        if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) || "—";
+        if (isEmployees && column === "department_id") return departmentNames.get(Number(row.department_id)) || "—";
+        if (isDepartments && column === "head") {
+            const head = departmentHead(row);
+            return head
+                ? <div className="userimgname construction-person"><Avatar name={employeeName(head)}/><b>{employeeName(head)}</b></div>
+                : "—";
+        }
+        if (isDepartments && column === "members") {
+            const members = departmentEmployees(row);
+            return <div className="department-member-stack">{members.slice(0, 4).map((member) => <Avatar key={String(member.id)} name={employeeName(member)} size="sm"/>)}{members.length > 4 && <span className="department-member-more">+{members.length - 4}</span>}</div>;
+        }
+        if (isDepartments && column === "total_members") return String(departmentEmployees(row).length).padStart(2, "0");
+        if (column === "status" || column === "is_active") {
+            const active = column === "is_active" ? isActiveValue(row[column]) : String(row[column]).toLowerCase() === "active";
+            const label = column === "is_active" ? (active ? "Active" : "Inactive") : String(row[column] ?? "—").replaceAll("_", " ");
+            const statusClass = active ? "" : row.status === "on_leave" ? "pending" : "inactive";
+            return <span className={`status-pill ${statusClass}`}><i/> {label}</span>;
+        }
+        if (column === "created_at" || column.endsWith("_date")) {
+            const date = row[column] ? new Date(String(row[column])) : null;
+            return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
+        }
+        return row[column] == null || row[column] === "" ? "—" : String(row[column]);
+    };
+
     return (
-        <section className="card construction-page">
+        <section className="construction-page construction-page--flat">
             <header className="construction-page__header">
                 <div>
                     <h1>{definition.title}</h1>
-                    <p>Company-scoped records. Changes are recorded in the audit log.</p>
+                    <p>{definition.description || `Manage your ${definition.title.toLowerCase()}`}</p>
                 </div>
-                <button type="button" className="btn btn-primary" onClick={openCreate}>Add {definition.title.replace(/s$/, "")}</button>
+                <div className="construction-page__header-actions">
+                    {(isEmployees || isDepartments) && <div className="construction-view-toggle" aria-label="Choose layout">
+                        <button type="button" className={`construction-tool-button ${displayMode === "list" ? "active" : ""}`} title="List view" aria-label="List view" onClick={() => setDisplayMode("list")}><Icon name="menu" size={16}/></button>
+                        <button type="button" className={`construction-tool-button ${displayMode === "grid" ? "active" : ""}`} title="Grid view" aria-label="Grid view" onClick={() => setDisplayMode("grid")}><Icon name="dashboard" size={16}/></button>
+                    </div>}
+                    <ul className="table-top-head construction-table-actions">
+                        <li><button type="button" title="Print or save as PDF" aria-label="Print or save as PDF" onClick={() => window.print()}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>
+                        <li><button type="button" title="Export CSV for Excel" aria-label="Export CSV for Excel" onClick={exportCsv}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>
+                        <li><button type="button" title="Refresh records" aria-label="Refresh records" onClick={() => void loadRows()}><Icon name="refresh" size={16}/></button></li>
+                    </ul>
+                    <button type="button" className="btn btn-primary construction-add-button" onClick={openCreate}><Icon name="plus" size={16}/> Add {singularTitle}</button>
+                </div>
             </header>
 
-            <div className="construction-page__toolbar">
-                <input aria-label="Search records" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={`Search ${definition.title.toLowerCase()}…`} />
-                <button type="button" className="btn btn-light" onClick={() => void loadRows()}>Search</button>
+            {isEmployees && <div className="employee-summary">
+                <article className="employee-summary-card employee-summary-card--total"><span>Total Employee</span><strong>{employeeStats.total}</strong><Icon name="users" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--active"><span>Active</span><strong>{employeeStats.active}</strong><Icon name="user" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--inactive"><span>Inactive</span><strong>{employeeStats.inactive}</strong><Icon name="user" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--new"><span>New Joiners</span><strong>{employeeStats.newJoiners}</strong><Icon name="user" size={22}/></article>
+            </div>}
+
+            <div className="construction-data-card panel school-table-panel data-table template-datatable">
+            <div className="construction-page__toolbar dt-toolbar">
+                <label className="construction-page__search table-search"><input aria-label="Search records" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void loadRows(); }} placeholder="Search"/>{search && <button type="button" className="dt-clear" onClick={() => setSearch("")} aria-label="Clear search"><Icon name="close" size={12}/></button>}</label>
+                <div className="construction-page__filters table-tools filter-inline">
+                    {isEmployees && <select aria-label="Filter by designation" value={designationFilter} onChange={event => setDesignationFilter(event.target.value)}><option value="">All designations</option>{relatedRows.positions.map(position => <option key={String(position.id)} value={String(position.id)}>{String(position.title ?? "")}</option>)}</select>}
+                    {(isEmployees || isDepartments) && <select aria-label={`Filter ${definition.title.toLowerCase()} by status`} value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">All statuses</option>{isEmployees ? <><option value="active">Active</option><option value="inactive">Inactive</option><option value="on_leave">On leave</option><option value="terminated">Terminated</option></> : <><option value="1">Active</option><option value="0">Inactive</option></>}</select>}
+                </div>
             </div>
 
-            {error && <div role="alert" className="alert alert-danger">{error}</div>}
-            {loading ? <p>Loading records…</p> : (
-                <div className="table-responsive">
+            {(error || relatedError) && <div role="alert" className="alert alert-danger">{error || relatedError}</div>}
+            {loading ? <p>Loading records…</p> : (isEmployees || isDepartments) && displayMode === "grid" ? (
+                <div className={isEmployees ? "people-card-grid employee-card-grid" : "people-card-grid department-card-grid"}>
+                    {visibleRows.map((row) => {
+                        if (isEmployees) {
+                            const name = employeeName(row);
+                            const position = positionNames.get(Number(row.position_id)) || "—";
+                            const department = departmentNames.get(Number(row.department_id)) || "—";
+                            return <article className="people-demo-card employee-demo-card" key={String(row.id)}>
+                                <label className="people-card-check"><input type="checkbox" checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))} aria-label={`Select ${name}`}/></label>
+                                <details className="people-card-menu"><summary aria-label={`Actions for ${name}`}><Icon name="more" size={18}/></summary><div>
+                                    <button type="button" onClick={() => setViewingRow(row)}><Icon name="eye" size={14}/> View</button>
+                                    <button type="button" onClick={() => openEdit(row)}><Icon name="edit" size={14}/> Edit</button>
+                                    {definition.archive && <button type="button" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={14}/> Archive</button>}
+                                </div></details>
+                                <Avatar name={name} size="xl"/>
+                                <span className="employee-card-id">EMP ID : {String(row.employee_no ?? "—")}</span>
+                                <strong>{name || "—"}</strong>
+                                <span className="employee-card-designation">{position}</span>
+                                <div className="employee-card-meta"><div><b>Joined</b><span>{row.hire_date ? new Date(String(row.hire_date)).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—"}</span></div><div><b>Department</b><span>{department}</span></div></div>
+                                <span className={`status-pill ${row.status === "active" ? "" : row.status === "on_leave" ? "pending" : "inactive"}`}><i/> {String(row.status ?? "—").replaceAll("_", " ")}</span>
+                            </article>;
+                        }
+
+                        const head = departmentHead(row);
+                        const members = departmentEmployees(row);
+                        return <article className="people-demo-card department-demo-card" key={String(row.id)}>
+                            <label className="people-card-check"><input type="checkbox" checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))} aria-label={`Select ${String(row.name ?? "department")}`}/></label>
+                            <span className="department-card-code">{String(row.code ?? "")}</span>
+                            <strong>{String(row.name ?? "—")}</strong>
+                            <div className="department-card-head">{head ? <><Avatar name={employeeName(head)} size="sm"/><span><b>{employeeName(head)}</b><small>Head of department</small></span></> : "No department head assigned"}</div>
+                            <div className="department-card-meta"><span>{members.length} members</span><span>{isActiveValue(row.is_active) ? "Active" : "Inactive"}</span></div>
+                            <button type="button" className="department-card-edit" onClick={() => openEdit(row)}><Icon name="edit" size={14}/> Edit department</button>
+                        </article>;
+                    })}
+                    {!visibleRows.length && <div className="construction-empty"><Icon name="search" size={22}/><b>No {definition.title.toLowerCase()} found</b><span>Try another search or add a record to get started.</span></div>}
+                </div>
+            ) : (
+                <div className="table-wrap">
                     <table className="table">
-                        <thead><tr>{definition.columns.map((column) => <th key={column}>{column.replaceAll("_", " ")}</th>)}<th>Actions</th></tr></thead>
+                        <thead><tr><th className="construction-check-column"><input type="checkbox" aria-label="Select all rows on page" checked={visibleRows.length > 0 && visibleRows.every(row => selected.has(Number(row.id)))} onChange={toggleVisible}/></th>{columns.map((column) => <th key={column}>{columnLabel(column)}</th>)}<th className="construction-actions-heading">Actions</th></tr></thead>
                         <tbody>
-                            {rows.map((row) => (
+                            {visibleRows.map((row) => (
                                 <tr key={String(row.id)}>
-                                    {definition.columns.map((column) => <td key={column}>{row[column] == null ? "—" : String(row[column])}</td>)}
-                                    <td>
-                                        <button type="button" className="btn btn-sm btn-light" onClick={() => openEdit(row)}>Edit</button>
-                                        {definition.archive && <button type="button" className="btn btn-sm btn-outline-danger" onClick={() => void archive(Number(row.id))}>Archive</button>}
-                                    </td>
+                                    <td className="construction-check-column"><input type="checkbox" aria-label={`Select row ${row.id}`} checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))}/></td>
+                                    {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
+                                    <td><div className="row-actions construction-row-actions">
+                                        {isEmployees && <button type="button" title="View employee" aria-label="View employee" onClick={() => setViewingRow(row)}><Icon name="eye" size={15}/></button>}
+                                        <button type="button" title="Edit record" aria-label="Edit record" onClick={() => openEdit(row)}><Icon name="edit" size={15}/></button>
+                                        {definition.archive && <button type="button" className="danger" title="Archive record" aria-label="Archive record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
+                                    </div></td>
                                 </tr>
                             ))}
-                            {!rows.length && <tr><td colSpan={definition.columns.length + 1}>No records found.</td></tr>}
+                            {!rows.length && <tr><td className="construction-empty" colSpan={columns.length + 2}><Icon name="search" size={22}/><b>No {definition.title.toLowerCase()} found</b><span>Try another search or add a record to get started.</span></td></tr>}
                         </tbody>
                     </table>
                 </div>
             )}
+            <footer className="construction-page__pagination datatable-footer"><div>Row Per Page <select aria-label="Rows per page" value={perPage} onChange={event => setPerPage(Number(event.target.value))}>{[10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}</select> Entries <span className="dt-range">{totalRows ? `${(page - 1) * perPage + 1}–${Math.min(page * perPage, totalRows)} / ${totalRows}` : "0 / 0"}</span></div><div className="construction-page__pages circle-pagination dt-pages"><button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>‹</button><b>{page}</b><button type="button" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>›</button></div></footer>
+            </div>
 
-            {formOpen && (
-                <div className="construction-modal-backdrop" role="presentation">
-                    <form className="construction-modal" onSubmit={save}>
-                        <h2>{editingId === null ? `Create ${definition.title}` : `Edit ${definition.title}`}</h2>
-                        {definition.fields.map((field) => (
-                            <label className="construction-field" key={field.key}>
-                                <span>{field.label}{field.required ? " *" : ""}</span>
-                                {field.type === "checkbox" ? (
-                                    <input type="checkbox" checked={Boolean(form[field.key])} onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.checked }))} />
-                                ) : (
-                                    <input
-                                        type={field.type || "text"}
-                                        required={field.required}
-                                        step={field.type === "number" ? "any" : undefined}
-                                        value={String(form[field.key] ?? "")}
-                                        onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
-                                    />
-                                )}
-                            </label>
-                        ))}
-                        {error && <div role="alert" className="alert alert-danger">{error}</div>}
-                        <footer>
-                            <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
-                            <button type="submit" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
-                        </footer>
-                    </form>
-                </div>
-            )}
+            <Modal
+                open={formOpen}
+                title={`${editingId === null ? "Add" : "Edit"} ${singularTitle}`}
+                onClose={() => setFormOpen(false)}
+                size={formFields.length > 6 ? "wide" : "normal"}
+                footer={<>
+                    <button type="button" className="btn btn-cancel" onClick={() => setFormOpen(false)}>Cancel</button>
+                    <button type="submit" form="construction-resource-form" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : editingId === null ? `Add ${singularTitle}` : "Save changes"}</button>
+                </>}
+            >
+                <form id="construction-resource-form" className="clean-form form-grid construction-resource-form" onSubmit={save}>
+                    {formFields.map((field) => {
+                        const isLongText = ["description", "notes", "address"].includes(field.key);
+                        return <label className={`field${isLongText ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`} key={field.key}>
+                            <span>{field.label}{field.required && <i>*</i>}</span>
+                            {field.type === "checkbox" ? (
+                                <input type="checkbox" checked={Boolean(form[field.key])} onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.checked }))} />
+                            ) : field.type === "select" ? (
+                                <select required={field.required} value={String(form[field.key] ?? "")} onChange={event => setForm(current => ({ ...current, [field.key]: event.target.value }))}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+                            ) : isLongText ? (
+                                <textarea required={field.required} value={String(form[field.key] ?? "")} onChange={event => setForm(current => ({ ...current, [field.key]: event.target.value }))} rows={3}/>
+                            ) : (
+                                <input
+                                    type={field.type || "text"}
+                                    required={field.required}
+                                    step={field.type === "number" ? "any" : undefined}
+                                    value={String(form[field.key] ?? "")}
+                                    onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
+                                />
+                            )}
+                        </label>;
+                    })}
+                    {error && <div role="alert" className="alert alert-danger">{error}</div>}
+                </form>
+            </Modal>
+            <Modal
+                open={!!viewingRow}
+                title={`${singularTitle} Details`}
+                onClose={() => setViewingRow(null)}
+                footer={<>
+                    <button type="button" className="btn btn-cancel" onClick={() => setViewingRow(null)}>Close</button>
+                    <button type="button" className="btn btn-primary" onClick={() => { if (!viewingRow) return; const row = viewingRow; setViewingRow(null); openEdit(row); }}>Edit {singularTitle}</button>
+                </>}
+            >
+                {viewingRow && <div className="construction-record-grid">{formFields.map(field => <div key={field.key}><small>{field.label}</small><b>{field.type === "checkbox" ? (viewingRow[field.key] ? "Active" : "Inactive") : field.key === "position_id" ? positionNames.get(Number(viewingRow[field.key])) || "—" : field.key === "department_id" ? departmentNames.get(Number(viewingRow[field.key])) || "—" : String(viewingRow[field.key] ?? "—")}</b></div>)}</div>}
+            </Modal>
+            <Modal
+                open={!!archiveTarget}
+                title={`Delete ${singularTitle}`}
+                subtitle={`Are you sure you want to delete this ${singularTitle.toLowerCase()}? It will be retained for audit history.`}
+                variant="confirm"
+                onClose={() => { if (!archiving) setArchiveTarget(null); }}
+                footer={<>
+                    <button type="button" className="btn btn-cancel" onClick={() => setArchiveTarget(null)} disabled={archiving}>Cancel</button>
+                    <button type="button" className="btn btn-primary" onClick={() => void archive()} disabled={archiving}>{archiving ? "Deleting…" : "Yes, Delete"}</button>
+                </>}
+            >
+                {archiveError && <div role="alert" className="alert alert-danger">{archiveError}</div>}
+            </Modal>
         </section>
     );
 };

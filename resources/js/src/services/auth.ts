@@ -132,6 +132,10 @@ export const authService = {
         });
     },
 
+    removeProfilePicture: async () => {
+        return await axiosInstance.delete("/auth/profile-picture");
+    },
+
     changePassword: async (data: {
         current_password: string;
         new_password: string;

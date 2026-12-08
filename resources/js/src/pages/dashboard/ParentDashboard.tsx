@@ -177,7 +177,7 @@ export default function ParentDashboard() {
                     </span>
                     <h1>{tr(`Welcome, ${parentName}`)}</h1>
                     <p>
-                        {tr("Announcements for parents and the school community")}
+                        {tr("Announcements for your organization and its members")}
                         {data.parent?.phone ? ` • ${data.parent.phone}` : ""}.
                     </p>
                 </div>
@@ -382,8 +382,8 @@ export default function ParentDashboard() {
                             <Icon name="bell" size={16} />
                         </span>
                         <div>
-                            <h5>{tr("School Notices")}</h5>
-                            <p>{tr("Announcements for parents and the school community")}</p>
+                            <h5>{tr("Organization Notices")}</h5>
+                            <p>{tr("Announcements for your organization and its members")}</p>
                         </div>
                     </div>
                     <Link to="/parent/notices">{tr("All notices")}</Link>
@@ -402,7 +402,7 @@ export default function ParentDashboard() {
                             ))}
                         </div>
                     ) : (
-                        <p className="empty-note">{tr("No active school notices at the moment.")}</p>
+                        <p className="empty-note">{tr("No active organization notices at the moment.")}</p>
                     )}
                 </div>
             </section>
