@@ -4,6 +4,8 @@ import { organizationApi } from '../services/organization';
 export interface Organization {
     id?: number;
     name: string;
+    tagline?: string | null;
+    brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
     logo_url?: string;
     logo_dark_url?: string;
@@ -35,7 +37,16 @@ interface OrganizationContextType {
 }
 
 const OrganizationContext = createContext<OrganizationContextType | undefined>(undefined);
-const BRAND_CACHE_KEY = 'school-brand-profile:v1';
+const BRAND_CACHE_KEY = 'construction-brand-profile:v1';
+const DEFAULT_BRAND = {
+    primary: '#fe9f43',
+    secondary: '#172033',
+    sidebarActiveBg: '#fff0e6',
+    sidebarActiveText: '#ff8a61',
+};
+const validColor = (value: string | undefined, fallback: string) => value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+const darkerColor = (hex: string) => `#${[1, 3, 5].map(start => Math.round(parseInt(hex.slice(start, start + 2), 16) * 0.88).toString(16).padStart(2, '0')).join('')}`;
+const assetUrl = (url: string) => /^https?:\/\//i.test(url) || url.startsWith('/') ? url : `/${url}`;
 
 const cachedOrganization = (): Organization | null => {
     try {
@@ -69,13 +80,11 @@ export const OrganizationProvider: React.FC<OrganizationProviderProps> = ({ chil
     const loadOrganization = async () => {
         setLoading(true);
         try {
-            const data = await organizationApi.getProfile();
+            const data = await organizationApi.getBranding();
             setOrganizationState(data);
-            try { localStorage.setItem(BRAND_CACHE_KEY, JSON.stringify(data)); } catch { /* storage unavailable */ }
             setError(null);
-        } catch (error: any) {
-            setError(error.message || 'Failed to load organization');
-            console.log('Failed to load organization data, using defaults');
+        } catch (error) {
+            setError(error instanceof Error ? error.message : 'Failed to load organization branding');
         } finally {
             setLoading(false);
         }
@@ -133,16 +142,26 @@ export const OrganizationProvider: React.FC<OrganizationProviderProps> = ({ chil
         if (organization) {
             const colors = organization.brand_colors || {};
             const root = document.documentElement;
-            root.style.setProperty("--primary", colors.primary || "#ff6b35");
-            root.style.setProperty("--primary-dark", colors.primary || "#e95724");
-            root.style.setProperty("--secondary", colors.secondary || "#172033");
-            root.style.setProperty("--nav", colors.secondary || "#172033");
-            root.style.setProperty("--sidebar-active-bg", colors.sidebar_active_bg || "#fff0e6");
-            root.style.setProperty("--sidebar-active-text", colors.sidebar_active_text || "#ff8a61");
-            // Update page title with organization name
-            if (organization.name) {
-                document.title = organization.name;
-            }
+            const primary = validColor(colors.primary, DEFAULT_BRAND.primary);
+            const primaryHover = darkerColor(primary);
+            const secondary = validColor(colors.secondary, DEFAULT_BRAND.secondary);
+            const activeBg = validColor(colors.sidebar_active_bg, DEFAULT_BRAND.sidebarActiveBg);
+            const activeText = validColor(colors.sidebar_active_text, DEFAULT_BRAND.sidebarActiveText);
+            root.style.setProperty("--primary", primary);
+            root.style.setProperty("--primary-dark", primaryHover);
+            root.style.setProperty("--primary-hover", primaryHover);
+            root.style.setProperty("--primary-soft", activeBg);
+            root.style.setProperty("--dp-primary", primary);
+            root.style.setProperty("--dp-primary-hover", primaryHover);
+            root.style.setProperty("--dp-accent", primary);
+            root.style.setProperty("--dp-secondary", secondary);
+            root.style.setProperty("--secondary", secondary);
+            root.style.setProperty("--sidebar", secondary);
+            root.style.setProperty("--nav", secondary);
+            root.style.setProperty("--sidebar-active-bg", activeBg);
+            root.style.setProperty("--sidebar-active-text", activeText);
+            document.title = organization.name || 'Construction ERP';
+            try { localStorage.setItem(BRAND_CACHE_KEY, JSON.stringify(organization)); } catch { /* storage unavailable */ }
 
             // Update favicon
             const updateFavicon = (iconUrl: string | null | undefined) => {
@@ -168,14 +187,14 @@ export const OrganizationProvider: React.FC<OrganizationProviderProps> = ({ chil
                     const link = document.createElement('link');
                     link.rel = 'icon';
                     link.type = mimeType;
-                    link.href = iconUrl.startsWith('/') ? iconUrl : `/${iconUrl}`;
+                    link.href = assetUrl(iconUrl);
                     document.head.appendChild(link);
 
                     // Also add as shortcut icon for better browser compatibility
                     const shortcutLink = document.createElement('link');
                     shortcutLink.rel = 'shortcut icon';
                     shortcutLink.type = mimeType;
-                    shortcutLink.href = iconUrl.startsWith('/') ? iconUrl : `/${iconUrl}`;
+                    shortcutLink.href = assetUrl(iconUrl);
                     document.head.appendChild(shortcutLink);
                 }
             };

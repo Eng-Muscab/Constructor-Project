@@ -10,12 +10,13 @@ type Props = {
     breadcrumb?: string;
     /** DreamPOS "table-top-head" tools: download PDF, download Excel, print. */
     onExport?: (format: ExportFormat) => void;
+    includePrint?: boolean;
     onRefresh?: () => void;
     children?: React.ReactNode;
 };
 
 /** DreamPOS page header: title + subtitle on the left, export / print / refresh tools and page buttons on the right. */
-export default function PageHead({ title, description, onExport, onRefresh, children }: Props) {
+export default function PageHead({ title, description, onExport, includePrint = true, onRefresh, children }: Props) {
     const { tr } = useT();
 
     return <div className="page-header no-print">
@@ -26,7 +27,7 @@ export default function PageHead({ title, description, onExport, onRefresh, chil
            
             {onExport && <li><button onClick={() => onExport("xlsx")} title={tr("Download Excel")} aria-label={tr("Download Excel")}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>}
           
-            {onExport && <li><button onClick={() => onExport("print")} title={tr("Print")} aria-label={tr("Print")}><Icon name="printer" size={16}/></button></li>}
+            {onExport && includePrint && <li><button onClick={() => onExport("print")} title={tr("Print")} aria-label={tr("Print")}><Icon name="printer" size={16}/></button></li>}
             
             {onRefresh && <li><button onClick={onRefresh} title={tr("Refresh")} aria-label={tr("Refresh")}><Icon name="refresh" size={16}/></button></li>}
         </ul>}

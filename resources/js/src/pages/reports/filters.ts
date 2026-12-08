@@ -37,7 +37,7 @@ export const FILTER_LABELS: Record<FilterKey, string> = {
 };
 /** Filters that have a sensible default instead of "all". */
 export const DEFAULT_LABELS: Partial<Record<FilterKey, string>> = {
-    scope: "Whole school",
+    scope: "Whole organization",
     rank: "Top (best first)",
     limit: "10",
 };

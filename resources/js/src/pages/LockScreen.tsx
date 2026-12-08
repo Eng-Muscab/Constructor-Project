@@ -136,7 +136,7 @@ export default function LockScreen() {
         </button>
         <main className="login-layout"><section className="login-art"><img src="/assets/img/login.svg" alt=""/></section>
             <section className="login-card lock-card">
-                <img className="lock-avatar" src={user?.profile_image || "/assets/img/profiles/avatar-01.jpg"} alt=""/>
+                <img className="lock-avatar" src={user?.profile_image || "/assets/img/warehouse/avatar-01.png"} alt=""/>
                 <h1>{requiresSetup ? "Set up Screen Lock" : (user?.name || "Welcome back")}</h1>
                 <p>{requiresSetup ? "Create a separate 4–12 digit Lock PIN, or choose to use your sign-in password." : "Screen locked — enter your lock credential to continue"}</p>
                 <p className="lock-timeout"><Icon name="clock" size={14}/> Signed out automatically in <b>{clock(remaining)}</b></p>

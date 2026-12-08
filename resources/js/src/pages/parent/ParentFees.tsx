@@ -75,7 +75,7 @@ export default function ParentFees() {
         <div className="dashboard parent-portal-page">
             <PageHead
                 title="Fees & Payments"
-                description="Review billed school fees, remaining balances and payment receipts"
+                description="Review billed charges, remaining balances and payment receipts"
                 onExport={handleExport}
                 onRefresh={() => void reload()}
             />

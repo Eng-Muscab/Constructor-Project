@@ -13,7 +13,7 @@ const printNotice = async (row: Record<string, unknown>, organization?: Organiza
     const subject = String(row.title || "Notice");
     const documentName = await askExportName(subject, "print");
     if (!documentName) return;
-    const school = escapeHtml(organization?.name || "School Management System");
+    const organizationName = escapeHtml(organization?.name || "Construction ERP");
     const logo = url(organization?.logo_url);
     const contacts = [organization?.phone && `☎ ${organization.phone}`, organization?.website_url && `🌐 ${organization.website_url}`, organization?.email && `✉ ${organization.email}`].filter(Boolean);
     openPrint(documentName, `
@@ -21,9 +21,9 @@ const printNotice = async (row: Record<string, unknown>, organization?: Organiza
         <header class="letterhead">
           <div class="brand-ribbon"><i></i><b>Home of Quality Education</b></div>
           <div class="brand-main">
-            <div class="brand-name">${school}</div>
-            ${logo ? `<img src="${escapeHtml(logo)}" alt="${school} logo"/>` : `<div class="logo-fallback">${school.slice(0, 1)}</div>`}
-            <div class="brand-name brand-name-right">${school}</div>
+            <div class="brand-name">${organizationName}</div>
+            ${logo ? `<img src="${escapeHtml(logo)}" alt="${organizationName} logo"/>` : `<div class="logo-fallback">${organizationName.slice(0, 1)}</div>`}
+            <div class="brand-name brand-name-right">${organizationName}</div>
           </div>
         </header>
         <main>
@@ -34,7 +34,7 @@ const printNotice = async (row: Record<string, unknown>, organization?: Organiza
           ${row.conclusion ? `<div class="letter-conclusion">${escapeHtml(String(row.conclusion))}</div>` : ""}
           ${row.signatory ? `<div class="letter-signature">${escapeHtml(String(row.signatory))}</div>` : ""}
         </main>
-        <footer><div class="footer-gold"></div><div class="footer-contact">${contacts.length ? contacts.map(item => `<span>${escapeHtml(item)}</span>`).join("") : `<span>${school}</span>`}</div></footer>
+        <footer><div class="footer-gold"></div><div class="footer-contact">${contacts.length ? contacts.map(item => `<span>${escapeHtml(item)}</span>`).join("") : `<span>${organizationName}</span>`}</div></footer>
       </article>
       <style>
         @page{size:A4 portrait;margin:0}.notice-letter{position:relative;min-height:297mm;color:#111;background:#fff;padding-bottom:31mm;font-family:Georgia,'Times New Roman',serif}
@@ -57,7 +57,7 @@ function NoticePrintButton({ row }: { row: Record<string, unknown> }) {
 
 export const NOTICE_MODULES: EntityConfig[] = [{
     key: "notices", path: PATHS.notices, group: "notices", title: "Notices", singular: "Notice",
-    description: "Write clear school notices with a title, message, conclusion and signatory.",
+    description: "Write clear organization notices with a title, message, conclusion and signatory.",
     idMode: "auto", idPrefix: "NTC-", idLabel: "Notice ID", primary: "title", dateFilter: "date", hasDetails: true,
     fields: [
         { key: "title", label: "Title / Subject", required: true, placeholder: "e.g. Term 1 Exam Schedule Notice" },

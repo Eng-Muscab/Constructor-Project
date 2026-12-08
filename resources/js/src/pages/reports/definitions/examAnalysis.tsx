@@ -46,7 +46,7 @@ export const EXAM_ANALYSIS_REPORTS: ReportDef[] = [
             return {
                 kpis: [
                     { label: "Classes Assessed", value: rows.length, hint: exam?.name },
-                    { label: "School Average", value: pct(all), tone: "blue" },
+                    { label: "Overall Average", value: pct(all), tone: "blue" },
                     {
                         label: "Best Class",
                         value: best?.name || "—",
@@ -210,7 +210,7 @@ export const EXAM_ANALYSIS_REPORTS: ReportDef[] = [
         title: "Merit List",
         category: "Exams & Results",
         icon: "award",
-        description: "School-wide ranking of the highest-performing students.",
+        description: "Organization-wide ranking of the highest-performing students.",
         filters: ["exam", "class", "level", "gender"],
         build: (ctx, f) => {
             const exam = ctx.exams.find(e => e.id === f.exam) || ctx.exams[0];

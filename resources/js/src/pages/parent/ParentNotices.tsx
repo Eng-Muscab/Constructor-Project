@@ -33,14 +33,14 @@ export default function ParentNotices() {
     }, [data, search]);
 
     if (loading || error || !data) {
-        return <ParentPortalGate loading={loading} error={error} onRetry={() => void reload()} label="Loading school notices…" />;
+        return <ParentPortalGate loading={loading} error={error} onRetry={() => void reload()} label="Loading organization notices…" />;
     }
 
     return (
         <div className="dashboard parent-portal-page">
             <PageHead
-                title="School Notices"
-                description="Announcements shared with parents and the school community"
+                title="Organization Notices"
+                description="Announcements shared with your organization and its members"
                 onRefresh={() => void reload()}
             />
 

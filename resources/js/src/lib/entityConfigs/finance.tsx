@@ -61,7 +61,7 @@ export const feeStructureModule: EntityConfig = {
 };
 
 export const expensesModule: EntityConfig = {
-    dateFilter: "date", key: "expenses", path: PATHS.expenses, group: "expenses", title: "Expense Charges", singular: "Expense Charge", description: "School operating expense charges by category.",
+    dateFilter: "date", key: "expenses", path: PATHS.expenses, group: "expenses", title: "Expense Charges", singular: "Expense Charge", description: "Operating expense charges by category.",
     idMode: "auto", idPrefix: "EXP-", idSize: 4, idGenerator: ref("Expense", "date"), idLabel: "Expense ID", primary: "chargeId",
     fields: [
         { key: "chargeId", label: "Expense Category", required: true, type: "select", searchable: true, choices: choice.charges, filter: true, aliases: ["category", "expense charge", "title"] },

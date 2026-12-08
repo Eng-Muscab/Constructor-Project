@@ -5,6 +5,7 @@ return [
         'departments' => [
             'table' => 'departments',
             'permission' => 'departments',
+            'filters' => ['is_active'],
             'search' => ['name', 'code'],
             'fields' => ['name', 'code', 'description', 'is_active'],
             'required' => ['name', 'code'],
@@ -75,11 +76,12 @@ return [
         'employees' => [
             'table' => 'employees',
             'permission' => 'employees',
+            'filters' => ['status', 'position_id'],
             'search' => ['employee_no', 'first_name', 'last_name', 'email', 'phone'],
-            'fields' => ['user_id', 'department_id', 'position_id', 'employee_no', 'first_name', 'last_name', 'email', 'phone', 'date_of_birth', 'hire_date'],
+            'fields' => ['user_id', 'department_id', 'position_id', 'employee_no', 'first_name', 'last_name', 'email', 'phone', 'date_of_birth', 'hire_date', 'status'],
             'required' => ['employee_no', 'first_name', 'last_name'],
             'relations' => ['user_id' => 'users', 'department_id' => 'departments', 'position_id' => 'positions'],
-            'rules' => ['user_id' => 'nullable|integer|exists:users,id', 'department_id' => 'nullable|integer|exists:departments,id', 'position_id' => 'nullable|integer|exists:positions,id', 'employee_no' => 'string|max:50', 'first_name' => 'string|max:100', 'last_name' => 'string|max:100', 'email' => 'nullable|email|max:180', 'phone' => 'nullable|string|max:40', 'date_of_birth' => 'nullable|date', 'hire_date' => 'nullable|date'],
+            'rules' => ['user_id' => 'nullable|integer|exists:users,id', 'department_id' => 'nullable|integer|exists:departments,id', 'position_id' => 'nullable|integer|exists:positions,id', 'employee_no' => 'string|max:50', 'first_name' => 'string|max:100', 'last_name' => 'string|max:100', 'email' => 'nullable|email|max:180', 'phone' => 'nullable|string|max:40', 'date_of_birth' => 'nullable|date', 'hire_date' => 'nullable|date', 'status' => 'in:active,inactive,on_leave,terminated'],
         ],
         'equipment' => [
             'table' => 'equipment',

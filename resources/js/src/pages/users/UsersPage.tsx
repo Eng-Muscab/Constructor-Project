@@ -2,13 +2,14 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import DeleteDialog from "../../components/DeleteDialog";
-import PageHeader from "../../components/PageHeader";
+import ModuleTabs from "../../components/ModuleTabs";
+import PageHead from "../../components/PageHead";
 import axiosInstance from "../../utils/axios";
 import { userApi } from "../../services/user";
 import { roleApi } from "../../services/role";
 import { IUser } from "../../types";
 import { usePermission } from "../../hooks/usePermission";
-import { useT } from "../../lib/i18n";
+import { ExportFormat, exportSheet } from "../../lib/spreadsheet";
 import { useUserForm } from "./useUserForm";
 import { useResetPassword } from "./useResetPassword";
 import UserDetails from "./UserDetails";
@@ -16,33 +17,33 @@ import UsersTable from "./UsersTable";
 import UserFormModal from "./UserFormModal";
 import ResetPasswordModal from "./ResetPasswordModal";
 import Icon from "../../components/Icon";
-import ModuleTabs from "../../components/ModuleTabs";
-
-const USER_TABS = [
-    { id: "all", label: "All Users", icon: "users" },
-    { id: "teachers", label: "Teachers", icon: "teacher" },
-    { id: "students", label: "Students", icon: "student" },
-    { id: "parents", label: "Parents", icon: "parent" },
-    { id: "finance", label: "Finance", icon: "money" },
-    { id: "others", label: "Other Users", icon: "user" },
-] as const;
-
-type UserCategory = typeof USER_TABS[number]["id"];
 
 export default function Users() {
     const client = useQueryClient();
     const { hasPermission } = usePermission();
-    const { tr } = useT();
     const [page, setPage] = useState(1);
+    const [perPage, setPerPage] = useState(10);
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
-    const [category, setCategory] = useState<UserCategory>("all");
+    const [statusFilter, setStatusFilter] = useState("");
     const [viewing, setViewing] = useState<IUser | null>(null);
     const [deleting, setDeleting] = useState<IUser | null>(null);
     const userForm = useUserForm();
     const reset = useResetPassword();
 
-    const users = useQuery({ queryKey: ["users", category, page, query], queryFn: () => userApi.getAll({ page, per_page: 10, category, search_term: query || undefined, search_fields: "name,email,username", sort_by: "created_at", sort_direction: "desc" } as any) });
+    const users = useQuery({
+        queryKey: ["users", page, perPage, query, statusFilter],
+        queryFn: () => userApi.getAll({
+            page,
+            per_page: perPage,
+            filter: statusFilter ? { status: statusFilter } : undefined,
+            search_term: query || undefined,
+            search_fields: "name,email,username",
+            sort_by: "created_at",
+            sort_direction: "desc",
+        }),
+        refetchInterval: 60_000,
+    });
     const roles = useQuery({ queryKey: ["roles-options"], queryFn: () => roleApi.getAll({ per_page: 100, sort_by: "name", sort_direction: "asc" }) });
     const records = users.data?.data || [];
 
@@ -53,46 +54,65 @@ export default function Users() {
     });
 
     const changeAccess = useMutation({
-        mutationFn: (user: IUser) => userApi.update(user.id, { status: user.status === "active" ? "inactive" : "active" }),
+        mutationFn: (user: IUser) => userApi.update(user.id, { status: (user.status || "active") === "active" ? "inactive" : "active" }),
         onSuccess: (_response, user) => {
-            toast.success(user.status === "active" ? `${user.name} was deactivated` : `${user.name} was activated`);
+            const wasActive = (user.status || "active") === "active";
+            toast.success(wasActive ? `${user.name} was deactivated` : `${user.name} was activated`);
             client.invalidateQueries({ queryKey: ["users"] });
+            setViewing(current => current?.id === user.id
+                ? { ...current, status: wasActive ? "inactive" : "active" }
+                : current);
         },
         onError: (error: any) => toast.error(error?.message || "Could not change account access"),
     });
 
-    const provision = useMutation({
-        mutationFn: () => axiosInstance.post("/users/provision-missing"),
-        onSuccess: response => {
-            toast.success(response.data?.message || "Missing user accounts were generated");
-            client.invalidateQueries({ queryKey: ["users"] });
-        },
-        onError: (error: any) => toast.error(error?.message || "Could not generate accounts"),
-    });
+    const handleExport = (format: ExportFormat) => {
+        void exportSheet(format, "Users", {
+            headers: ["User Name", "Phone", "Email", "Role", "Status", "Mode"],
+            rows: records.map(user => [
+                user.name,
+                user.phone || "",
+                user.email,
+                user.roles?.[0]?.name || "No Role",
+                user.status || "active",
+                Number(user.online_token_count || 0) > 0 ? "Online" : "Offline",
+            ]),
+        }, `${records.length} users`);
+    };
 
-    if (viewing) return <UserDetails user={viewing} onBack={() => setViewing(null)}/>;
-
-    return <>
+    if (viewing) return <div className="users-page">
         <ModuleTabs group="system-administration"/>
-        <PageHeader title="Users" description="Manage staff accounts, roles, and account access." actionLabel={hasPermission("create users") ? "Add User" : undefined} onAction={userForm.openCreate}/>
-        <section className="user-account-tools">
-            <div><b>Automatic portal accounts</b><span>Teacher, student and parent logins use their name plus a short number. New accounts start inactive; set a password, then activate them when ready.</span></div>
-            {hasPermission("create users") && <button className="btn btn-light" onClick={() => provision.mutate()} disabled={provision.isPending}><Icon name="refresh" size={15}/>{provision.isPending ? tr("Syncing...") : tr("Sync Portal Accounts")}</button>}
-        </section>
-        <nav className="user-category-tabs" aria-label="User categories">
-            {USER_TABS.map(tab => <button key={tab.id} type="button" className={category === tab.id ? "active" : ""} onClick={() => { setCategory(tab.id); setPage(1); }}><Icon name={tab.icon} size={16}/><span>{tr(tab.label)}</span></button>)}
-        </nav>
+        <UserDetails
+            user={viewing}
+            onBack={() => { setViewing(null); reset.setResettingUser(null); }}
+            canEdit={hasPermission("edit users")}
+            onReset={() => reset.resetPassword(viewing)}
+            onToggleAccess={() => changeAccess.mutate(viewing)}
+            isUpdatingAccess={changeAccess.isPending}
+        />
+        <ResetPasswordModal state={reset}/>
+    </div>;
+
+    return <div className="users-page">
+        <ModuleTabs group="system-administration"/>
+        <PageHead title="Users" description="Manage your users" includePrint={false}
+            onExport={handleExport} onRefresh={() => { void users.refetch(); }}>
+            {hasPermission("create users") && <button type="button" className="btn btn-primary" onClick={userForm.openCreate}><Icon name="plus" size={16}/> Add User</button>}
+        </PageHead>
         <UsersTable records={records} isLoading={users.isLoading} isError={users.isError}
             page={page} lastPage={users.data?.last_page || 1}
+            perPage={perPage} onPerPage={value => { setPerPage(value); setPage(1); }}
+            statusFilter={statusFilter} onStatusChange={value => { setStatusFilter(value); setPage(1); }}
             canEdit={hasPermission("edit users")} canDelete={hasPermission("delete users")}
             search={search} onSearchChange={setSearch}
             onSearch={value => { setPage(1); setQuery(value); }} onPage={setPage}
-            onReset={reset.resetPassword} onToggleLock={changeAccess.mutate} onEdit={userForm.openEdit} onDelete={setDeleting}/>
+            onReset={reset.resetPassword} onToggleAccess={changeAccess.mutate} isChangingAccess={changeAccess.isPending}
+            onView={setViewing} onEdit={userForm.openEdit} onDelete={setDeleting}/>
         <UserFormModal state={userForm} roles={roles.data?.data}/>
         <ResetPasswordModal state={reset}/>
         <DeleteDialog open={!!deleting} onClose={() => setDeleting(null)} title="Delete User"
             message={`Are you sure you want to delete ${deleting?.name || "this user"}?`}
             pending={remove.isPending}
             onDelete={reason => deleting && remove.mutate({ id: deleting.id, name: deleting.name, reason })}/>
-    </>;
+    </div>;
 }

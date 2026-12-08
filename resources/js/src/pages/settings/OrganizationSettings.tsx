@@ -9,30 +9,37 @@ import { apiError } from "../../lib/remote";
 type Brand = { src: string; file: string; upload?: File };
 type BrandColors = { primary: string; secondary: string; sidebar_active_bg: string; sidebar_active_text: string };
 const DEFAULT_BRAND_COLORS: BrandColors = { primary: "#ff6b35", secondary: "#172033", sidebar_active_bg: "#fff0e6", sidebar_active_text: "#ff8a61" };
-const validBrandColors = (colors: BrandColors) => Object.values(colors).every(value => /^#[0-9A-F]{6}$/.test(value));
+const validBrandColors = (colors: BrandColors) => Object.values(colors).every(value => /^#[0-9A-F]{6}$/i.test(value));
+const normalizeBrandColors = (colors?: Partial<BrandColors> | null): BrandColors => ({
+    primary: colors?.primary && /^#[0-9A-F]{6}$/i.test(colors.primary) ? colors.primary.toUpperCase() : DEFAULT_BRAND_COLORS.primary,
+    secondary: colors?.secondary && /^#[0-9A-F]{6}$/i.test(colors.secondary) ? colors.secondary.toUpperCase() : DEFAULT_BRAND_COLORS.secondary,
+    sidebar_active_bg: colors?.sidebar_active_bg && /^#[0-9A-F]{6}$/i.test(colors.sidebar_active_bg) ? colors.sidebar_active_bg.toUpperCase() : DEFAULT_BRAND_COLORS.sidebar_active_bg,
+    sidebar_active_text: colors?.sidebar_active_text && /^#[0-9A-F]{6}$/i.test(colors.sidebar_active_text) ? colors.sidebar_active_text.toUpperCase() : DEFAULT_BRAND_COLORS.sidebar_active_text,
+});
 type Organization = {
-    name: string; phone: string; email: string; founded: string; website: string; country: string;
+    name: string; tagline: string; brandDisplayMode: "logo" | "name" | "both"; phone: string; email: string; founded: string; website: string; country: string;
     facebook: string; tiktok: string; instagram: string; city: string; address: string; postalCode: string;
     lightLogo: Brand; darkLogo: Brand; icon: Brand;
     brandColors: BrandColors;
 };
 
 const DEFAULTS: Organization = {
-    name: "", phone: "", email: "", founded: "", website: "", country: "",
+    name: "", tagline: "", brandDisplayMode: "both", phone: "", email: "", founded: "", website: "", country: "",
     facebook: "", tiktok: "", instagram: "", city: "", address: "", postalCode: "",
     lightLogo: { src: "", file: "" }, darkLogo: { src: "", file: "" }, icon: { src: "", file: "" }, brandColors: DEFAULT_BRAND_COLORS,
 };
 
 const FIELDS: { key: keyof Organization; label: string; type?: string; required?: boolean; placeholder?: string }[] = [
     { key: "name", label: "Organization Name", required: true },
+    { key: "tagline", label: "Brand Tagline", placeholder: "e.g. Project Management" },
     { key: "phone", label: "Phone", type: "tel" },
     { key: "email", label: "Email", type: "email" },
     { key: "founded", label: "Founded Date", type: "date" },
     { key: "website", label: "Website", type: "url", placeholder: "https://" },
     { key: "country", label: "Country" },
     { key: "facebook", label: "Facebook URL", type: "url" },
-    { key: "tiktok", label: "TikTok URL", type: "url" },
     { key: "instagram", label: "Instagram URL", type: "url" },
+    { key: "tiktok", label: "TikTok URL", type: "url" },
     { key: "city", label: "City" },
     { key: "address", label: "Address" },
     { key: "postalCode", label: "Postal Code" },
@@ -68,24 +75,25 @@ function BrandSlot({ label, value, dark, placeholder, onChange }: { label: strin
 
 const fileName = (url?: string) => (url || "").split("/").pop() || "";
 const fromApi = (o: ApiOrganization & Record<string, any>): Organization => ({
-    name: o.name || "", phone: o.phone || "", email: o.email || "", founded: (o.founded_date || "").slice(0, 10), website: o.website_url || "", country: o.country || "",
+    name: o.name || "", tagline: o.tagline || "", phone: o.phone || "", email: o.email || "", founded: (o.founded_date || "").slice(0, 10), website: o.website_url || "", country: o.country || "",
+    brandDisplayMode: o.brand_display_mode || "both",
     facebook: o.facebook_url || "", tiktok: o.tiktok_url || "", instagram: o.instagram_url || "", city: o.city || "", address: o.address || "", postalCode: o.postal_code || "",
-    lightLogo: { src: o.logo_url || "", file: fileName(o.logo_url) }, darkLogo: { src: o.logo_dark_url || "", file: fileName(o.logo_dark_url) }, icon: { src: o.icon_url || "", file: fileName(o.icon_url) }, brandColors: { ...DEFAULT_BRAND_COLORS, ...(o.brand_colors || {}) },
+    lightLogo: { src: o.logo_url || "", file: fileName(o.logo_url) }, darkLogo: { src: o.logo_dark_url || "", file: fileName(o.logo_dark_url) }, icon: { src: o.icon_url || "", file: fileName(o.icon_url) }, brandColors: normalizeBrandColors(o.brand_colors),
 });
-const toApi = (o: Organization) => ({
-    name: o.name.trim(), phone: o.phone || null, email: o.email || null, founded_date: o.founded || null, website_url: o.website || null, country: o.country || null,
+const toApi = (o: Organization, includeBrandColors: boolean) => ({
+    name: o.name.trim(), tagline: o.tagline.trim() || null, brand_display_mode: o.brandDisplayMode, phone: o.phone || null, email: o.email || null, founded_date: o.founded || null, website_url: o.website || null, country: o.country || null,
     facebook_url: o.facebook || null, tiktok_url: o.tiktok || null, instagram_url: o.instagram || null, city: o.city || null, address: o.address || null, postal_code: o.postalCode || null,
+    ...(includeBrandColors ? { brand_colors: o.brandColors } : {}),
 });
-const comparable = (o: Organization) => JSON.stringify({ ...o, brandColors: undefined, lightLogo: o.lightLogo.src, darkLogo: o.darkLogo.src, icon: o.icon.src });
+const comparable = (o: Organization) => JSON.stringify({ ...o, lightLogo: o.lightLogo.src, darkLogo: o.darkLogo.src, icon: o.icon.src });
 
-/** Settings → Organization: school identity, brand images and contact details (saved in the database). */
+/** Settings → Organization: identity, brand images and contact details (saved in the database). */
 export default function OrganizationSettings() {
     const context = useOptionalOrganization();
     const [saved, setSaved] = useState<Organization>(DEFAULTS);
     const [draft, setDraft] = useState<Organization>(DEFAULTS);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
-    const [colorBusy, setColorBusy] = useState(false);
     const dirty = comparable(draft) !== comparable(saved);
     const set = <K extends keyof Organization>(key: K, value: Organization[K]) => setDraft(current => ({ ...current, [key]: value }));
     const setColor = (key: keyof BrandColors, value: string) => {
@@ -93,6 +101,10 @@ export default function OrganizationSettings() {
         if (/^#[0-9A-F]{0,6}$/.test(normalized)) setDraft(current => ({ ...current, brandColors: { ...current.brandColors, [key]: normalized } }));
     };
     const colorInput = (key: keyof BrandColors) => /^#[0-9A-F]{6}$/.test(draft.brandColors[key]) ? draft.brandColors[key] : DEFAULT_BRAND_COLORS[key];
+    const renderField = (field: typeof FIELDS[number]) => <label className="field" key={field.key}>
+        <span>{field.label}{field.required && <i> *</i>}</span>
+        <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
+    </label>;
 
     const apply = (profile: ApiOrganization) => {
         const next = profile?.name ? fromApi(profile) : DEFAULTS;
@@ -104,9 +116,10 @@ export default function OrganizationSettings() {
         event.preventDefault();
         if (!draft.name.trim()) return void toast.error("Organization name is required");
         if (busy) return;
+        const colorsValid = validBrandColors(draft.brandColors);
         setBusy(true);
         try {
-            await organizationApi.updateProfile(toApi(draft) as Partial<ApiOrganization>);
+            await organizationApi.updateProfile(toApi(draft, colorsValid) as Partial<ApiOrganization>);
             // brand images: upload new ones, remove the ones taken away
             const images: [keyof Pick<Organization, "lightLogo" | "darkLogo" | "icon">, (f: FormData) => Promise<unknown>, () => Promise<unknown>, string][] = [
                 ["lightLogo", f => organizationApi.uploadLogo(f), () => organizationApi.removeLogo(), "logo"],
@@ -121,28 +134,14 @@ export default function OrganizationSettings() {
             const profile = await organizationApi.getProfile();
             apply(profile);
             context?.setOrganization(profile);
-            toast.success("Organization profile saved");
+            if (colorsValid) toast.success("Organization profile saved");
+            else toast.warning("Organization profile saved, but invalid brand colors were not saved.");
         } catch (error) { toast.error(apiError(error)); }
         finally { setBusy(false); }
     };
 
-    const saveColors = async () => {
-        if (colorBusy) return;
-        if (!validBrandColors(draft.brandColors)) return void toast.error("Enter a valid six-digit hex value for each color");
-        setColorBusy(true);
-        try {
-            const profile = await organizationApi.updateProfile({ brand_colors: draft.brandColors });
-            const colors = { ...DEFAULT_BRAND_COLORS, ...(profile.brand_colors || draft.brandColors) };
-            setSaved(current => ({ ...current, brandColors: colors }));
-            setDraft(current => ({ ...current, brandColors: colors }));
-            context?.setOrganization(profile);
-            toast.success("Brand colors saved");
-        } catch (error) { toast.error(apiError(error)); }
-        finally { setColorBusy(false); }
-    };
-
     return <form className="set-page clean-form" onSubmit={save}>
-        <div className="set-head"><div><h2>Organization Settings</h2><p>Manage school identity and contact information</p></div></div>
+        <div className="set-head"><div><h2>Organization Settings</h2><p>Manage organization identity and contact information</p></div></div>
         <section className="set-card">
             <h3><Icon name="building" size={18}/> Organization Profile</h3>
             <div className="set-card-body">
@@ -152,14 +151,36 @@ export default function OrganizationSettings() {
                     <BrandSlot label="Dark Logo" value={draft.darkLogo} dark onChange={value => set("darkLogo", value)}/>
                     <BrandSlot label="Icon / Favicon" value={draft.icon} placeholder="App icon" onChange={value => set("icon", value)}/>
                 </div>
-                <div className="set-grid">
-                    {FIELDS.map(field => <label className="field" key={field.key}>
-                        <span>{field.label}{field.required && <i> *</i>}</span>
-                        <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
+                <div className="organization-brand-row">
+                    {FIELDS.slice(0, 2).map(field => <label className="field" key={field.key}>
+                            <span>{field.label}{field.required && <i> *</i>}</span>
+                            <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
                     </label>)}
+                    <fieldset className="organization-brand-display">
+                        <legend>Brand in sidebar</legend>
+                        <div className="organization-brand-display-options">
+                            {([
+                                ["logo", "Logo only"],
+                                ["name", "Name only"],
+                                ["both", "Logo and name"],
+                            ] as const).map(([value, label]) => <label className="organization-brand-display-option" key={value}>
+                                <input type="radio" name="brand-display-mode" value={value} checked={draft.brandDisplayMode === value} onChange={() => set("brandDisplayMode", value)}/>
+                                <span>{label}</span>
+                            </label>)}
+                        </div>
+                    </fieldset>
+                </div>
+                <div className="set-grid">
+                    {FIELDS.slice(2, 7).map(renderField)}
+                </div>
+                <div className="organization-social-row">
+                    {FIELDS.slice(7, 10).map(renderField)}
+                </div>
+                <div className="set-grid">
+                    {FIELDS.slice(10).map(renderField)}
                 </div>
                 <section className="organization-brand-colors">
-                    <div className="organization-brand-colors-head"><div><b>Brand colors</b><span>Primary, secondary, and sidebar active colors for the app.</span></div><button type="button" className="btn btn-light" onClick={() => void saveColors()} disabled={colorBusy || !validBrandColors(draft.brandColors) || JSON.stringify(draft.brandColors) === JSON.stringify(saved.brandColors)}>{colorBusy ? "Saving…" : "Save colors"}</button></div>
+                    <div className="organization-brand-colors-head"><div><b>Brand colors</b><span>Primary, secondary, and sidebar active colors for the app. Saved with the organization profile.</span></div></div>
                     <div className="organization-brand-color-grid">{([
                         ["primary", "Primary"], ["secondary", "Secondary"], ["sidebar_active_bg", "Sidebar active bg"], ["sidebar_active_text", "Sidebar active text"],
                     ] as [keyof BrandColors, string][]).map(([key, label]) => <label className="organization-brand-color" key={key}><span>{label}</span><div><input type="color" value={colorInput(key)} onChange={event => setColor(key, event.target.value)} aria-label={`${label} color`}/><input value={draft.brandColors[key]} maxLength={7} onChange={event => setColor(key, event.target.value)} aria-label={`${label} hex value`}/></div></label>)}</div>

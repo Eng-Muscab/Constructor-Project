@@ -287,6 +287,13 @@ html:has(.login-screen) #app {
     display: block;
 }
 
+.login-brand-image {
+    width: clamp(36px, 5vh, 48px);
+    height: clamp(36px, 5vh, 48px);
+    flex: 0 0 auto;
+    object-fit: contain;
+}
+
 .login-brand b {
     color: var(--text);
 }

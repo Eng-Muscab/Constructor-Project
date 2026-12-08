@@ -1,15 +1,12 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import axiosInstance from "../utils/axios";
-
-type DashboardStats = {
-    projects: number;
-    employees: number;
-    materials: number;
-    warehouses: number;
-    suppliers: number;
-    expenses: number;
-};
+import Icon from "../components/Icon";
+import {
+    ConstructionOverview,
+    ConstructionRecord,
+    ConstructionResourceKey,
+    loadConstructionOverview,
+} from "../services/constructionOverview";
 
 const modules = [
     { title: "Projects", description: "Manage project registers, references and status.", path: "/construction/projects" },
@@ -20,204 +17,184 @@ const modules = [
     { title: "Payroll", description: "Create payroll periods from approved employee attendance.", path: "/construction/payroll-periods" },
 ];
 
-const budgetVsActual = [
-    { label: "Jan", budget: 85, actual: 64 },
-    { label: "Feb", budget: 92, actual: 78 },
-    { label: "Mar", budget: 110, actual: 94 },
-    { label: "Apr", budget: 105, actual: 88 },
-    { label: "May", budget: 120, actual: 102 },
-    { label: "Jun", budget: 130, actual: 98 },
+const cards: { key: ConstructionResourceKey; label: string; icon: "building" | "users" | "store" | "wallet" | "receipt"; group: string }[] = [
+    { key: "projects", label: "Projects", icon: "building", group: "Delivery" },
+    { key: "employees", label: "Employees", icon: "users", group: "Workforce" },
+    { key: "materials", label: "Materials", icon: "store", group: "Inventory" },
+    { key: "warehouses", label: "Warehouses", icon: "store", group: "Inventory" },
+    { key: "suppliers", label: "Suppliers", icon: "users", group: "Procurement" },
+    { key: "expenses", label: "Expense records", icon: "wallet", group: "Finance" },
+    { key: "equipment", label: "Equipment", icon: "building", group: "Assets" },
+    { key: "subcontractors", label: "Subcontractors", icon: "receipt", group: "Delivery" },
 ];
 
-const costBreakdown = [
-    { label: "Materials", pct: 42, color: "var(--chart-1)" },
-    { label: "Labor & Payroll", pct: 26, color: "var(--chart-2)" },
-    { label: "Equipment", pct: 16, color: "var(--chart-3)" },
-    { label: "Subcontractors", pct: 11, color: "var(--chart-4)" },
-    { label: "Overhead", pct: 5, color: "var(--chart-5)" },
-];
+const chartColors = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)"];
 
-const extractCount = (payload: any): number => {
-    const data = payload?.data?.data ?? payload?.data;
-    if (Array.isArray(data)) return data.length;
-    if (typeof payload?.data?.total === "number") return payload.data.total;
-    if (Array.isArray(data?.data)) return data.data.length;
-    return 0;
-};
+function formatStatus(status?: string | null): string {
+    if (!status) return "Unspecified";
+    return status.replace(/_/g, " ").replace(/\b\w/g, character => character.toUpperCase());
+}
+
+function statusCounts(rows: ConstructionRecord[]): [string, number][] {
+    const counts = new Map<string, number>();
+    rows.forEach(row => {
+        const status = formatStatus(typeof row.status === "string" ? row.status : null);
+        counts.set(status, (counts.get(status) || 0) + 1);
+    });
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+function displayDate(value?: string | null): string {
+    return value ? value.slice(0, 10) : "—";
+}
+
+function displayAmount(value?: number | string | null, currency?: string | null): string {
+    const amount = Number(value);
+    if (!Number.isFinite(amount)) return "—";
+    return `${currency || "Currency n/a"} ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function StatusBreakdown({ title, page, loading }: {
+    title: string;
+    page: ConstructionOverview["resources"][ConstructionResourceKey] | undefined;
+    loading: boolean;
+}) {
+    const counts = statusCounts(page?.rows || []);
+    const total = counts.reduce((sum, [, count]) => sum + count, 0);
+
+    return <article className="construction-chart-card">
+        <div className="construction-chart-head">
+            <div>
+                <h2>{title}</h2>
+                <p>Distribution from the latest 100 records</p>
+            </div>
+        </div>
+        {loading ? <p>Loading records…</p>
+            : page?.error ? <p>Data unavailable for your account.</p>
+                : total === 0 ? <p>No records available yet.</p>
+                    : <div className="construction-breakdown-list">
+                        {counts.map(([label, count], index) => <div className="construction-breakdown-item" key={label}>
+                            <div className="construction-breakdown-meta">
+                                <span>{label}</span>
+                                <span>{count} ({Math.round(count / total * 100)}%)</span>
+                            </div>
+                            <div className="construction-breakdown-track">
+                                <span style={{ width: `${count / total * 100}%`, background: chartColors[index % chartColors.length] }}/>
+                            </div>
+                        </div>)}
+                    </div>}
+    </article>;
+}
 
 const ConstructionDashboard: React.FC = () => {
-    const [stats, setStats] = useState<DashboardStats>({
-        projects: 0,
-        employees: 0,
-        materials: 0,
-        warehouses: 0,
-        suppliers: 0,
-        expenses: 0,
-    });
+    const [overview, setOverview] = useState<ConstructionOverview | null>(null);
+    const [loading, setLoading] = useState(true);
 
     useEffect(() => {
         let active = true;
-        const load = async () => {
-            const endpoints = [
-                ["projects", "/construction/projects"],
-                ["employees", "/construction/employees"],
-                ["materials", "/construction/materials"],
-                ["warehouses", "/construction/warehouses"],
-                ["suppliers", "/construction/suppliers"],
-                ["expenses", "/construction/construction-expenses"],
-            ] as const;
-
-            const results = await Promise.allSettled(
-                endpoints.map(([, url]) => axiosInstance.get(url, { params: { per_page: 50 } }))
-            );
-
-            if (!active) return;
-            const next: DashboardStats = { ...stats };
-            results.forEach((res, idx) => {
-                if (res.status === "fulfilled") {
-                    const key = endpoints[idx][0];
-                    next[key] = extractCount(res.value);
-                }
-            });
-            setStats(next);
-        };
-        load();
+        loadConstructionOverview().then(data => {
+            if (active) setOverview(data);
+        }).finally(() => {
+            if (active) setLoading(false);
+        });
         return () => { active = false; };
     }, []);
 
-    let stopStart = 0;
-    const donutGradient = costBreakdown.map((item) => {
-        const end = stopStart + item.pct;
-        const segment = `${item.color} ${stopStart}% ${end}%`;
-        stopStart = end;
-        return segment;
-    }).join(", ");
-
-    const maxBar = Math.max(...budgetVsActual.flatMap((d) => [d.budget, d.actual]), 1);
+    const resource = (key: ConstructionResourceKey) => overview?.resources[key];
+    const projects = resource("projects");
+    const expenses = resource("expenses");
+    const failures = overview?.errors || [];
 
     return (
         <section className="construction-dashboard">
             <header className="construction-dashboard__header">
                 <div>
                     <p className="construction-eyebrow">Construction ERP</p>
-                    <h1>Project control center</h1>
-                    <p>Manage projects, construction operations, procurement, inventory, employees and finance.</p>
+                    <h1>Dashboard</h1>
+                    <p>Live totals and recent activity across projects, workforce, inventory and finance.</p>
                 </div>
                 <Link className="btn btn-primary" to="/construction/projects">Open projects</Link>
             </header>
 
-            {/* KPI Summary Cards */}
+            {failures.length > 0 && <div className="construction-data-warning" role="status">
+                Some figures could not be loaded: {failures.join(", ")}. Check the related module permissions.
+            </div>}
+
             <div className="construction-kpis">
-                <article className="construction-kpi-card">
-                    <div className="construction-kpi-top">
-                        <span className="construction-kpi-label">Active Projects</span>
-                        <span className="construction-kpi-badge">Register</span>
-                    </div>
-                    <strong className="construction-kpi-value">{stats.projects}</strong>
-                    <div className="construction-kpi-bar"><span style={{ width: stats.projects > 0 ? "78%" : "24%" }} /></div>
-                    <span className="construction-kpi-hint">Multi-site project tracking</span>
-                </article>
-
-                <article className="construction-kpi-card">
-                    <div className="construction-kpi-top">
-                        <span className="construction-kpi-label">Workforce</span>
-                        <span className="construction-kpi-badge">HR &amp; Payroll</span>
-                    </div>
-                    <strong className="construction-kpi-value">{stats.employees}</strong>
-                    <div className="construction-kpi-bar"><span style={{ width: stats.employees > 0 ? "68%" : "20%" }} /></div>
-                    <span className="construction-kpi-hint">Employees &amp; site crews</span>
-                </article>
-
-                <article className="construction-kpi-card">
-                    <div className="construction-kpi-top">
-                        <span className="construction-kpi-label">Materials &amp; Warehouses</span>
-                        <span className="construction-kpi-badge construction-kpi-badge--gold">Inventory</span>
-                    </div>
-                    <strong className="construction-kpi-value">{stats.materials} / {stats.warehouses}</strong>
-                    <div className="construction-kpi-bar"><span style={{ width: stats.materials > 0 ? "82%" : "30%" }} /></div>
-                    <span className="construction-kpi-hint">Catalog items across stores</span>
-                </article>
-
-                <article className="construction-kpi-card">
-                    <div className="construction-kpi-top">
-                        <span className="construction-kpi-label">Suppliers &amp; Expenses</span>
-                        <span className="construction-kpi-badge construction-kpi-badge--gold">Finance</span>
-                    </div>
-                    <strong className="construction-kpi-value">{stats.suppliers} / {stats.expenses}</strong>
-                    <div className="construction-kpi-bar"><span style={{ width: stats.expenses > 0 ? "60%" : "25%" }} /></div>
-                    <span className="construction-kpi-hint">Vendors &amp; expense vouchers</span>
-                </article>
+                {cards.map(card => {
+                    const page = resource(card.key);
+                    return <article className="construction-kpi-card" key={card.key}>
+                        <div className="construction-kpi-top">
+                            <span className="construction-kpi-label"><Icon name={card.icon} size={16}/>{card.label}</span>
+                            <span className="construction-kpi-badge">{card.group}</span>
+                        </div>
+                        <strong className="construction-kpi-value">
+                            {loading ? "…" : page?.error ? "—" : (page?.total || 0).toLocaleString()}
+                        </strong>
+                        <span className="construction-kpi-hint">Total records in this company</span>
+                    </article>;
+                })}
             </div>
 
-            {/* Charts Section */}
+            <div className="construction-charts-grid">
+                <StatusBreakdown title="Project status" page={projects} loading={loading}/>
+                <StatusBreakdown title="Workforce status" page={resource("employees")} loading={loading}/>
+            </div>
+
             <div className="construction-charts-grid">
                 <article className="construction-chart-card">
                     <div className="construction-chart-head">
                         <div>
-                            <h2>Budget vs. Actual Cost</h2>
-                            <p>Planned allocation compared to recorded spend</p>
+                            <h2>Recent projects</h2>
+                            <p>Latest projects by record ID</p>
                         </div>
-                        <div className="construction-chart-legend">
-                            <span><i style={{ background: "var(--chart-1)" }} /> Budget</span>
-                            <span><i style={{ background: "var(--chart-2)" }} /> Actual</span>
-                        </div>
+                        <Link to="/construction/projects">View all</Link>
                     </div>
-                    <svg className="construction-svg-chart" viewBox="0 0 480 200" role="img" aria-label="Budget vs Actual Cost bar chart">
-                        {[0, 1, 2, 3].map((step) => {
-                            const y = 24 + step * 44;
-                            return <line key={step} x1="28" y1={y} x2="464" y2={y} stroke="var(--border)" strokeDasharray="3 3" />;
-                        })}
-                        {budgetVsActual.map((item, idx) => {
-                            const groupX = 48 + idx * 70;
-                            const chartBottom = 156;
-                            const maxH = 124;
-                            const bHeight = Math.max(8, (item.budget / maxBar) * maxH);
-                            const aHeight = Math.max(8, (item.actual / maxBar) * maxH);
-                            return (
-                                <g key={item.label}>
-                                    <rect x={groupX} y={chartBottom - bHeight} width="18" height={bHeight} rx="4" fill="var(--chart-1)" />
-                                    <rect x={groupX + 22} y={chartBottom - aHeight} width="18" height={aHeight} rx="4" fill="var(--chart-2)" />
-                                    <text x={groupX + 20} y="178" textAnchor="middle" fill="var(--text-muted)" fontSize="11" fontWeight="600">
-                                        {item.label}
-                                    </text>
-                                </g>
-                            );
-                        })}
-                    </svg>
+                    <div className="construction-data-table-wrap">
+                        <table className="construction-data-table">
+                            <thead><tr><th>Project</th><th>Client</th><th>Status</th><th>End date</th></tr></thead>
+                            <tbody>
+                                {loading ? <tr><td colSpan={4}>Loading projects…</td></tr>
+                                    : projects?.error ? <tr><td colSpan={4}>Project data unavailable.</td></tr>
+                                        : (projects?.rows || []).slice(0, 5).map(project => <tr key={project.id}>
+                                            <td><b>{project.name || project.reference || `Project ${project.id || ""}`}</b><small>{project.reference || "—"}</small></td>
+                                            <td>{project.client_name || "—"}</td>
+                                            <td>{formatStatus(project.status)}</td>
+                                            <td>{displayDate(project.planned_end_date)}</td>
+                                        </tr>)}
+                                {!loading && !projects?.error && !projects?.rows.length && <tr><td colSpan={4}>No projects available yet.</td></tr>}
+                            </tbody>
+                        </table>
+                    </div>
                 </article>
 
                 <article className="construction-chart-card">
                     <div className="construction-chart-head">
                         <div>
-                            <h2>Cost Distribution</h2>
-                            <p>Share of project expenditure by category</p>
+                            <h2>Recent expenses</h2>
+                            <p>Latest recorded expense vouchers</p>
                         </div>
+                        <Link to="/construction/construction-expenses">View all</Link>
                     </div>
-                    <div className="construction-donut-row">
-                        <div className="construction-donut-ring" style={{ background: `conic-gradient(${donutGradient})` }}>
-                            <div className="construction-donut-hole">
-                                <strong>100%</strong>
-                                <small>Allocated</small>
-                            </div>
-                        </div>
-                        <div className="construction-breakdown-list">
-                            {costBreakdown.map((item) => (
-                                <div className="construction-breakdown-item" key={item.label}>
-                                    <div className="construction-breakdown-meta">
-                                        <span>{item.label}</span>
-                                        <span>{item.pct}%</span>
-                                    </div>
-                                    <div className="construction-breakdown-track">
-                                        <span style={{ width: `${item.pct}%`, background: item.color }} />
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
+                    <div className="construction-data-table-wrap">
+                        <table className="construction-data-table">
+                            <thead><tr><th>Expense</th><th>Amount</th><th>Date</th><th>Status</th></tr></thead>
+                            <tbody>
+                                {loading ? <tr><td colSpan={4}>Loading expenses…</td></tr>
+                                    : expenses?.error ? <tr><td colSpan={4}>Expense data unavailable.</td></tr>
+                                        : (expenses?.rows || []).slice(0, 5).map(expense => <tr key={expense.id}>
+                                            <td><b>{expense.description || expense.expense_no || `Expense ${expense.id || ""}`}</b><small>{expense.expense_no || "—"}</small></td>
+                                            <td>{displayAmount(expense.amount, expense.currency_code)}</td>
+                                            <td>{displayDate(expense.expense_date)}</td>
+                                            <td>{formatStatus(expense.status)}</td>
+                                        </tr>)}
+                                {!loading && !expenses?.error && !expenses?.rows.length && <tr><td colSpan={4}>No expenses available yet.</td></tr>}
+                            </tbody>
+                        </table>
                     </div>
                 </article>
             </div>
 
-            {/* Module Quick-Access Cards */}
             <div className="construction-dashboard__grid">
                 {modules.map((module) => (
                     <Link className="construction-module-card" to={module.path} key={module.title}>
@@ -226,11 +203,6 @@ const ConstructionDashboard: React.FC = () => {
                         <span>Open module →</span>
                     </Link>
                 ))}
-            </div>
-
-            <div className="construction-notice">
-                <strong>Controlled transactions</strong>
-                <p>Approvals, goods receipts, stock movements, supplier invoices, payments and journal postings use dedicated API workflows. Posted financial and inventory events are retained in the audit trail.</p>
             </div>
         </section>
     );

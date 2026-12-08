@@ -15,6 +15,7 @@ export interface IUser extends ITimestamped {
     fcm_token?: string | null;
     provider?: string | null;
     status?: string;
+    online_token_count?: number;
     preferences?: { theme?: "light" | "dark" | "system"; language?: "en" | "ar" | "so"; sidebarOrder?: { sections?: string[]; menus?: Record<string, string[]>; tabs?: Record<string, string[]> } };
     roles?: IRole[] | null;
     permissions?: IPermission[];

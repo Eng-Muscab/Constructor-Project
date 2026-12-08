@@ -13,6 +13,7 @@ export default function DatabaseUpdates() {
     const [status, setStatus] = useState<MigrationStatus | null>(null);
     const [loading, setLoading] = useState(true);
     const [updating, setUpdating] = useState(false);
+    const [appliedMigrations, setAppliedMigrations] = useState<string[]>([]);
 
     const refresh = useCallback(async () => {
         setLoading(true);
@@ -32,6 +33,7 @@ export default function DatabaseUpdates() {
         setUpdating(true);
         try {
             const response = await axiosInstance.post("/system/migrate");
+            setAppliedMigrations(response.data.data?.ran || []);
             toast.success(response.data.message || "Database updates applied");
             await refresh();
         } catch (error: any) {
@@ -52,7 +54,8 @@ export default function DatabaseUpdates() {
                 <span className={`database-update-indicator ${pending.length ? "pending" : "current"}`}><Icon name={pending.length ? "logs" : "check"} size={18}/></span>
                 <div><b>{loading ? "Checking database…" : pending.length ? `${pending.length} update${pending.length === 1 ? "" : "s"} available` : "Database is up to date"}</b><p>{loading ? "Checking for unapplied migrations." : pending.length ? "Apply the pending updates to bring the database in line with this app version." : "No pending migrations were found."}</p></div>
             </div>
-            {!!pending.length && <div className="database-migration-list"><b>Pending migrations</b>{pending.map(name => <code key={name}>{name}</code>)}</div>}
+            {!!pending.length && <div className="database-migration-list"><b>Pending migrations ({pending.length})</b>{pending.map(name => <code key={name}>{name}</code>)}</div>}
+            {!!appliedMigrations.length && <div className="database-migration-list"><b>Applied in this run ({appliedMigrations.length})</b>{appliedMigrations.map(name => <code key={name}>{name}</code>)}</div>}
             <div className="database-update-footer">
                 <span>{status?.can_update ? "Only administrators can apply database updates." : "Your account does not have permission to apply database updates."}</span>
                 <button type="button" className="btn btn-primary" onClick={() => void migrate()} disabled={loading || updating || !pending.length || !status?.can_update}><Icon name="refresh" size={15}/>{updating ? "Applying updates…" : "Run migrations"}</button>

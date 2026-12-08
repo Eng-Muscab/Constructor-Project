@@ -10,11 +10,13 @@ import { DATE_KEYS, FILTER_LABELS, DEFAULT_LABELS, filterOptions } from "../filt
 import { REPORTS } from "../definitions";
 import ReportPreview from "./ReportPreview";
 import { CATEGORY_ICONS } from "../constants";
+import { useOptionalOrganization } from "../../../contexts/OrganizationContext";
 
 /** Reports Control Center: one tab per module, each report is an accordion card with its filters and a Show button. */
 export default function ReportHub() {
     const navigate = useNavigate();
     const ctx = useReportData();
+    const organization = useOptionalOrganization()?.organization;
     const options = filterOptions(ctx);
     const categories = [...new Set(REPORTS.map(r => r.category))];
     const [tab, setTab] = useState(categories[0]);
@@ -139,7 +141,7 @@ export default function ReportHub() {
     return (
         <div className="operations-page report-hub rc-page">
             <header className="rc-hero">
-                <span>School Management</span>
+                <span>{organization?.name || "Construction ERP"}</span>
                 <h1>Reports Control Center</h1>
                 <p>Choose a module, open a report, set its filters and press Show to preview, print or export.</p>
             </header>

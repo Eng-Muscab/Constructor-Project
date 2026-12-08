@@ -54,7 +54,7 @@ export default function ReportPreview({
                             : key === "scope"
                               ? filters.class
                                   ? ""
-                                  : value || "Whole school"
+                                  : value || "Whole organization"
                               : "";
                     if (key === "employee")
                         return value ? ctx.employees.find(e => e.id === value)?.name || value : "All Employees";
@@ -76,7 +76,7 @@ export default function ReportPreview({
             .join(" · ") || "All records";
     const profile = useOptionalOrganization()?.organization;
     const org = { name: profile?.name, lightLogo: { src: profile?.logo_url } };
-    const school = org.name || "School";
+    const organizationName = org.name || "Construction ERP";
     const kpis = built.kpis.filter(k => typeof k.value === "string" || typeof k.value === "number");
     const note = `${filterText} — ${built.rows.length} rows`;
     const printed = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
@@ -141,10 +141,10 @@ export default function ReportPreview({
                                 {org.lightLogo?.src ? (
                                     <img src={org.lightLogo.src} alt="" />
                                 ) : (
-                                    <span>{initialsOf(school)}</span>
+                                    <span>{initialsOf(organizationName)}</span>
                                 )}
                                 <div>
-                                    <b>{school}</b>
+                                    <b>{organizationName}</b>
                                     <small>
                                         {report.title} · {filterText}
                                     </small>

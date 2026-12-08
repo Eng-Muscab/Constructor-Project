@@ -8,7 +8,7 @@ export const EXAM_RANKINGS_REPORTS: ReportDef[] = [
         title: "Exam Rankings",
         category: "Exams & Results",
         icon: "award",
-        description: "Top or last students of the school, of one class, or of every class.",
+        description: "Top or lowest students across the organization, one class, or every class.",
         filters: ["exam", "scope", "class", "rank", "limit", "gender"],
         build: (ctx, f) => {
             const exam = ctx.exams.find(e => e.id === f.exam) || ctx.exams[0];
@@ -48,7 +48,7 @@ export const EXAM_RANKINGS_REPORTS: ReportDef[] = [
                   : pick(school).map(r =>
                         shape(r, rankClass(r.student.classId).find(x => x.id === r.id)?.position || 0),
                     );
-            const scope = f.class ? ctx.className(f.class) : f.scope === "Each class" ? "each class" : "the school";
+            const scope = f.class ? ctx.className(f.class) : f.scope === "Each class" ? "each class" : "the organization";
             return {
                 kpis: [
                     {
@@ -70,7 +70,7 @@ export const EXAM_RANKINGS_REPORTS: ReportDef[] = [
                 charts: [],
                 columns: [
                     { key: "classPosition", header: "Class Rank", render: (r: any) => ordinal(r.classPosition) },
-                    { key: "schoolPosition", header: "School Rank", render: (r: any) => ordinal(r.schoolPosition) },
+                    { key: "schoolPosition", header: "Overall Rank", render: (r: any) => ordinal(r.schoolPosition) },
                     { key: "id", header: "Admission No" },
                     { key: "name", header: "Student", render: (r: any) => <b>{r.name}</b> },
                     { key: "className", header: "Class" },

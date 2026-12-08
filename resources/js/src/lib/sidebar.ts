@@ -288,7 +288,7 @@ export const sidebarSections: MenuSection[] = [
     {
         id: "system",
         label: "System",
-        permissions: ["view logs", "view trash items", "view users", "manage settings"],
+        permissions: ["view logs", "view trash items", "view users", "view roles", "manage settings"],
         ...operationalAdminOnly,
         items: [
             {
@@ -301,11 +301,14 @@ export const sidebarSections: MenuSection[] = [
     },
 ];
 
-const constructionSections: MenuSection[] = [
+export const constructionSections: MenuSection[] = [
     {
         id: "dashboard",
         label: "Dashboard",
-        items: [link("dashboard", "Dashboard", "dashboard", "/dashboard", ["view dashboard"])],
+        items: [
+            link("dashboard", "Dashboard", "dashboard", "/dashboard", ["view dashboard"]),
+            link("dashboard-analysis", "Analysis", "chart", "/dashboard/analysis", ["view dashboard"]),
+        ],
     },
     {
         id: "projects",
@@ -356,13 +359,26 @@ const constructionSections: MenuSection[] = [
         ],
     },
     {
-        id: "administration",
-        label: "Administration",
-        permissions: ["view users", "view roles", "view dashboard"],
+        id: "reports",
+        label: "Reports",
+        permissions: ["view dashboard"],
         items: [
             link("reports", "Reports", "chart", "/construction/reports", ["view dashboard"]),
-            link("users", "Users", "users", "/users", ["view users"]),
-            link("roles", "Roles & Permissions", "roles", "/roles", ["view roles"]),
+        ],
+    },
+    {
+        id: "system",
+        label: "System",
+        permissions: ["view logs", "view trash items", "view users", "manage settings"],
+        items: [
+            {
+                ...link("operations", "Operations", "logs", "/logs", ["view logs", "view trash items"]),
+                matchRoutes: ["/logs", "/trash"],
+            },
+            {
+                ...link("administration", "Administration", "settings", "/users", ["view users", "view roles", "manage settings"]),
+                matchRoutes: ["/users", "/roles", "/settings"],
+            },
         ],
     },
 ];

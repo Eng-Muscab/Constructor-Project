@@ -8,6 +8,7 @@ import Unauthorized from "../pages/Unauthorized";
 // every page is loaded when it is first opened (smaller first download)
 const Home = lazy(() => import("../pages/Home"));
 const ConstructionDashboard = lazy(() => import("../pages/ConstructionDashboard"));
+const ConstructionAnalysis = lazy(() => import("../pages/ConstructionAnalysis"));
 const ConstructionReports = lazy(() => import("../pages/ConstructionReports"));
 const ProjectsPage = lazy(() => import("../pages/ProjectsPage"));
 const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
@@ -64,10 +65,10 @@ const RedirectToDashboard = () => {
 };
 
 /** Dashboard access is role-bound so a stray permission cannot expose the admin home. */
-const DashboardLanding = () => {
+const DashboardLanding = ({ analysis = false }: { analysis?: boolean }) => {
     const user = useSelector((state: IRootState) => state.auth.user);
     const canViewDashboard = user?.permissions?.some(permission => permission.name === "view dashboard");
-    return canViewDashboard ? page(<ConstructionDashboard />) : <Unauthorized />;
+    return canViewDashboard ? page(analysis ? <ConstructionAnalysis /> : <ConstructionDashboard />) : <Unauthorized />;
 };
 
 /** Only parent accounts may open the dedicated guardian portal routes. */
@@ -159,7 +160,7 @@ const constructionResourcePermissions: Record<string, string> = {
 
 const constructionFeatureRoutes: RouteConfig[] = Object.entries(constructionResourcePermissions).map(([resource, permission]) => ({
     path: `/construction/${resource}`,
-    element: page(<ConstructionResourcePage />),
+    element: page(<ConstructionResourcePage resource={resource} />),
     layout: "default",
     permissions: [`view ${permission}`],
 }));
@@ -175,6 +176,12 @@ export const protectedRoutes: RouteConfig[] = [
         path: "/dashboard",
         element: <DashboardLanding />,
         layout: "default",
+    },
+    {
+        path: "/dashboard/analysis",
+        element: <DashboardLanding analysis />,
+        layout: "default",
+        permissions: ["view dashboard"],
     },
     {
         path: "/construction/reports",
@@ -198,6 +205,24 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<Roles />),
         layout: "default",
         permissions: ["view roles"],
+    },
+    {
+        path: "/settings",
+        element: page(<Settings />),
+        layout: "default",
+        permissions: ["manage settings"],
+    },
+    {
+        path: "/logs",
+        element: page(<SystemPage />),
+        layout: "default",
+        permissions: ["view logs"],
+    },
+    {
+        path: "/trash",
+        element: page(<SystemPage />),
+        layout: "default",
+        permissions: ["view trash items"],
     },
     {
         path: "/construction/projects",

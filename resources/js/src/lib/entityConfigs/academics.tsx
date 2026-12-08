@@ -76,7 +76,7 @@ export const levelsModule: EntityConfig = {
 };
 
 export const stagesModule: EntityConfig = {
-    key: "stages", path: PATHS.stages, group: "academics", title: "Stages", singular: "Stage", description: "School stages that group levels for shared fees and reporting.",
+    key: "stages", path: PATHS.stages, group: "academics", title: "Stages", singular: "Stage", description: "Organization stages that group levels for shared fees and reporting.",
     idMode: "auto", idPrefix: "STG-", idSize: 2, idLabel: "Stage ID", primary: "name",
     compactForm: true,
     fields: [
@@ -138,7 +138,7 @@ export const classesModule: EntityConfig = {
 };
 
 export const subjectsModule: EntityConfig = {
-    key: "subjects", path: PATHS.subjects, group: "academics", title: "Subjects", singular: "Subject", description: "Subjects taught at the school and their weekly periods.",
+    key: "subjects", path: PATHS.subjects, group: "academics", title: "Subjects", singular: "Subject", description: "Subjects offered by the organization and their weekly periods.",
     idMode: "auto", idPrefix: "SUB-", idLabel: "Subject ID", primary: "name",
     fields: [
         { key: "name", label: "Subject Name", required: true, placeholder: "e.g. Mathematics" },
@@ -178,7 +178,7 @@ export const roomsModule: EntityConfig = {
 };
 
 export const shiftsModule: EntityConfig = {
-    key: "shifts", path: PATHS.shifts, group: "academics", title: "Shifts", singular: "Shift", description: "School shifts with their start and end times.",
+    key: "shifts", path: PATHS.shifts, group: "academics", title: "Shifts", singular: "Shift", description: "Work shifts with their start and end times.",
     idMode: "auto", idPrefix: "SH-", idSize: 2, idLabel: "Shift ID", primary: "name",
     fields: [
         { key: "name", label: "Shift Name", required: true, placeholder: "e.g. Morning" },

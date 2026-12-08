@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Organization;
+use App\Models\Branch;
+use App\Support\CurrentBranch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -17,6 +19,8 @@ class OrganizationController extends BaseController
     protected $validationRules = [
         'store' => [
             'name' => 'required|string|max:255',
+            'tagline' => 'nullable|string|max:160',
+            'brand_display_mode' => 'nullable|in:logo,name,both',
             'founded_date' => 'nullable|date',
             'logo_url' => 'nullable|string|max:255',
             'website_url' => 'nullable|url|max:255',
@@ -37,6 +41,8 @@ class OrganizationController extends BaseController
         ],
         'update' => [
             'name' => 'sometimes|required|string|max:255',
+            'tagline' => 'nullable|string|max:160',
+            'brand_display_mode' => 'nullable|in:logo,name,both',
             'founded_date' => 'nullable|date',
             'logo_url' => 'nullable|string|max:255',
             'logo_dark_url' => 'nullable|string|max:255',
@@ -60,12 +66,32 @@ class OrganizationController extends BaseController
     ];
 
     /**
+     * Public brand identity used by the login screen and application shell.
+     */
+    public function getBranding(Request $request)
+    {
+        $organization = $this->organizationForRequest($request);
+        $branding = $organization
+            ? $organization->only(['name', 'tagline', 'brand_display_mode', 'logo_url', 'logo_dark_url', 'icon_url', 'brand_colors'])
+            : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
+
+        foreach (['logo_url', 'logo_dark_url', 'icon_url'] as $field) {
+            $url = $branding[$field] ?? null;
+            if ($url && ! str_starts_with($url, '/') && ! preg_match('#^https?://#i', $url)) {
+                $branding[$field] = '/' . $url;
+            }
+        }
+
+        return $this->successResponse($branding, 'Organization branding retrieved successfully');
+    }
+
+    /**
      * Get the current organization profile
      * Since this is a single-tenant system, we return the first organization
      */
-    public function getProfile()
+    public function getProfile(Request $request)
     {
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
             // Return empty organization object for new setup
@@ -96,7 +122,7 @@ class OrganizationController extends BaseController
     {
         $validated = $request->validate($this->validationRules['update']);
 
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if ($organization) {
             // Update existing organization
@@ -105,7 +131,7 @@ class OrganizationController extends BaseController
             $message = 'Organization profile updated successfully';
         } else {
             // Create new organization if none exists
-            $organization = $this->model::create($validated);
+            $organization = $this->createOrganization($validated);
             $message = 'Organization profile created successfully';
         }
 
@@ -133,11 +159,11 @@ class OrganizationController extends BaseController
             'logo' => 'required|file|mimes:jpeg,png,jpg,gif,svg|max:2048'
         ]);
 
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         // If no organization exists, create one with just the logo
         if (!$organization) {
-            $organization = $this->model::create([
+            $organization = $this->createOrganization([
                 'name' => 'Organization', // Default name
                 'logo_url' => null
             ]);
@@ -181,9 +207,9 @@ class OrganizationController extends BaseController
     /**
      * Remove organization logo
      */
-    public function removeLogo()
+    public function removeLogo(Request $request)
     {
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -212,10 +238,10 @@ class OrganizationController extends BaseController
             'logo' => 'required|file|mimes:jpeg,png,jpg,gif,svg|max:2048'
         ]);
 
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
-            $organization = $this->model::create([
+            $organization = $this->createOrganization([
                 'name' => 'Organization',
                 'logo_dark_url' => null
             ]);
@@ -252,9 +278,9 @@ class OrganizationController extends BaseController
     /**
      * Remove organization dark logo
      */
-    public function removeDarkLogo()
+    public function removeDarkLogo(Request $request)
     {
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -282,10 +308,10 @@ class OrganizationController extends BaseController
             'icon' => 'required|file|mimes:jpeg,png,jpg,gif,svg,ico|max:2048'
         ]);
 
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
-            $organization = $this->model::create([
+            $organization = $this->createOrganization([
                 'name' => 'Organization',
                 'icon_url' => null
             ]);
@@ -322,9 +348,9 @@ class OrganizationController extends BaseController
     /**
      * Remove organization favicon/icon
      */
-    public function removeIcon()
+    public function removeIcon(Request $request)
     {
-        $organization = $this->model::first();
+        $organization = $this->organizationForRequest($request);
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -348,7 +374,7 @@ class OrganizationController extends BaseController
      */
     public function index(Request $request)
     {
-        return $this->getProfile();
+        return $this->getProfile($request);
     }
 
     /**
@@ -364,7 +390,7 @@ class OrganizationController extends BaseController
      */
     public function show($id)
     {
-        return $this->getProfile();
+        return $this->getProfile(request());
     }
 
     /**
@@ -399,5 +425,28 @@ class OrganizationController extends BaseController
     public function bulkForceDelete(Request $request)
     {
         return $this->forbiddenResponse('Bulk operations not applicable for single organization');
+    }
+
+    private function organizationForRequest(Request $request): ?Organization
+    {
+        $branch = app(CurrentBranch::class)->get();
+        $branchId = $request->header('X-Branch-Id');
+        if (! $branch && is_string($branchId) && ctype_digit($branchId)) {
+            $branch = Branch::find((int) $branchId);
+        }
+
+        return $branch?->organization ?: $this->model::first();
+    }
+
+    private function createOrganization(array $attributes): Organization
+    {
+        $organization = $this->model::create($attributes);
+        $branch = app(CurrentBranch::class)->get();
+        if ($branch && ! $branch->organization_id) {
+            $branch->organization()->associate($organization);
+            $branch->save();
+        }
+
+        return $organization;
     }
 }

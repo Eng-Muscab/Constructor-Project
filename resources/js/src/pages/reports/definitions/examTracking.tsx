@@ -137,7 +137,7 @@ export const EXAM_TRACKING_REPORTS: ReportDef[] = [
                 ],
                 charts: [
                     {
-                        title: "School-wide Grade Distribution",
+                        title: "Overall Grade Distribution",
                         kind: "column",
                         items: ctx.grades.map(g => ({
                             label: g.id,

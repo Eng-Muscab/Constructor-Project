@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
 import Icon, { IconName } from "../Icon";
+import BranchSwitcher from "../BranchSwitcher";
 import ProfileMenu from "./ProfileMenu";
+import LanguageMenu from "./LanguageMenu";
+import { usePreferences } from "./usePreferences";
 
 type Props = {
     collapsed: boolean;
@@ -73,6 +76,7 @@ const toggleFullscreen = async () => {
 
 export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme }: Props) {
     const navigate = useNavigate();
+    const { language, setLanguage } = usePreferences();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
@@ -146,17 +150,12 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                     <Icon name="menu" size={19} />
                 </button>
 
-                <div className="top-actions" style={{ marginLeft: "auto" }}>
-                    <button
-                        className="icon-button topbar-search-btn"
-                        type="button"
-                        onClick={() => { setSearchOpen(true); setNotifOpen(false); }}
-                        aria-label="Search"
-                        title="Search (⌘K)"
-                    >
-                        <Icon name="search" size={18} />
-                    </button>
+                <button className="top-search-trigger" type="button" onClick={() => { setSearchOpen(true); setNotifOpen(false); }} aria-label="Search" title="Search (Ctrl+K)">
+                    <Icon name="search" size={18}/><span>Search</span><kbd>Ctrl K</kbd>
+                </button>
 
+                <div className="top-actions">
+                    <BranchSwitcher/>
                     <div className="topbar-notif-wrap">
                         <button
                             className="icon-button topbar-notif-btn"
@@ -197,6 +196,7 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                         )}
                     </div>
 
+                    <LanguageMenu language={language} setLanguage={setLanguage}/>
                     <button className="icon-button fullscreen-button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen">
                         <span className="fullscreen-glyph" />
                     </button>

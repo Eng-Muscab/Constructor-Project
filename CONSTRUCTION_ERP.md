@@ -13,6 +13,14 @@ The seeder creates the default company (`DEFAULT`), construction permissions and
 
 Migrations are additive: existing School ERP tables and data are not dropped. The School API routes and frontend screens are no longer active, but the historical migrations remain so existing installations can upgrade without erasing records. Use a new database for a clean deployment; do not use `migrate:fresh` on a database that contains data.
 
+To populate the active Construction ERP list pages with repeatable Somali demo data, run:
+
+```text
+php artisan db:seed --class=ConstructionDemoSeeder
+```
+
+The seeder adds 15 demo rows to each visible construction resource list, plus 15 sample users and role records. It uses reserved `example.test` email addresses, generated passwords, Somali locations, and USD amounts, and is safe to rerun. It does not clear existing data or seed the retired School ERP screens.
+
 ## Data areas
 
 - Company, users, departments, project membership, project documents and status history.

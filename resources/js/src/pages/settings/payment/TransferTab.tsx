@@ -62,7 +62,7 @@ export default function TransferTab({ ledger }: { ledger: Ledger }) {
     return <>
         <SettingsHead
             title="Money Transfer"
-            subtitle="Move funds between school accounts"
+            subtitle="Move funds between organization accounts"
             sheet={() => sheetFromColumns(columns, view.current)}
             onRefresh={() => void transferStore.load(true).then(() => toast.success("Transfers refreshed"))}
             collapsed={collapsed}

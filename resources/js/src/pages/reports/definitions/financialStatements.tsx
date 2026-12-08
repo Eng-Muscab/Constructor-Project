@@ -66,7 +66,7 @@ export const FINANCIAL_STATEMENTS_REPORTS: ReportDef[] = [
         title: "Income & Expenditure",
         category: "Financial",
         icon: "chart",
-        description: "Income against expenses for the period (the school's profit and loss).",
+        description: "Income against expenses for the period (the organization's profit and loss).",
         filters: ["from", "to"],
         build: (ctx, f) => {
             const totals = totalsByAccount(ctx.ledger.filter(l => inRange(l.date, f.from, f.to))).filter(
