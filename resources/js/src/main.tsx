@@ -1,6 +1,7 @@
 import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
+import AppLoader from "./components/AppLoader";
 
 import "./styles/app.css";
 import "./styles/dreampos.css";
@@ -62,7 +63,7 @@ setReduxStoreGetter(() => store.getState());
 const root = ReactDOM.createRoot(document.getElementById("app")!);
 root.render(
     <React.StrictMode>
-        <Suspense fallback={<div className="app-loading">Loading...</div>}>
+        <Suspense fallback={<AppLoader />}>
             <Provider store={store}>
                 <QueryClientProvider client={queryClient}>
                     <OrganizationProvider>

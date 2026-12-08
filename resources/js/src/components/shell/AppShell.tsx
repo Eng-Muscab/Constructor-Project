@@ -14,7 +14,7 @@ interface AppShellProps {
 const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
-    const { user, theme, cycleTheme } = usePreferences();
+    const { user, theme, setTheme, cycleTheme } = usePreferences();
     // records saved from here on carry this name in their "Who" column
     useEffect(() => { setActor(user?.name || ""); }, [user?.name]);
     useApplyTheme(theme);
@@ -28,6 +28,7 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 toggleCollapsed={() => setCollapsed(!collapsed)}
                 openMobile={() => setMobileOpen(true)}
                 theme={theme}
+                setTheme={setTheme}
                 cycleTheme={cycleTheme}
             />
             <main className="content-area"><DatabaseUpdateBanner/><DataGate>{children}</DataGate></main>

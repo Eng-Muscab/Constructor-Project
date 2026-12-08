@@ -31,9 +31,6 @@ Route::prefix('v1')->group(function () {
     // Branches (multi-branch)
     Route::prefix('branches')->group(base_path('routes/api/v1/branches.php'));
 
-    // School data, activity logs, and trash.
-    Route::prefix('school')->group(base_path('routes/api/v1/school.php'));
-
     // Construction ERP resources and transactional workflows.
     Route::prefix('construction')->group(base_path('routes/api/v1/construction.php'));
 

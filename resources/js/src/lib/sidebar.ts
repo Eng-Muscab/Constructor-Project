@@ -349,13 +349,28 @@ export const constructionSections: MenuSection[] = [
         id: "finance",
         label: "Finance & Payroll",
         items: [
-            link("project-expenses", "Project Expenses", "wallet", "/construction/construction-expenses", ["view construction expenses"]),
-            link("expense-categories", "Expense Categories", "filter", "/construction/expense-categories", ["view expense categories"]),
-            link("chart-of-accounts", "Chart of Accounts", "receipt", "/construction/chart-of-accounts", ["view chart of accounts"]),
-            link("cash-accounts", "Cash Accounts", "wallet", "/construction/cash-accounts", ["view cash accounts"]),
-            link("bank-accounts", "Bank Accounts", "wallet", "/construction/bank-accounts", ["view bank accounts"]),
-            link("fiscal-periods", "Fiscal Periods", "calendar", "/construction/fiscal-periods", ["view fiscal periods"]),
-            link("payroll-periods", "Payroll Periods", "calendar", "/construction/payroll-periods", ["view payroll periods"]),
+            {
+                ...link("accounts", "Accounts", "wallet", "/construction/chart-of-accounts", ["view chart of accounts", "view cash accounts", "view bank accounts", "view fiscal periods"]),
+                matchRoutes: [
+                    "/construction/chart-of-accounts",
+                    "/construction/cash-accounts",
+                    "/construction/bank-accounts",
+                    "/construction/fiscal-periods",
+                ],
+            },
+            {
+                ...link("expenses", "Expense", "receipt", "/construction/construction-expenses", ["view construction expenses", "view expense categories"]),
+                matchRoutes: [
+                    "/construction/construction-expenses",
+                    "/construction/expense-categories",
+                ],
+            },
+            {
+                ...link("payroll", "Payroll", "calendar", "/construction/payroll-periods", ["view payroll periods"]),
+                matchRoutes: [
+                    "/construction/payroll-periods",
+                ],
+            },
         ],
     },
     {

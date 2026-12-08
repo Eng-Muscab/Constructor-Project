@@ -3,14 +3,11 @@ import { ACADEMIC_YEAR, collectionApi, isRemote, reloadCollection } from "../sch
 import { choice, currentYear, status, unique, year } from "./helpers";
 import { PATHS } from "./groups";
 import type { EntityConfig } from "./types";
-import { createElement } from "react";
-import PrintClassList from "../../pages/enrollments/PrintClassList";
 
 export const studentEnrollmentsModule: EntityConfig = {
     key: "enrollments", path: PATHS.studentEnrollments, group: "enrollments", title: "Student Enrollments", singular: "Student Enrollment",
     description: "Read-only class placement history. Use Add Student, Change Class or Promote Class to change it.",
     readOnly: true,
-    headerActions: () => createElement(PrintClassList),
     idMode: "auto", idPrefix: "ENR-", idLabel: "Enrollment ID",
     fields: [
         currentYear,

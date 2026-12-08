@@ -2,16 +2,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
 import Icon, { IconName } from "../Icon";
-import BranchSwitcher from "../BranchSwitcher";
 import ProfileMenu from "./ProfileMenu";
-import LanguageMenu from "./LanguageMenu";
-import { usePreferences } from "./usePreferences";
 
 type Props = {
     collapsed: boolean;
     toggleCollapsed: () => void;
     openMobile: () => void;
     theme: string;
+    setTheme?: (next: "light" | "dark" | "system") => void;
     cycleTheme: () => void;
 };
 
@@ -74,15 +72,16 @@ const toggleFullscreen = async () => {
     else await document.documentElement.requestFullscreen();
 };
 
-export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme }: Props) {
+export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, setTheme, cycleTheme }: Props) {
     const navigate = useNavigate();
-    const { language, setLanguage } = usePreferences();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     const [recentSearches, setRecentSearches] = useState<{ label: string; path?: string }[]>(readRecentSearches);
     const [notifOpen, setNotifOpen] = useState(false);
+    const [themeOpen, setThemeOpen] = useState(false);
     const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+    const themeWrapRef = useRef<HTMLDivElement>(null);
 
     const unreadCount = notifications.filter((n) => n.unread).length;
 
@@ -107,10 +106,20 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
             } else if (event.key === "Escape") {
                 setSearchOpen(false);
                 setNotifOpen(false);
+                setThemeOpen(false);
+            }
+        };
+        const onDocClick = (event: MouseEvent) => {
+            if (!themeWrapRef.current?.contains(event.target as Node)) {
+                setThemeOpen(false);
             }
         };
         window.addEventListener("keydown", onKeyDown);
-        return () => window.removeEventListener("keydown", onKeyDown);
+        document.addEventListener("mousedown", onDocClick);
+        return () => {
+            window.removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("mousedown", onDocClick);
+        };
     }, []);
 
     useEffect(() => {
@@ -155,7 +164,6 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                 </button>
 
                 <div className="top-actions">
-                    <BranchSwitcher/>
                     <div className="topbar-notif-wrap">
                         <button
                             className="icon-button topbar-notif-btn"
@@ -196,18 +204,43 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                         )}
                     </div>
 
-                    <LanguageMenu language={language} setLanguage={setLanguage}/>
                     <button className="icon-button fullscreen-button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen">
                         <span className="fullscreen-glyph" />
                     </button>
-                    <button
-                        className={`icon-button direct-theme ${theme}`}
-                        onClick={cycleTheme}
-                        aria-label={`Current mode: ${theme}. Click to change mode`}
-                        title={`Appearance: ${theme}`}
-                    >
-                        {theme === "dark" ? <span className="moon-icon">☾</span> : theme === "system" ? <span className="monitor-icon" /> : <span className="sun-icon">☀</span>}
-                    </button>
+                    <div className="topbar-theme-wrap" ref={themeWrapRef}>
+                        <button
+                            className={`icon-button direct-theme ${theme}`}
+                            type="button"
+                            onClick={() => { setThemeOpen((prev) => !prev); setNotifOpen(false); setSearchOpen(false); }}
+                            aria-label={`Appearance: ${theme}`}
+                            aria-expanded={themeOpen}
+                            title={`Appearance: ${theme}`}
+                        >
+                            {theme === "dark" ? <span className="moon-icon">☾</span> : theme === "system" ? <span className="monitor-icon" /> : <span className="sun-icon">☀</span>}
+                        </button>
+                        {themeOpen && (
+                            <div className="control-menu topbar-dropdown topbar-theme-menu" role="menu" aria-label="Theme mode">
+                                {(["light", "dark", "system"] as const).map((mode) => (
+                                    <button
+                                        key={mode}
+                                        type="button"
+                                        role="menuitem"
+                                        className={theme === mode ? "active" : undefined}
+                                        onClick={() => {
+                                            if (setTheme) setTheme(mode);
+                                            else cycleTheme();
+                                            setThemeOpen(false);
+                                        }}
+                                    >
+                                        <span className="topbar-theme-glyph" aria-hidden="true">
+                                            {mode === "light" ? "☀" : mode === "dark" ? "☾" : "🖥"}
+                                        </span>
+                                        <span>{mode === "light" ? "Light" : mode === "dark" ? "Dark" : "System"}</span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
                     <ProfileMenu />
                 </div>
             </header>

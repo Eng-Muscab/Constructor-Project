@@ -6,7 +6,6 @@ import { EXAM_STATUSES, EXAM_TYPES, SCHEDULE_STATUSES } from "../stores/exams";
 import { choice, currentTerm, currentYear, endAfterStart, ref, status, year } from "./helpers";
 import { PATHS } from "./groups";
 import type { EntityConfig } from "./types";
-import GenerateScheduleButton from "../../pages/examPlan/GenerateScheduleButton";
 
 export const examsModule: EntityConfig = {
     key: "exams", path: PATHS.exams, group: "exams", title: "Exams", singular: "Exam", description: "Examinations for each academic year and term, with their marks settings.",
@@ -40,7 +39,6 @@ export const examSchedulesModule: EntityConfig = {
     dateFilter: "date", key: "examSchedules", path: PATHS.examSchedules, group: "exams", title: "Exam Schedules", singular: "Exam Schedule",
     description: "Exam papers by class and subject, with their examination date and time.",
     idMode: "auto", idPrefix: "ES-", idSize: 4, idLabel: "Schedule ID",
-    headerActions: () => <GenerateScheduleButton/>,
     fields: [
         { key: "examId", label: "Exam", required: true, type: "select", choices: choice.exams, filter: true },
         { key: "classId", label: "Class", required: true, type: "select", choices: choice.classes, filter: true },

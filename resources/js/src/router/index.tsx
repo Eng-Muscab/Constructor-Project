@@ -1,10 +1,11 @@
 import React, { Suspense } from "react";
 import { createBrowserRouter } from "react-router-dom";
+import AppLoader from "../components/AppLoader";
 import AppShell from "../components/AppShell";
 import PrivateRoute from "../components/PrivateRoute";
 import { routes } from "./routes";
 
-const Loading = () => <div className="app-loading">Loading...</div>;
+const Loading = () => <AppLoader />;
 
 const finalRoutes = routes.map((route) => {
     const LayoutWrapper = ({ children }: { children: React.ReactNode }) => {

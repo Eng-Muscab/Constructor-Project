@@ -6,6 +6,7 @@ import { usePermission } from "../hooks/usePermission";
 import { useCurrentUser } from "../hooks/useAuth";
 import { storageUtil } from "../utils/storage";
 import { hydrateAuth } from "../store/authSlice";
+import AppLoader from "./AppLoader";
 import Unauthorized from "../pages/Unauthorized";
 
 interface PrivateRouteProps {
@@ -37,7 +38,7 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({
     }, [dispatch, isInitialized]);
 
     if (!isInitialized || isUserLoading) {
-        return <div className="app-loading">Loading...</div>;
+        return <AppLoader />;
     }
 
     if (!isAuthenticated) {

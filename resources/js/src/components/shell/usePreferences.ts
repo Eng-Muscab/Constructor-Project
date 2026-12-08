@@ -29,8 +29,9 @@ export function usePreferences() {
         void axiosInstance.put("/auth/preferences", patch).catch(() => undefined);
     };
     const setLanguage = (item: { code: string }) => savePreference({ language: item.code });
+    const setTheme = (next: "light" | "dark" | "system") => savePreference({ theme: next });
     const cycleTheme = () => savePreference({ theme: theme === "system" ? "light" : theme === "light" ? "dark" : "system" });
-    return { user, language, theme, setLanguage, cycleTheme };
+    return { user, language, theme, setLanguage, setTheme, cycleTheme };
 }
 
 /** Applies the theme to the page (<html data-theme>). */

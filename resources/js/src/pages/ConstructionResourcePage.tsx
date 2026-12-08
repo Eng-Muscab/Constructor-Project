@@ -1,8 +1,11 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { NavLink } from "react-router-dom";
 import axiosInstance from "../utils/axios";
 import Avatar from "../components/Avatar";
+import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
+import SearchSelect from "../components/SearchSelect";
 import "./construction-resource-people.css";
 
 type Field = {
@@ -10,7 +13,41 @@ type Field = {
     label: string;
     type?: "text" | "number" | "date" | "email" | "checkbox" | "select";
     required?: boolean;
+    placeholder?: string;
     options?: { label: string; value: string }[];
+};
+
+const placeholderForField = (field: Field): string => {
+    if (field.placeholder) return field.placeholder;
+    const k = field.key.toLowerCase();
+    const l = field.label.toLowerCase();
+    if (k === "employee_no") return "e.g. EMP-001";
+    if (k === "first_name") return "e.g. Ahmed";
+    if (k === "last_name") return "e.g. Hassan";
+    if (k === "supplier_code") return "e.g. SUP-001";
+    if (k === "asset_no") return "e.g. EQP-001";
+    if (k === "expense_no") return "e.g. EXP-001";
+    if (k === "reference") return "e.g. PRJ-001";
+    if (k === "code") return "e.g. CODE-001";
+    if (k === "currency_code") return "e.g. USD";
+    if (k === "unit") return "e.g. Bag, Ton, Piece";
+    if (k === "account_type") return "asset, liability, equity, revenue, or expense";
+    if (k === "normal_balance") return "debit or credit";
+    if (k === "bank_name") return "e.g. Premier Bank";
+    if (k === "account_name") return "e.g. Main Operating Account";
+    if (k === "account_number") return "e.g. 0012345678";
+    if (k === "tax_number" || k === "registration_no") return "e.g. REG-10293";
+    if (k === "serial_no") return "e.g. SN-88412";
+    if (k === "location") return "e.g. Mogadishu — Hodan";
+    if (k === "contact_name") return "e.g. Mohamed Ali";
+    if (k === "category") return "e.g. Heavy Machinery";
+    if (k === "title") return "e.g. Site Engineer";
+    if (field.type === "email" || k === "email") return "e.g. name@company.com";
+    if (k === "phone") return "e.g. +252 61 234 5678";
+    if (field.type === "date") return `Select ${l}`;
+    if (k.endsWith("_id")) return `Enter ${l}`;
+    if (field.type === "number") return "e.g. 0.00";
+    return `Enter ${l}`;
 };
 
 type ResourceDefinition = {
@@ -40,6 +77,32 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     "construction-expenses": { title: "Project expenses", fields: [{ key: "expense_no", label: "Expense number", required: true }, { key: "description", label: "Description", required: true }, { key: "project_id", label: "Project ID", type: "number" }, { key: "expense_category_id", label: "Expense category ID", type: "number", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency" }, { key: "expense_date", label: "Expense date", type: "date", required: true }], columns: ["expense_no", "description", "project_id", "amount", "expense_date", "status"] },
     "fiscal-periods": { title: "Fiscal periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }], columns: ["name", "start_date", "end_date", "status"] },
     "payroll-periods": { title: "Payroll periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }, { key: "payment_date", label: "Payment date", type: "date" }], columns: ["name", "start_date", "end_date", "status"] },
+};
+
+const ACCOUNTS_TABS = [
+    { label: "Chart of Accounts", path: "/construction/chart-of-accounts" },
+    { label: "Cash Accounts", path: "/construction/cash-accounts" },
+    { label: "Bank Accounts", path: "/construction/bank-accounts" },
+    { label: "Fiscal Periods", path: "/construction/fiscal-periods" },
+];
+
+const EXPENSE_TABS = [
+    { label: "Project Expenses", path: "/construction/construction-expenses" },
+    { label: "Expense Categories", path: "/construction/expense-categories" },
+];
+
+const PAYROLL_TABS = [
+    { label: "Payroll Periods", path: "/construction/payroll-periods" },
+];
+
+const GROUP_TABS: Record<string, { label: string; path: string }[]> = {
+    "chart-of-accounts": ACCOUNTS_TABS,
+    "cash-accounts": ACCOUNTS_TABS,
+    "bank-accounts": ACCOUNTS_TABS,
+    "fiscal-periods": ACCOUNTS_TABS,
+    "construction-expenses": EXPENSE_TABS,
+    "expense-categories": EXPENSE_TABS,
+    "payroll-periods": PAYROLL_TABS,
 };
 
 const emptyForm = (fields: Field[]): Record<string, string | boolean> =>
@@ -339,6 +402,20 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 </div>
             </header>
 
+            {GROUP_TABS[resource] && (
+                <nav className="module-tabs" aria-label="Module sections" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
+                    {GROUP_TABS[resource].map((tab) => (
+                        <NavLink
+                            key={tab.path}
+                            to={tab.path}
+                            className={({ isActive }) => (isActive ? "active" : "")}
+                        >
+                            {tab.label}
+                        </NavLink>
+                    ))}
+                </nav>
+            )}
+
             {isEmployees && <div className="employee-summary">
                 <article className="employee-summary-card employee-summary-card--total"><span>Total Employee</span><strong>{employeeStats.total}</strong><Icon name="users" size={22}/></article>
                 <article className="employee-summary-card employee-summary-card--active"><span>Active</span><strong>{employeeStats.active}</strong><Icon name="user" size={22}/></article>
@@ -429,14 +506,27 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 <form id="construction-resource-form" className="clean-form form-grid construction-resource-form" onSubmit={save}>
                     {formFields.map((field) => {
                         const isLongText = ["description", "notes", "address"].includes(field.key);
+                        const placeholder = placeholderForField(field);
                         return <label className={`field${isLongText ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`} key={field.key}>
                             <span>{field.label}{field.required && <i>*</i>}</span>
                             {field.type === "checkbox" ? (
                                 <input type="checkbox" checked={Boolean(form[field.key])} onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.checked }))} />
                             ) : field.type === "select" ? (
-                                <select required={field.required} value={String(form[field.key] ?? "")} onChange={event => setForm(current => ({ ...current, [field.key]: event.target.value }))}>{field.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+                                <SearchSelect
+                                    value={String(form[field.key] ?? "")}
+                                    choices={field.options || []}
+                                    onChange={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                                    placeholder={`Select ${field.label.toLowerCase()}`}
+                                />
+                            ) : field.type === "date" ? (
+                                <DatePicker
+                                    value={String(form[field.key] ?? "")}
+                                    onChange={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                                    placeholder={placeholder}
+                                    ariaLabel={field.label}
+                                />
                             ) : isLongText ? (
-                                <textarea required={field.required} value={String(form[field.key] ?? "")} onChange={event => setForm(current => ({ ...current, [field.key]: event.target.value }))} rows={3}/>
+                                <textarea required={field.required} value={String(form[field.key] ?? "")} onChange={event => setForm(current => ({ ...current, [field.key]: event.target.value }))} placeholder={placeholder} rows={3}/>
                             ) : (
                                 <input
                                     type={field.type || "text"}
@@ -444,6 +534,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     step={field.type === "number" ? "any" : undefined}
                                     value={String(form[field.key] ?? "")}
                                     onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
+                                    placeholder={placeholder}
                                 />
                             )}
                         </label>;

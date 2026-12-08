@@ -931,6 +931,229 @@ html[data-theme="dark"] .btn-cancel {
 }
 
 /* =========================================================
+   Centered App & Page Loader (Progress Bar + Icon)
+   ========================================================= */
+.app-loading,
+.page-loading {
+    display: grid !important;
+    place-items: center !important;
+    width: 100%;
+    min-height: 60vh;
+    background: var(--bg);
+    color: var(--text);
+}
+
+.app-loading {
+    min-height: 100vh;
+    min-height: 100dvh;
+}
+
+.erp-loader-box {
+    display: grid;
+    justify-items: center;
+    gap: 14px;
+    width: min(220px, 80vw);
+}
+
+.erp-loader-icon {
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: var(--primary);
+    color: var(--text-on-primary);
+    animation: erpPulse 1.4s ease-in-out infinite;
+}
+
+.erp-loader-track {
+    width: 100%;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+}
+
+.erp-loader-bar {
+    height: 100%;
+    width: 42%;
+    border-radius: 999px;
+    background: var(--primary);
+    animation: erpProgress 1.15s ease-in-out infinite;
+}
+
+@keyframes erpPulse {
+    0%, 100% { transform: scale(1); opacity: 1; }
+    50% { transform: scale(0.94); opacity: 0.85; }
+}
+
+@keyframes erpProgress {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(260%); }
+}
+
+/* =========================================================
+   Sidebar Brand Logo Auto-Fit & Theme Dropdown Menu
+   ========================================================= */
+.sidebar .brand {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 64px;
+    padding: 10px 16px;
+    overflow: hidden;
+}
+
+.sidebar .brand-logo,
+html[data-theme="dark"] .sidebar .brand-logo {
+    display: block;
+    width: 38px;
+    height: 38px;
+    max-width: 38px;
+    max-height: 38px;
+    border-radius: 8px;
+    object-fit: contain;
+    flex-shrink: 0;
+    filter: none !important;
+}
+
+.sidebar .brand-copy {
+    min-width: 0;
+    display: grid;
+    gap: 1px;
+}
+
+.sidebar .brand-copy b {
+    color: var(--sidebar-text) !important;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.2;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sidebar .brand-copy small {
+    color: color-mix(in srgb, var(--sidebar-text) 72%, transparent) !important;
+    font-size: 11px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.sidebar .brand:not(:has(.brand-copy)) .brand-logo {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    max-height: 44px;
+}
+
+.sidebar-collapsed .sidebar .brand {
+    justify-content: center;
+    padding-inline: 8px;
+}
+
+.sidebar-collapsed .sidebar .brand-logo {
+    max-width: 34px;
+    max-height: 34px;
+}
+
+.topbar button:focus,
+.topbar button:focus-visible {
+    outline: none !important;
+}
+
+.topbar-theme-wrap {
+    position: relative;
+}
+
+.topbar-theme-menu {
+    min-width: 145px;
+    padding: 6px;
+    display: grid;
+    gap: 2px;
+}
+
+.topbar-theme-menu button {
+    display: flex !important;
+    align-items: center !important;
+    gap: 10px !important;
+    width: 100% !important;
+    min-height: 36px !important;
+    padding: 6px 10px !important;
+    border: 0 !important;
+    border-radius: 8px !important;
+    background: transparent !important;
+    color: var(--text) !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    cursor: pointer;
+}
+
+.topbar-theme-menu button:hover {
+    background: var(--surface-2) !important;
+    color: var(--primary) !important;
+}
+
+.topbar-theme-menu button.active {
+    background: var(--primary-soft) !important;
+    color: var(--primary) !important;
+    font-weight: 700 !important;
+}
+
+.topbar-theme-glyph {
+    width: 18px;
+    text-align: center;
+    font-size: 15px !important;
+    line-height: 1;
+}
+
+/* =========================================================
+   Fix .construction-page Dark Mode White Box & Sidebar Active Icons
+   ========================================================= */
+.construction-page,
+html[data-theme="dark"] .construction-page,
+.page-header,
+html[data-theme="dark"] .page-header {
+    background: transparent !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    color: var(--text) !important;
+}
+
+.page-header .page-title h4,
+html[data-theme="dark"] .page-header .page-title h4 {
+    color: var(--text) !important;
+}
+
+.page-header .page-title h6,
+html[data-theme="dark"] .page-header .page-title h6 {
+    color: var(--text-muted) !important;
+}
+
+.table-top-head li button,
+html[data-theme="dark"] .table-top-head li button {
+    background: var(--surface) !important;
+    border-color: var(--border) !important;
+    color: var(--text) !important;
+}
+
+.menu-link svg,
+.menu-link .ui-icon,
+.menu-parent svg,
+.menu-parent .ui-icon,
+.menu-link:hover svg,
+.menu-link:hover .ui-icon,
+.menu-link.active svg,
+.menu-link.active .ui-icon,
+html[data-theme="dark"] .menu-link.active svg,
+html[data-theme="dark"] .menu-link.active .ui-icon {
+    color: currentColor !important;
+    stroke: currentColor !important;
+}
+
+/* =========================================================
    Construction Dashboard KPI Cards & Charts
    ========================================================= */
 .construction-kpis {
