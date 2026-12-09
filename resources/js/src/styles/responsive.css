@@ -1,0 +1,218 @@
+.admin-layout,
+.admin-layout .main-panel,
+.admin-layout .content-area,
+.admin-layout .content-area > * {
+    min-width: 0;
+}
+
+.admin-layout .table-wrap,
+.admin-layout .table-responsive,
+.construction-record-detail__table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+}
+
+@media (max-width: 1100px) {
+    .admin-layout .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.2s ease;
+    }
+
+    .admin-layout .sidebar.is-open {
+        transform: translateX(0);
+    }
+
+    .admin-layout .main-panel,
+    .admin-layout.sidebar-collapsed .main-panel {
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .admin-layout .mobile-menu {
+        display: grid;
+    }
+
+    .admin-layout .header-collapse {
+        display: none !important;
+    }
+}
+
+@media (max-width: 900px) {
+    .page-header,
+    .construction-dashboard__header,
+    .construction-page__header,
+    .ce-header {
+        flex-wrap: wrap;
+        align-items: flex-start;
+    }
+
+    .page-header > :first-child,
+    .construction-page__header > :first-child {
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .report-hub .report-hub-search {
+        width: min(100%, 300px) !important;
+    }
+}
+
+@media (max-width: 760px) {
+    .admin-layout .topbar {
+        min-width: 0;
+        padding: 0 12px;
+        gap: 7px;
+    }
+
+    .admin-layout .top-actions {
+        flex: none;
+        gap: 4px;
+    }
+
+    .admin-layout .top-search-trigger {
+        flex: none;
+        width: 40px;
+        min-width: 40px;
+        margin: 0;
+        padding: 0;
+        justify-content: center;
+        border: 0;
+        background: transparent;
+    }
+
+    .admin-layout .top-search-trigger > span,
+    .admin-layout .top-search-trigger kbd {
+        display: none;
+    }
+
+    .admin-layout .content-area {
+        padding: 18px 12px 26px;
+    }
+
+    .page-header,
+    .construction-dashboard__header,
+    .construction-page__header,
+    .ce-header {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .page-header .btn,
+    .construction-page__header-actions {
+        max-width: 100%;
+    }
+
+    .construction-page__header-actions {
+        width: 100%;
+    }
+
+    .construction-page__toolbar {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .construction-page__filters,
+    .ce-filters {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        width: 100%;
+        margin-left: 0;
+    }
+
+    .construction-page__filters select,
+    .ce-filters .ce-control {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .data-table .dt-toolbar,
+    .template-datatable .panel-toolbar {
+        height: auto;
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .data-table .dt-toolbar .table-search,
+    .template-datatable .panel-toolbar .table-search {
+        flex: 1 1 auto;
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+    }
+
+    .data-table .dt-toolbar .table-tools {
+        width: 100%;
+        min-width: 0;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+
+    .data-table .table-tools .filter-inline {
+        width: 100%;
+        flex-wrap: wrap;
+        justify-content: flex-start;
+        overflow: visible;
+    }
+
+    .datatable-footer {
+        height: auto;
+        min-height: 50px;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+
+    .datatable-footer > * {
+        max-width: 100%;
+    }
+
+    .dt-pages {
+        flex-wrap: wrap;
+    }
+
+    .ce-analysis-chart__head {
+        flex-wrap: wrap;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-layout .fullscreen-button {
+        display: none;
+    }
+
+    .admin-layout .content-area {
+        padding-right: 10px;
+        padding-left: 10px;
+    }
+
+    .construction-page {
+        padding: 12px;
+    }
+
+    .modal-layer {
+        padding: 10px;
+    }
+
+    .modal-card {
+        width: 100%;
+        max-height: calc(100vh - 20px);
+        max-height: calc(100dvh - 20px);
+    }
+
+    .modal-body {
+        padding: 16px;
+    }
+
+    .modal-footer,
+    .confirm-footer {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 16px;
+    }
+
+    .modal-footer > .btn,
+    .confirm-footer > .btn {
+        flex: 1 1 120px;
+    }
+}

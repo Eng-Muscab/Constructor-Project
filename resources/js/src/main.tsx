@@ -31,6 +31,7 @@ import "./styles/construction-erp.css";
 import "./styles/construction-login.css";
 import "./styles/dreampos-shell.css";
 import "./styles/dark-black-surfaces.css";
+import "./styles/responsive.css";
 
 import { RouterProvider } from "react-router-dom";
 import router from "./router/index";

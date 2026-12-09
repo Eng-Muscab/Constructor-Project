@@ -68,26 +68,27 @@ export default function Login() {
     };
 
     return <main className="login-screen">
-        <aside className="login-art-panel" aria-label={tr("Construction ERP")}>
-            <div className="login-art-copy">
-                <span>{tr("BUILT FOR HOW YOU BUILD")}</span>
-                <h2>{tr("Every great build starts here.")}</h2>
-            </div>
-            <img src="/assets/images/construction-illustration.png" alt={tr("Construction project illustration")}/>
-            <p className="login-art-caption">{tr("Bring your projects, people, and materials together — across every site.")}</p>
-        </aside>
-        <section className="login-content">
-            <div className="login-top-controls">
-                <button
-                    className="login-theme-toggle login-theme-inline"
-                    type="button"
-                    onClick={() => setTheme(nextTheme)}
-                    aria-label={`Theme mode: ${theme}. Switch to ${nextTheme} mode`}
-                    title={`Theme: ${theme}. Click for ${nextTheme} mode`}
-                >
-                    <span aria-hidden="true">{theme === "dark" ? "☾" : theme === "system" ? <span className="monitor-icon" /> : "☀"}</span>
-                </button>
-            </div>
+        <div className="login-top-controls">
+            <button
+                className="login-theme-toggle login-theme-inline"
+                type="button"
+                onClick={() => setTheme(nextTheme)}
+                aria-label={`Theme mode: ${theme}. Switch to ${nextTheme} mode`}
+                title={`Theme: ${theme}. Click for ${nextTheme} mode`}
+            >
+                <span aria-hidden="true">{theme === "dark" ? "☾" : theme === "system" ? <span className="monitor-icon" /> : "☀"}</span>
+            </button>
+        </div>
+        <div className="login-layout">
+            <aside className="login-art-panel" aria-label={tr("Construction ERP")}>
+                <div className="login-art-copy">
+                    <span>{tr("BUILT FOR HOW YOU BUILD")}</span>
+                    <h2>{tr("Every great build starts here.")}</h2>
+                </div>
+                <img src="/assets/images/construction-illustration.png" alt={tr("Construction project illustration")}/>
+                <p className="login-art-caption">{tr("Bring your projects, people, and materials together — across every site.")}</p>
+            </aside>
+            <section className="login-content">
             <section className="login-card" aria-labelledby="login-title">
                 <div className="login-brand">
                     {logo
@@ -132,14 +133,6 @@ export default function Login() {
                     <label className={fieldErrors.password || login.error ? "is-error" : undefined}>
                         <div className="login-password-heading">
                             <span>{tr("Password")}</span>
-                            <button
-                                className="login-forgot-password"
-                                type="button"
-                                onClick={() => forgotPassword.mutate(email)}
-                                disabled={!email.includes("@") || forgotPassword.isPending}
-                            >
-                                {forgotPassword.isPending ? tr("Sending…") : tr("Forgot password?")}
-                            </button>
                         </div>
                         <div>
                             <Icon name="lock" size={18}/>
@@ -156,6 +149,16 @@ export default function Login() {
                             />
                             <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}><Icon name="eye" size={18}/></button>
                         </div>
+                        <div className="login-forgot-row">
+                            <button
+                                className="login-forgot-password"
+                                type="button"
+                                onClick={() => forgotPassword.mutate(email)}
+                                disabled={!email.includes("@") || forgotPassword.isPending}
+                            >
+                                {forgotPassword.isPending ? tr("Sending…") : tr("Forgot password?")}
+                            </button>
+                        </div>
                         {fieldErrors.password && <small className="login-field-error" role="alert">{fieldErrors.password}</small>}
                     </label>
                     <label className="remember-check"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/><span>{tr("Remember me on this device")}</span></label>
@@ -163,6 +166,10 @@ export default function Login() {
                 </form>
                 <p className="login-help">{tr("Sign in with the account details provided by your company administrator.")}</p>
             </section>
-        </section>
+            </section>
+        </div>
+        <footer className="login-footer">
+            © {new Date().getFullYear()} {organization?.name || tr("Construction ERP")}. {tr("All rights reserved.")}
+        </footer>
     </main>;
 }

@@ -142,8 +142,9 @@ html:has(.login-screen) body,
 html:has(.login-screen) #root,
 html:has(.login-screen) #app {
     width: 100%;
-    height: 100%;
-    overflow: hidden;
+    min-height: 100%;
+    height: auto;
+    overflow-x: hidden;
     box-sizing: border-box;
 }
 
@@ -155,17 +156,29 @@ html:has(.login-screen) #app {
 }
 
 .login-screen {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    place-items: stretch;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     width: 100%;
-    height: 100vh;
-    height: 100dvh;
-    min-height: 0;
-    overflow: hidden;
-    padding: 0;
-    background: var(--bg);
+    min-height: 100vh;
+    min-height: 100svh;
+    overflow: visible;
+    padding: 0 24px 24px;
+    background: radial-gradient(circle at 50% -10%, var(--surface) 0, var(--bg) 62%);
     color: var(--text);
+}
+
+.login-layout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: min(900px, 100%);
+    min-height: min(526px, calc(100vh - 80px));
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface);
+    box-shadow: 0 18px 48px rgb(21 34 52 / 12%);
+    overflow: hidden;
 }
 
 .login-art-panel {
@@ -174,9 +187,9 @@ html:has(.login-screen) #app {
     justify-content: space-between;
     width: 100%;
     min-width: 0;
-    height: 100%;
+    min-height: 100%;
     overflow: hidden;
-    padding: clamp(24px, 4vh, 56px) clamp(24px, 3vw, 56px);
+    padding: clamp(28px, 4vh, 42px) clamp(24px, 3vw, 40px);
     background: linear-gradient(160deg, #0A2540 0%, #0D3566 55%, #164C96 100%);
 }
 
@@ -198,7 +211,7 @@ html:has(.login-screen) #app {
 .login-art-copy h2 {
     margin: 0;
     color: #FFFFFF !important;
-    font-size: clamp(28px, 4.2vh + 1vw, 48px);
+    font-size: clamp(24px, 2.4vw, 36px);
     font-weight: 750;
     letter-spacing: -.035em;
     line-height: 1.08;
@@ -229,22 +242,20 @@ html:has(.login-screen) #app {
 }
 
 .login-content {
-    position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 100%;
-    min-width: 0;
     min-height: 0;
-    overflow: hidden;
-    padding: clamp(24px, 4vh, 56px) clamp(24px, 3vw, 56px);
-    background: var(--bg);
+    min-width: 0;
+    overflow: visible;
+    padding: 36px clamp(32px, 4vw, 54px);
+    background: var(--surface);
 }
 
 .login-top-controls {
-    position: absolute;
-    top: 16px;
+    position: fixed;
+    top: 20px;
     right: 24px;
     z-index: 2;
     display: flex;
@@ -257,7 +268,7 @@ html:has(.login-screen) #app {
     flex-direction: column;
     gap: clamp(8px, 1.6vh, 20px);
     width: min(440px, 100%);
-    max-height: 100%;
+    max-height: none;
     min-height: 0;
     padding: 0;
     border: 0;
@@ -350,7 +361,19 @@ html[data-theme="dark"] .login-form > label > .login-password-heading,
     font-weight: 700;
 }
 
-.login-password-heading .login-forgot-password {
+.login-form .login-forgot-row {
+    display: flex;
+    justify-content: flex-end;
+    height: auto !important;
+    min-height: 0 !important;
+    margin-top: 6px;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+
+.login-form .login-forgot-row .login-forgot-password {
     border: 0 !important;
     padding: 0;
     background: transparent !important;
@@ -360,12 +383,12 @@ html[data-theme="dark"] .login-form > label > .login-password-heading,
     cursor: pointer;
 }
 
-.login-password-heading .login-forgot-password:hover:not(:disabled) {
+.login-form .login-forgot-row .login-forgot-password:hover:not(:disabled) {
     color: var(--primary-hover);
     text-decoration: underline;
 }
 
-.login-password-heading .login-forgot-password:disabled {
+.login-form .login-forgot-row .login-forgot-password:disabled {
     color: var(--text-muted);
     cursor: not-allowed;
     opacity: .7;
@@ -384,8 +407,8 @@ html[data-theme="dark"] .login-form > label > div,
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 16%, transparent) !important;
 }
 
-html[data-theme="dark"] .login-form > label.is-error > div:not(.login-password-heading),
-.login-form > label.is-error > div:not(.login-password-heading) {
+html[data-theme="dark"] .login-form > label.is-error > div:not(.login-password-heading):not(.login-forgot-row),
+.login-form > label.is-error > div:not(.login-password-heading):not(.login-forgot-row) {
     border-color: var(--danger) !important;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 16%, transparent) !important;
 }
@@ -463,6 +486,14 @@ html[data-theme="dark"] .login-form input::placeholder,
     color: var(--text-muted) !important;
 }
 
+.login-footer {
+    margin-top: 20px;
+    color: var(--text-muted);
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: center;
+}
+
 .login-theme-toggle,
 .login-theme-toggle.login-theme-inline {
     position: static !important;
@@ -504,7 +535,7 @@ html[data-theme="dark"] .login-card {
 
 html[data-theme="dark"] .login-submit {
     background: var(--primary) !important;
-    color: var(--text-on-primary) !important;
+    color: #fff !important;
 }
 
 html[data-theme="dark"] .login-submit:hover:not(:disabled) {
@@ -520,7 +551,7 @@ html[data-theme="dark"] .login-form input:-webkit-autofill:focus {
     caret-color: var(--text);
 }
 
-@media (max-height: 760px) {
+@media (max-height: 760px) and (min-width: 901px) {
     .login-card {
         gap: clamp(6px, 1vh, 12px);
     }
@@ -530,15 +561,20 @@ html[data-theme="dark"] .login-form input:-webkit-autofill:focus {
         height: clamp(32px, 4vh, 40px);
     }
 
-    .login-heading p,
-    .login-help {
-        display: none;
-    }
 }
 
-@media (max-height: 600px) {
+@media (max-height: 600px) and (min-width: 901px) {
+    .login-screen {
+        justify-content: flex-start;
+        padding-top: 16px;
+    }
+
+    .login-layout {
+        min-height: min(460px, calc(100vh - 72px));
+    }
+
     .login-art-panel img {
-        max-height: 50dvh;
+        max-height: 40dvh;
     }
 
     .login-art-copy > span,
@@ -550,17 +586,18 @@ html[data-theme="dark"] .login-form input:-webkit-autofill:focus {
         padding-block: 8px;
     }
 
-    .login-card {
-        max-height: calc(100% - 8px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        scrollbar-width: thin;
-    }
 }
 
 @media (max-width: 900px) {
     .login-screen {
+        padding: 72px 18px 20px;
+    }
+
+    .login-layout {
         grid-template-columns: minmax(0, 1fr);
+        width: min(460px, 100%);
+        min-height: 0;
+        border-radius: 14px;
     }
 
     .login-art-panel {
@@ -568,6 +605,38 @@ html[data-theme="dark"] .login-form input:-webkit-autofill:focus {
     }
 
     .login-content {
-        padding-inline: clamp(20px, 4vw, 48px);
+        padding: clamp(24px, 6vw, 40px);
+    }
+
+    .login-card {
+        width: 100%;
+    }
+
+    .login-top-controls {
+        top: 14px;
+        right: 14px;
+    }
+
+    .login-footer {
+        margin-top: 16px;
+    }
+}
+
+@media (max-width: 420px) {
+    .login-screen {
+        padding-right: 12px;
+        padding-left: 12px;
+    }
+
+    .login-content {
+        padding: 24px 18px;
+    }
+
+    .login-brand {
+        justify-content: flex-start;
+    }
+
+    .login-heading {
+        text-align: left;
     }
 }
