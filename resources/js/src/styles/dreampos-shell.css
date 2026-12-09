@@ -26,7 +26,7 @@
 .topbar .icon-button:hover{background:var(--dp-accent-soft)!important;color:var(--dp-accent)!important}
 .header-collapse{display:grid!important;background:#fff!important;border:1px solid #e6eaed!important;border-radius:6px!important}
 .content-area{width:100%;max-width:none;margin:0;padding:25px 25px 34px;background:#f7f8fa}
-.page-header{margin-bottom:20px}.page-header .breadcrumb{color:#7e8994}.page-header h1,.school-page-head h1{color:#1b2850;font-size:22px;letter-spacing:-.3px}
+.page-header{margin-bottom:20px}.page-header .breadcrumb{color:#7e8994}.page-header h1{color:#1b2850;font-size:22px;letter-spacing:-.3px}
 .btn-primary,.module-tabs a.active{background:var(--dp-accent)!important;border-color:var(--dp-accent)!important;color:#fff!important}.btn-primary:hover{background:var(--primary-dark)!important;border-color:var(--primary-dark)!important}
 .panel,.card,.settings-shell,.settings-card{border-radius:8px!important;box-shadow:0 1px 3px rgb(27 40 80 / 4%)}
 .app-footer{padding:14px 26px;background:#fff;border-color:#e6eaed;color:#637381;font-size:12px}
@@ -84,11 +84,11 @@
 .construction-page__pagination select{height:30px;min-width:62px;margin:0 5px;padding:0 21px 0 8px}
 
 /* Keep dropdowns in the toolbar un-clipped while rounding the table surface itself. */
-.template-datatable,.data-table,.school-table-panel,.panel.template-datatable,.panel.data-table,.panel.school-table-panel,.construction-data-card{border-radius:0!important}
-.template-datatable>.panel-toolbar:first-child,.template-datatable>.dt-toolbar:first-child,.data-table>.panel-toolbar:first-child,.data-table>.dt-toolbar:first-child,.school-table-panel>.panel-toolbar:first-child,.school-table-panel>.dt-toolbar:first-child{border-radius:0}
-.template-datatable>.datatable-footer:last-child,.data-table>.datatable-footer:last-child,.school-table-panel>.datatable-footer:last-child{border-radius:0}
-.template-datatable .table-wrap,.template-datatable .table-responsive,.data-table .table-wrap,.data-table .table-responsive,.school-table-panel .table-wrap,.school-table-panel .table-responsive{overflow:auto;border-radius:0}
-.template-datatable thead th,.data-table thead th,.school-table-panel thead th{font-weight:700!important}
+.template-datatable,.data-table,.construction-table-panel,.panel.template-datatable,.panel.data-table,.panel.construction-table-panel,.construction-data-card{border-radius:0!important}
+.template-datatable>.panel-toolbar:first-child,.template-datatable>.dt-toolbar:first-child,.data-table>.panel-toolbar:first-child,.data-table>.dt-toolbar:first-child,.construction-table-panel>.panel-toolbar:first-child,.construction-table-panel>.dt-toolbar:first-child{border-radius:0}
+.template-datatable>.datatable-footer:last-child,.data-table>.datatable-footer:last-child,.construction-table-panel>.datatable-footer:last-child{border-radius:0}
+.template-datatable .table-wrap,.template-datatable .table-responsive,.data-table .table-wrap,.data-table .table-responsive,.construction-table-panel .table-wrap,.construction-table-panel .table-responsive{overflow:auto;border-radius:0}
+.template-datatable thead th,.data-table thead th,.construction-table-panel thead th{font-weight:700!important}
 .data-table .dt-toolbar .table-search{flex:0 1 400px;width:400px;min-width:0;max-width:400px}
 .template-datatable .panel-toolbar .table-search{width:400px;max-width:100%}
 @media(max-width:900px){.data-table .dt-toolbar .table-search{flex:1 1 100%;width:100%;min-width:0;max-width:none}}

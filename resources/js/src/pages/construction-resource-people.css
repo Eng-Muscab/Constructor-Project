@@ -384,8 +384,14 @@
     font-size: 11px;
 }
 
-.department-card-edit {
+.department-card-actions {
+    display: flex;
+    gap: 8px;
     margin-top: 12px;
+}
+
+.department-card-edit {
+    flex: 1;
     padding: 8px;
     display: flex;
     align-items: center;
@@ -399,6 +405,7 @@
 }
 
 .department-card-edit:hover { border-color: #fe9f43; color: #fe9f43; }
+.department-card-edit.danger { color: #c62828; }
 
 @media (max-width: 1100px) {
     .employee-card-grid,

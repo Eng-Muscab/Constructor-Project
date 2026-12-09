@@ -23,6 +23,9 @@ class ConstructionResourceController extends Controller
         ]);
         $companyId = $this->companyId($request);
         $query = DB::table($definition['table'])->where('company_id', $companyId);
+        if (Schema::hasColumn($definition['table'], 'deleted_at')) {
+            $query->whereNull('deleted_at');
+        }
 
         foreach ($definition['filters'] ?? [] as $field) {
             if ($request->filled($field)) {
@@ -54,6 +57,7 @@ class ConstructionResourceController extends Controller
         $record = DB::table($definition['table'])
             ->where('company_id', $this->companyId($request))
             ->where('id', $id)
+            ->when(Schema::hasColumn($definition['table'], 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
             ->first();
 
         abort_if(! $record, 404, 'Record not found.');
@@ -101,7 +105,10 @@ class ConstructionResourceController extends Controller
         abort_if($data === [], 422, 'No editable fields were provided.');
 
         $record = DB::transaction(function () use ($definition, $data, $companyId, $request, $id) {
-            $query = DB::table($definition['table'])->where('company_id', $companyId)->where('id', $id);
+            $query = DB::table($definition['table'])
+                ->where('company_id', $companyId)
+                ->where('id', $id)
+                ->when(Schema::hasColumn($definition['table'], 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'));
             $old = (array) $query->lockForUpdate()->first();
             abort_if($old === [], 404, 'Record not found.');
 
@@ -124,7 +131,10 @@ class ConstructionResourceController extends Controller
         abort_unless(in_array('deleted_at', $columns, true), 409, 'This record type is retained for audit history and cannot be deleted.');
 
         DB::transaction(function () use ($definition, $companyId, $request, $id) {
-            $query = DB::table($definition['table'])->where('company_id', $companyId)->where('id', $id);
+            $query = DB::table($definition['table'])
+                ->where('company_id', $companyId)
+                ->where('id', $id)
+                ->whereNull('deleted_at');
             $old = (array) $query->lockForUpdate()->first();
             abort_if($old === [], 404, 'Record not found.');
             $query->update(['deleted_at' => now(), 'updated_at' => now()]);
@@ -173,6 +183,9 @@ class ConstructionResourceController extends Controller
             $query = DB::table($table)->where('id', $data[$field]);
             if (Schema::hasColumn($table, 'company_id')) {
                 $query->where('company_id', $companyId);
+            }
+            if (Schema::hasColumn($table, 'deleted_at')) {
+                $query->whereNull('deleted_at');
             }
             abort_if(! $query->exists(), 422, "The selected {$field} does not belong to your company.");
         }

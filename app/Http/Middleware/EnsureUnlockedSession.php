@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Stops a locked personal-access token from reading or changing school data.
+ * Stops a locked personal-access token from reading or changing account data.
  *
  * The small allow-list (unlock, lock status, logout, and /me) is deliberately
  * routed without this middleware so that the lock screen can be displayed,

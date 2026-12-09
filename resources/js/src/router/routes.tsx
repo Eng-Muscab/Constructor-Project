@@ -12,6 +12,7 @@ const ConstructionReports = lazy(() => import("../pages/ConstructionReports"));
 const ProjectsPage = lazy(() => import("../pages/ProjectsPage"));
 const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
 const ConstructionResourcePage = lazy(() => import("../pages/ConstructionResourcePage"));
+const ConstructionRecordDetails = lazy(() => import("../pages/ConstructionRecordDetails"));
 const Login = lazy(() => import("../pages/Login"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 const Users = lazy(() => import("../pages/Users"));
@@ -32,7 +33,6 @@ export type RouteConfig = {
 
 const RedirectToDashboard = () => <Navigate to="/dashboard" replace />;
 
-/** Dashboard access is role-bound so a stray permission cannot expose the admin home. */
 const DashboardLanding = ({ analysis = false }: { analysis?: boolean }) => {
     const user = useSelector((state: IRootState) => state.auth.user);
     const canViewDashboard = user?.permissions?.some(permission => permission.name === "view dashboard");
@@ -54,6 +54,7 @@ const constructionResourcePermissions: Record<string, string> = {
     departments: "departments",
     positions: "positions",
     employees: "employees",
+    customers: "customers",
     suppliers: "suppliers",
     warehouses: "warehouses",
     equipment: "equipment",
@@ -70,6 +71,21 @@ const constructionResourcePermissions: Record<string, string> = {
 const constructionFeatureRoutes: RouteConfig[] = Object.entries(constructionResourcePermissions).map(([resource, permission]) => ({
     path: `/construction/${resource}`,
     element: page(<ConstructionResourcePage resource={resource} />),
+    layout: "default",
+    permissions: [`view ${permission}`],
+}));
+
+const constructionDetailPermissions: Record<string, string> = {
+    employees: "employees",
+    customers: "customers",
+    suppliers: "suppliers",
+    materials: "materials",
+    projects: "projects",
+};
+
+const constructionDetailRoutes: RouteConfig[] = Object.entries(constructionDetailPermissions).map(([resource, permission]) => ({
+    path: `/construction/${resource}/:id`,
+    element: page(<ConstructionRecordDetails resource={resource}/>),
     layout: "default",
     permissions: [`view ${permission}`],
 }));
@@ -146,6 +162,7 @@ export const protectedRoutes: RouteConfig[] = [
         permissions: ["view work categories"],
     },
     ...constructionFeatureRoutes,
+    ...constructionDetailRoutes,
     {
         path: "/unauthorized",
         element: page(<Unauthorized />),

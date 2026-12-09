@@ -177,23 +177,23 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
     const activeYear = month.getFullYear();
     const activeMonthName = MONTHS_BY_LANG[lang][month.getMonth()];
 
-    return <div className="school-date-picker" ref={root}>
-        <button type="button" className="school-date-input" disabled={disabled} onClick={() => setOpen(current => !current)} aria-haspopup="dialog" aria-expanded={open} aria-controls={pickerId} aria-label={tr(ariaLabel || effectivePlaceholder)}>
+    return <div className="construction-date-picker" ref={root}>
+        <button type="button" className="construction-date-input" disabled={disabled} onClick={() => setOpen(current => !current)} aria-haspopup="dialog" aria-expanded={open} aria-controls={pickerId} aria-label={tr(ariaLabel || effectivePlaceholder)}>
             <span className={value ? "" : "placeholder"}>{shownText || tr(effectivePlaceholder)}</span>
             <Icon name="calendar" size={17}/>
         </button>
-        {open && popupPosition && createPortal(<div ref={calendar} id={pickerId} className="school-calendar school-calendar-portal" style={popupPosition} role="dialog" aria-label={tr(ariaLabel || effectivePlaceholder)}>
-            <div className="school-calendar-head">
+        {open && popupPosition && createPortal(<div ref={calendar} id={pickerId} className="construction-calendar construction-calendar-portal" style={popupPosition} role="dialog" aria-label={tr(ariaLabel || effectivePlaceholder)}>
+            <div className="construction-calendar-head">
                 <button type="button" onClick={stepPrev} aria-label={view === "days" ? "Previous month" : "Previous year"}><Icon name="chevron" size={17}/></button>
-                <div className="school-calendar-title-btns">
-                    {view === "days" && <button type="button" className="school-calendar-switch" onClick={() => setView("months")} title="Choose month">{activeMonthName}</button>}
-                    <button type="button" className={`school-calendar-switch ${view === "years" ? "is-active" : ""}`} onClick={() => setView(current => current === "years" ? (mode === "month" ? "months" : "days") : "years")} title="Choose year">{activeYear}</button>
+                <div className="construction-calendar-title-btns">
+                    {view === "days" && <button type="button" className="construction-calendar-switch" onClick={() => setView("months")} title="Choose month">{activeMonthName}</button>}
+                    <button type="button" className={`construction-calendar-switch ${view === "years" ? "is-active" : ""}`} onClick={() => setView(current => current === "years" ? (mode === "month" ? "months" : "days") : "years")} title="Choose year">{activeYear}</button>
                 </div>
                 <button type="button" onClick={stepNext} aria-label={view === "days" ? "Next month" : "Next year"}><Icon name="chevron" size={17}/></button>
             </div>
             {view === "years" ? (
                 <>
-                    <div className="school-calendar-years">
+                    <div className="construction-calendar-years">
                         {years.map(year => {
                             const isSelected = (mode === "month" ? selectedMonth?.year : selected?.getFullYear()) === year;
                             const isViewed = activeYear === year;
@@ -201,14 +201,14 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
                             return <button key={year} ref={isViewed ? activeYearRef : undefined} type="button" onClick={() => pickYear(year)} className={`${isSelected ? "selected" : isViewed ? "viewed" : ""} ${isCurrent ? "today" : ""}`.trim()}>{year}</button>;
                         })}
                     </div>
-                    <div className="school-calendar-foot">
+                    <div className="construction-calendar-foot">
                         <button type="button" onClick={() => { setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setView(mode === "month" ? "months" : "days"); }}>{tr("Today")}</button>
                         {value && <button type="button" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear")}</button>}
                     </div>
                 </>
             ) : view === "months" ? (
                 <>
-                    <div className="school-calendar-months">
+                    <div className="construction-calendar-months">
                         {MONTHS_BY_LANG[lang].map((name, idx) => {
                             const isSelected = mode === "month"
                                 ? (!!selectedMonth && selectedMonth.year === activeYear && selectedMonth.month === idx)
@@ -217,20 +217,20 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
                             return <button key={name} type="button" disabled={mode === "month" && !validMonth(activeYear, idx)} onClick={() => mode === "month" ? chooseMonth(activeYear, idx) : pickMonthInDate(idx)} className={`${isSelected ? "selected" : ""} ${isCurrent ? "today" : ""}`.trim()} aria-pressed={isSelected}>{name.slice(0, 3)}</button>;
                         })}
                     </div>
-                    <div className="school-calendar-foot">
+                    <div className="construction-calendar-foot">
                         <button type="button" onClick={() => mode === "month" ? chooseMonth(today.getFullYear(), today.getMonth()) : (() => { setMonth(new Date(today.getFullYear(), today.getMonth(), 1)); setView("days"); })()} disabled={mode === "month" && !validMonth(today.getFullYear(), today.getMonth())}>{tr(mode === "month" ? "This month" : "Today")}</button>
                         {value && <button type="button" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear")}</button>}
                     </div>
                 </>
             ) : (
                 <>
-                    <div className="school-calendar-weekdays">{weekdayNames.map(day => <span key={day}>{day}</span>)}</div>
-                    <div className="school-calendar-days">{calendarDays.map(({ date, inMonth }) => {
+                    <div className="construction-calendar-weekdays">{weekdayNames.map(day => <span key={day}>{day}</span>)}</div>
+                    <div className="construction-calendar-days">{calendarDays.map(({ date, inMonth }) => {
                         const isSelected = !!selected && sameDay(date, selected);
                         const isToday = sameDay(date, today);
                         return <button key={isoDate(date)} type="button" disabled={!valid(date)} onClick={() => choose(date)} className={`${inMonth ? "" : "outside"} ${isSelected ? "selected" : ""} ${isToday ? "today" : ""}`.trim()} aria-pressed={isSelected}>{date.getDate()}</button>;
                     })}</div>
-                    <div className="school-calendar-foot"><button type="button" onClick={() => choose(today)} disabled={!valid(today)}>{tr("Today")}</button>{value && <button type="button" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear")}</button>}</div>
+                    <div className="construction-calendar-foot"><button type="button" onClick={() => choose(today)} disabled={!valid(today)}>{tr("Today")}</button>{value && <button type="button" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear")}</button>}</div>
                 </>
             )}
         </div>, document.body)}

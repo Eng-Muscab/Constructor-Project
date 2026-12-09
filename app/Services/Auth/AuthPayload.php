@@ -2,7 +2,6 @@
 
 namespace App\Services\Auth;
 
-use App\Models\Branch;
 use App\Models\User;
 
 /**
@@ -56,17 +55,6 @@ class AuthPayload
         ];
     }
 
-    /** Branches the user can switch between (multi-branch), default first. */
-    public function branchesFor(User $user): array
-    {
-        return Branch::whereIn('id', $user->accessibleBranchIds())
-            ->where('status', 'active')
-            ->orderByRaw('id = ? desc', [$user->branch_id ?? 0])
-            ->orderBy('name')
-            ->get(['id', 'name', 'code'])
-            ->toArray();
-    }
-
     /** Common signed-in user fields (login, admin login, me). */
     private function session(User $user): array
     {
@@ -75,8 +63,6 @@ class AuthPayload
             'phone' => $user->phone,
             'address' => $user->address,
             'profile_image' => $user->profile_image,
-            'branch_id' => $user->branch_id,
-            'branches' => $this->branchesFor($user),
             'preferences' => $user->preferences ?? (object) [],
         ];
     }

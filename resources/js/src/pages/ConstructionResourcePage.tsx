@@ -1,11 +1,12 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import axiosInstance from "../utils/axios";
 import Avatar from "../components/Avatar";
 import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
 import SearchSelect from "../components/SearchSelect";
+import { usePermission } from "../hooks/usePermission";
 import "./construction-resource-people.css";
 
 type Field = {
@@ -25,6 +26,7 @@ const placeholderForField = (field: Field): string => {
     if (k === "first_name") return "e.g. Ahmed";
     if (k === "last_name") return "e.g. Hassan";
     if (k === "supplier_code") return "e.g. SUP-001";
+    if (k === "customer_code") return "e.g. CUS-001";
     if (k === "asset_no") return "e.g. EQP-001";
     if (k === "expense_no") return "e.g. EXP-001";
     if (k === "reference") return "e.g. PRJ-001";
@@ -67,6 +69,7 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     positions: { title: "Positions", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department ID", type: "number" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
     employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "employee_no", label: "Employee number", required: true }, { key: "first_name", label: "First name", required: true }, { key: "last_name", label: "Last name", required: true }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "department_id", label: "Department", type: "select" }, { key: "position_id", label: "Designation", type: "select" }, { key: "hire_date", label: "Hire date", type: "date" }, { key: "user_id", label: "User ID", type: "number" }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"], archive: true },
     suppliers: { title: "Suppliers", fields: [{ key: "supplier_code", label: "Supplier code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "tax_number", label: "Tax number" }, { key: "address", label: "Address" }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
+    customers: { title: "Customers", fields: [{ key: "customer_code", label: "Customer code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "tax_number", label: "Tax number" }, { key: "address", label: "Address" }], columns: ["customer_code", "name", "contact_name", "phone", "status"], archive: true },
     warehouses: { title: "Warehouses", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "project_id", label: "Project ID", type: "number" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
     equipment: { title: "Equipment", fields: [{ key: "asset_no", label: "Asset number", required: true }, { key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "status"], archive: true },
     subcontractors: { title: "Subcontractors", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "registration_no", label: "Registration number" }], columns: ["code", "name", "contact_name", "phone", "status"] },
@@ -95,7 +98,16 @@ const PAYROLL_TABS = [
     { label: "Payroll Periods", path: "/construction/payroll-periods" },
 ];
 
-const GROUP_TABS: Record<string, { label: string; path: string }[]> = {
+const EMPLOYEE_TABS = [
+    { label: "Employees", path: "/construction/employees", permission: "view employees" },
+    { label: "Departments", path: "/construction/departments", permission: "view departments" },
+    { label: "Positions", path: "/construction/positions", permission: "view positions" },
+];
+
+const GROUP_TABS: Record<string, { label: string; path: string; permission?: string }[]> = {
+    employees: EMPLOYEE_TABS,
+    departments: EMPLOYEE_TABS,
+    positions: EMPLOYEE_TABS,
     "chart-of-accounts": ACCOUNTS_TABS,
     "cash-accounts": ACCOUNTS_TABS,
     "bank-accounts": ACCOUNTS_TABS,
@@ -124,6 +136,8 @@ const responseRows = (response: unknown): ResourceRow[] => {
 };
 
 const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) => {
+    const { hasPermission } = usePermission();
+    const navigate = useNavigate();
     const definition = RESOURCES[resource];
     const [rows, setRows] = useState<Record<string, unknown>[]>([]);
     const [relatedRows, setRelatedRows] = useState<{ employees: ResourceRow[]; positions: ResourceRow[]; departments: ResourceRow[] }>({ employees: [], positions: [], departments: [] });
@@ -142,7 +156,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
-    const [viewingRow, setViewingRow] = useState<Record<string, unknown> | null>(null);
     const [archiveTarget, setArchiveTarget] = useState<ResourceRow | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState("");
@@ -276,6 +289,10 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
     const totalPages = Math.max(1, Math.ceil(totalRows / perPage));
     const visibleRows = rows;
+    const deleteResource = resource === "construction-expenses"
+        ? "construction expenses"
+        : resource.replaceAll("-", " ");
+    const canDelete = hasPermission(`delete ${deleteResource}`);
     const isEmployees = resource === "employees";
     const isDepartments = resource === "departments";
     const columns = isEmployees
@@ -404,7 +421,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
             {GROUP_TABS[resource] && (
                 <nav className="module-tabs" aria-label="Module sections" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
-                    {GROUP_TABS[resource].map((tab) => (
+                    {GROUP_TABS[resource].filter(tab => !tab.permission || hasPermission(tab.permission)).map((tab) => (
                         <NavLink
                             key={tab.path}
                             to={tab.path}
@@ -423,7 +440,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 <article className="employee-summary-card employee-summary-card--new"><span>New Joiners</span><strong>{employeeStats.newJoiners}</strong><Icon name="user" size={22}/></article>
             </div>}
 
-            <div className="construction-data-card panel school-table-panel data-table template-datatable">
+            <div className="construction-data-card panel construction-table-panel data-table template-datatable">
             <div className="construction-page__toolbar dt-toolbar">
                 <label className="construction-page__search table-search"><input aria-label="Search records" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void loadRows(); }} placeholder="Search"/>{search && <button type="button" className="dt-clear" onClick={() => setSearch("")} aria-label="Clear search"><Icon name="close" size={12}/></button>}</label>
                 <div className="construction-page__filters table-tools filter-inline">
@@ -443,9 +460,9 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                             return <article className="people-demo-card employee-demo-card" key={String(row.id)}>
                                 <label className="people-card-check"><input type="checkbox" checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))} aria-label={`Select ${name}`}/></label>
                                 <details className="people-card-menu"><summary aria-label={`Actions for ${name}`}><Icon name="more" size={18}/></summary><div>
-                                    <button type="button" onClick={() => setViewingRow(row)}><Icon name="eye" size={14}/> View</button>
+                                    <button type="button" onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={14}/> View</button>
                                     <button type="button" onClick={() => openEdit(row)}><Icon name="edit" size={14}/> Edit</button>
-                                    {definition.archive && <button type="button" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={14}/> Archive</button>}
+                                    {canDelete && <button type="button" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={14}/> Delete</button>}
                                 </div></details>
                                 <Avatar name={name} size="xl"/>
                                 <span className="employee-card-id">EMP ID : {String(row.employee_no ?? "—")}</span>
@@ -464,7 +481,10 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                             <strong>{String(row.name ?? "—")}</strong>
                             <div className="department-card-head">{head ? <><Avatar name={employeeName(head)} size="sm"/><span><b>{employeeName(head)}</b><small>Head of department</small></span></> : "No department head assigned"}</div>
                             <div className="department-card-meta"><span>{members.length} members</span><span>{isActiveValue(row.is_active) ? "Active" : "Inactive"}</span></div>
-                            <button type="button" className="department-card-edit" onClick={() => openEdit(row)}><Icon name="edit" size={14}/> Edit department</button>
+                            <div className="department-card-actions">
+                                <button type="button" className="department-card-edit" onClick={() => openEdit(row)}><Icon name="edit" size={14}/> Edit department</button>
+                                {canDelete && <button type="button" className="department-card-edit danger" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={14}/> Delete</button>}
+                            </div>
                         </article>;
                     })}
                     {!visibleRows.length && <div className="construction-empty"><Icon name="search" size={22}/><b>No {definition.title.toLowerCase()} found</b><span>Try another search or add a record to get started.</span></div>}
@@ -479,9 +499,9 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     <td className="construction-check-column"><input type="checkbox" aria-label={`Select row ${row.id}`} checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))}/></td>
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
-                                        {isEmployees && <button type="button" title="View employee" aria-label="View employee" onClick={() => setViewingRow(row)}><Icon name="eye" size={15}/></button>}
+                                        {["employees", "customers", "suppliers", "materials"].includes(resource) && <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={15}/></button>}
                                         <button type="button" title="Edit record" aria-label="Edit record" onClick={() => openEdit(row)}><Icon name="edit" size={15}/></button>
-                                        {definition.archive && <button type="button" className="danger" title="Archive record" aria-label="Archive record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
+                                        {canDelete && <button type="button" className="danger" title="Delete record" aria-label="Delete record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
                                     </div></td>
                                 </tr>
                             ))}
@@ -541,17 +561,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     })}
                     {error && <div role="alert" className="alert alert-danger">{error}</div>}
                 </form>
-            </Modal>
-            <Modal
-                open={!!viewingRow}
-                title={`${singularTitle} Details`}
-                onClose={() => setViewingRow(null)}
-                footer={<>
-                    <button type="button" className="btn btn-cancel" onClick={() => setViewingRow(null)}>Close</button>
-                    <button type="button" className="btn btn-primary" onClick={() => { if (!viewingRow) return; const row = viewingRow; setViewingRow(null); openEdit(row); }}>Edit {singularTitle}</button>
-                </>}
-            >
-                {viewingRow && <div className="construction-record-grid">{formFields.map(field => <div key={field.key}><small>{field.label}</small><b>{field.type === "checkbox" ? (viewingRow[field.key] ? "Active" : "Inactive") : field.key === "position_id" ? positionNames.get(Number(viewingRow[field.key])) || "—" : field.key === "department_id" ? departmentNames.get(Number(viewingRow[field.key])) || "—" : String(viewingRow[field.key] ?? "—")}</b></div>)}</div>}
             </Modal>
             <Modal
                 open={!!archiveTarget}

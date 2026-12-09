@@ -8,7 +8,7 @@ const Unauthorized = () => {
     const { tr } = useT();
     return <main className="access-denied-page">
         <section className="access-denied-card" aria-labelledby="access-denied-title">
-            <div className="access-denied-code">401</div>
+            <div className="access-denied-code">403</div>
             <div className="access-denied-icon"><Icon name="shield" size={28}/></div>
             <h1 id="access-denied-title">{tr("Access restricted")}</h1>
             <p>{tr("You do not have permission to open this page.")}</p>

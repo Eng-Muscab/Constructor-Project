@@ -32,7 +32,7 @@ export default function Roles({ embedded = false }: { embedded?: boolean }) {
     if (managingRole) return <PermissionMatrix key={managingRole.id} role={managingRole} modules={modules} matrixNames={matrixNames} loading={permissions.isLoading} onClose={() => setManagingRole(null)}/>;
 
     return <div className={embedded ? "set-page" : ""}>
-        {!embedded && <PageHeader title="Roles & Permissions" description="Create roles and control access across the school system." actionLabel={hasPermission("create roles") ? "Add Role" : undefined} onAction={form.openCreate}/>}
+        {!embedded && <PageHeader title="Roles & Permissions" description="Create roles and control access across your construction organization." actionLabel={hasPermission("create roles") ? "Add Role" : undefined} onAction={form.openCreate}/>}
         {embedded && <SettingsTabs tabs={[{ id: "roles", label: "Roles" }, { id: "permissions", label: "Permissions" }]} active={tab} onChange={setTab}/>}
 
         {(!embedded || tab === "roles") && <>

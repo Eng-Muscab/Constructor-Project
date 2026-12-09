@@ -6,7 +6,6 @@ import Modal from "../components/Modal";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
 import axiosInstance from "../utils/axios";
-import "./entity/EntityFormModal.css";
 
 type WorkCategory = {
     id: string;

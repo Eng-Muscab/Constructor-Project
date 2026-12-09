@@ -27,6 +27,7 @@ class ConstructionSeeder extends Seeder
         User::query()->whereNull('company_id')->update(['company_id' => $companyId]);
 
         $permissions = [
+            'view logs', 'view trash items',
             'view company profile', 'edit company profile',
             'view companies', 'create companies', 'edit companies', 'delete companies',
             'view departments', 'create departments', 'edit departments', 'delete departments',
@@ -37,6 +38,7 @@ class ConstructionSeeder extends Seeder
             'view materials', 'create materials', 'edit materials', 'delete materials',
             'view positions', 'create positions', 'edit positions', 'delete positions',
             'view suppliers', 'create suppliers', 'edit suppliers', 'delete suppliers',
+            'view customers', 'create customers', 'edit customers', 'delete customers',
             'view warehouses', 'create warehouses', 'edit warehouses', 'delete warehouses',
             'view employees', 'create employees', 'edit employees', 'delete employees',
             'view equipment', 'create equipment', 'edit equipment', 'delete equipment',

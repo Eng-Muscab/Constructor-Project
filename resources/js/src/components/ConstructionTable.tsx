@@ -23,6 +23,7 @@ type ConstructionTableProps<T extends { id: string }> = {
     searchPlaceholder?: string;
     filters?: React.ReactNode;
     addLabel?: string;
+    rowActionsDisplay?: "menu" | "inline";
     onAddNew?: () => void;
     onRefresh?: () => void;
     rowActions?: (row: T) => RowActionItem[];
@@ -47,6 +48,7 @@ export default function ConstructionTable<T extends { id: string }>({
     searchPlaceholder = "Search",
     filters,
     addLabel = "Add New",
+    rowActionsDisplay = "menu",
     onAddNew,
     onRefresh,
     rowActions,
@@ -100,8 +102,7 @@ export default function ConstructionTable<T extends { id: string }>({
 
     const handleExport = (format: ExportFormat) => {
         const list = viewRef.current.length ? viewRef.current : rows;
-        const slug = exportFileName || title.toLowerCase().replace(/[^a-z0-9]+/g, "-");
-        exportSheet(format, slug, title, sheetFromColumns(columns, list));
+        exportSheet(format, title, sheetFromColumns(columns, list));
     };
 
     return (
@@ -138,6 +139,24 @@ export default function ConstructionTable<T extends { id: string }>({
                         ? (row) => {
                               const items = rowActions(row);
                               if (!items.length) return null;
+                              if (rowActionsDisplay === "inline") {
+                                  return (
+                                      <div className="row-actions construction-inline-actions">
+                                          {items.map((item) => (
+                                              <button
+                                                  key={item.label}
+                                                  type="button"
+                                                  className={item.danger ? "danger" : undefined}
+                                                  title={item.label}
+                                                  aria-label={item.label}
+                                                  onClick={item.onClick}
+                                              >
+                                                  {item.icon && <Icon name={item.icon} size={15} />}
+                                              </button>
+                                          ))}
+                                      </div>
+                                  );
+                              }
                               const isOpen = openRowId === row.id;
                               return (
                                   <div className="table-action-wrap">

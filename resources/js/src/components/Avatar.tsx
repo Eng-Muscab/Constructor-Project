@@ -1,5 +1,3 @@
-import { initials } from "../lib/schoolData";
-
 const tones = ["primary", "secondary", "success", "info", "purple", "teal", "orange", "pink"];
 
 /** DreamPOS "avatar" — uploaded photo when present, otherwise soft-coloured initials. */

@@ -22,7 +22,7 @@ class EnsureActiveUser
         return response()->json([
             'success' => false,
             'code' => 'account_inactive',
-            'message' => 'This account has been deactivated. Please contact the school administrator.',
+            'message' => 'This account has been deactivated. Please contact your organization administrator.',
         ], 403);
     }
 }

@@ -64,6 +64,14 @@ return [
             'required' => ['supplier_code', 'name'],
             'rules' => ['supplier_code' => 'string|max:50', 'name' => 'string|max:180', 'contact_name' => 'nullable|string|max:150', 'email' => 'nullable|email|max:180', 'phone' => 'nullable|string|max:40', 'tax_number' => 'nullable|string|max:80', 'address' => 'nullable|string'],
         ],
+        'customers' => [
+            'table' => 'customers',
+            'permission' => 'customers',
+            'search' => ['customer_code', 'name', 'contact_name', 'phone', 'email'],
+            'fields' => ['customer_code', 'name', 'contact_name', 'email', 'phone', 'tax_number', 'address'],
+            'required' => ['customer_code', 'name'],
+            'rules' => ['customer_code' => 'string|max:50', 'name' => 'string|max:180', 'contact_name' => 'nullable|string|max:150', 'email' => 'nullable|email|max:180', 'phone' => 'nullable|string|max:40', 'tax_number' => 'nullable|string|max:80', 'address' => 'nullable|string'],
+        ],
         'warehouses' => [
             'table' => 'warehouses',
             'permission' => 'warehouses',

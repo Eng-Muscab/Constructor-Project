@@ -32,8 +32,8 @@ export default function UserRow({ user, index, accessStatus, canEdit, canDelete,
         <td>{user.phone || "—"}</td>
         <td>{user.email || "—"}</td>
         <td>{user.roles?.[0]?.name || "No Role"}</td>
-        <td><span className={`status-pill ${statusClass}`}><i/> {statusLabel}</span></td>
         <td><span className={`user-mode-pill ${isOnline ? "online" : "offline"}`} title={isOnline ? "Active within the last 5 minutes" : "No activity in the last 5 minutes"}><i/> {isOnline ? "Online" : "Offline"}</span></td>
+        <td><span className={`status-pill ${statusClass}`}><i/> {statusLabel}</span></td>
         <td>
             <div className="row-actions">
                 <button type="button" onClick={() => onView(user)} title="View" aria-label={`View ${user.name}`}><Icon name="eye" size={15}/></button>

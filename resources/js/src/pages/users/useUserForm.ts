@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { userApi } from "../../services/user";
 import { IUser } from "../../types";
 import { UserForm, emptyForm, formFromUser } from "./userForm";
-import { uploadPhotoFile } from "../entity/helpers";
+import { uploadUserPhoto } from "../../utils/uploads";
 
 /** State and save mutation for the add / edit user modal. */
 export function useUserForm() {
@@ -40,7 +40,7 @@ export function useUserForm() {
         event.target.value = "";
         if (!file) return;
         try {
-            update("profile_image", await uploadPhotoFile(file));
+            update("profile_image", await uploadUserPhoto(file));
         } catch (error: any) {
             toast.error(error?.message || "Could not upload image");
         }

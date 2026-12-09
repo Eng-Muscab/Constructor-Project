@@ -169,7 +169,6 @@ body,
 
 h1, h2, h3, h4, h5, h6,
 .page-header .page-title h4,
-.school-page-head h1,
 .settings-shell > h1,
 .settings-title h2 {
     color: var(--text) !important;
@@ -204,8 +203,8 @@ html[data-theme="dark"] .submenu a {
 html[data-theme="dark"] .menu-link:hover,
 html[data-theme="dark"] .menu-link.active,
 html[data-theme="dark"] .menu-group:has(.submenu .active) .menu-parent {
-    background: var(--primary) !important;
-    color: var(--text-on-primary) !important;
+    background: var(--sidebar-active-bg) !important;
+    color: var(--sidebar-active-text) !important;
 }
 
 .topbar,
@@ -923,6 +922,15 @@ html[data-theme="dark"] .btn-delete-confirm {
     border: 0 !important;
 }
 
+.btn-delete-confirm:hover,
+.btn-delete-confirm:focus-visible,
+html[data-theme="dark"] .btn-delete-confirm:hover,
+html[data-theme="dark"] .btn-delete-confirm:focus-visible {
+    background: var(--danger) !important;
+    border-color: var(--danger) !important;
+    color: #ffffff !important;
+}
+
 .btn-cancel,
 html[data-theme="dark"] .btn-cancel {
     background: var(--surface-2) !important;
@@ -941,6 +949,55 @@ html[data-theme="dark"] .btn-cancel {
     min-height: 60vh;
     background: var(--bg);
     color: var(--text);
+}
+
+.template-datatable .row-actions button:hover:not(.danger),
+.data-table .row-actions button:hover:not(.danger),
+.panel .row-actions button:hover:not(.danger),
+.construction-page .construction-row-actions button:hover:not(.danger) {
+    background: var(--primary) !important;
+    border-color: var(--primary) !important;
+    color: #ffffff !important;
+}
+
+.template-datatable .row-actions button:hover:not(.danger) .ui-icon,
+.data-table .row-actions button:hover:not(.danger) .ui-icon,
+.panel .row-actions button:hover:not(.danger) .ui-icon,
+.construction-page .construction-row-actions button:hover:not(.danger) .ui-icon,
+html[data-theme="dark"] .template-datatable .row-actions button:hover:not(.danger) .ui-icon,
+html[data-theme="dark"] .data-table .row-actions button:hover:not(.danger) .ui-icon,
+html[data-theme="dark"] .panel .row-actions button:hover:not(.danger) .ui-icon,
+html[data-theme="dark"] .construction-page .construction-row-actions button:hover:not(.danger) .ui-icon {
+    color: #ffffff !important;
+    stroke: #ffffff !important;
+}
+
+.template-datatable .row-actions button.danger,
+.data-table .row-actions button.danger,
+.panel .row-actions button.danger,
+.construction-page .construction-row-actions button.danger {
+    color: var(--danger) !important;
+}
+
+.template-datatable .row-actions button.danger:hover,
+.data-table .row-actions button.danger:hover,
+.panel .row-actions button.danger:hover,
+.construction-page .construction-row-actions button.danger:hover {
+    background: var(--danger) !important;
+    border-color: var(--danger) !important;
+    color: #ffffff !important;
+}
+
+.template-datatable .row-actions button.danger:hover .ui-icon,
+.data-table .row-actions button.danger:hover .ui-icon,
+.panel .row-actions button.danger:hover .ui-icon,
+.construction-page .construction-row-actions button.danger:hover .ui-icon,
+html[data-theme="dark"] .template-datatable .row-actions button.danger:hover .ui-icon,
+html[data-theme="dark"] .data-table .row-actions button.danger:hover .ui-icon,
+html[data-theme="dark"] .panel .row-actions button.danger:hover .ui-icon,
+html[data-theme="dark"] .construction-page .construction-row-actions button.danger:hover .ui-icon {
+    color: #ffffff !important;
+    stroke: #ffffff !important;
 }
 
 .app-loading {
@@ -1066,47 +1123,6 @@ html[data-theme="dark"] .sidebar .brand-logo {
 
 .topbar-theme-wrap {
     position: relative;
-}
-
-.topbar-theme-menu {
-    min-width: 145px;
-    padding: 6px;
-    display: grid;
-    gap: 2px;
-}
-
-.topbar-theme-menu button {
-    display: flex !important;
-    align-items: center !important;
-    gap: 10px !important;
-    width: 100% !important;
-    min-height: 36px !important;
-    padding: 6px 10px !important;
-    border: 0 !important;
-    border-radius: 8px !important;
-    background: transparent !important;
-    color: var(--text) !important;
-    font-size: 13px !important;
-    font-weight: 500 !important;
-    cursor: pointer;
-}
-
-.topbar-theme-menu button:hover {
-    background: var(--surface-2) !important;
-    color: var(--primary) !important;
-}
-
-.topbar-theme-menu button.active {
-    background: var(--primary-soft) !important;
-    color: var(--primary) !important;
-    font-weight: 700 !important;
-}
-
-.topbar-theme-glyph {
-    width: 18px;
-    text-align: center;
-    font-size: 15px !important;
-    line-height: 1;
 }
 
 /* =========================================================

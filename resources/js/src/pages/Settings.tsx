@@ -3,15 +3,13 @@ import Icon from "../components/Icon";
 import Roles from "./Roles";
 import OrganizationSettings from "./settings/OrganizationSettings";
 import { useSearchParams } from "react-router-dom";
-import BranchSettings from "./settings/BranchSettings";
 import SidebarMenuOrdering from "./settings/SidebarMenuOrdering";
-import ModuleTabs from "../components/ModuleTabs";
-import PaymentSettings from "./settings/PaymentSettings";
 import DatabaseUpdates from "./settings/DatabaseUpdates";
-import { SETTINGS_NAVIGATION } from "../lib/entityConfigs/settingsNavigation";
+import { SETTINGS_NAVIGATION } from "../lib/settingsNavigation";
 import { usePermission } from "../hooks/usePermission";
 import { useSelector } from "react-redux";
 import type { IRootState } from "../store";
+import SystemTabs from "../components/SystemTabs";
 
 type SectionId = string;
 
@@ -28,16 +26,14 @@ export default function Settings(){
     const [active,setActive] = useState<SectionId>(sections.some(item=>item.id===initial)?initial as SectionId:"organization");
     const select = (id:SectionId) => {setActive(id);setParams({section:id},{replace:true})};
     return <div className="settings-page">
-        <ModuleTabs group="system-administration"/>
         <div className="breadcrumb settings-breadcrumb"><span>Dashboard</span><span>›</span><b>Settings</b></div>
+        <SystemTabs group="administration"/>
         <section className="settings-shell panel"><h1>Settings</h1><div className="settings-layout">
             <aside className="settings-nav">{sections.map(item=><button key={item.id} className={active===item.id?"active":""} onClick={()=>select(item.id)}><Icon name={item.icon} size={17}/>{item.label}</button>)}</aside>
             <main className="settings-content" key={active}>
                 {active==="organization"?<OrganizationSettings/>
                 :active==="roles"?<Roles embedded/>
-                :active==="branches"?<BranchSettings/>
                 :active==="sidebar-order"?<SidebarMenuOrdering/>
-                :active==="payment"?<PaymentSettings/>
                 :<DatabaseUpdates/>}
             </main>
         </div></section>

@@ -6,6 +6,7 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Arr;
 
 class UserController extends BaseController
@@ -18,12 +19,7 @@ class UserController extends BaseController
 
     protected $sortableFields = ['id', 'name', 'email', 'created_at', 'updated_at'];
 
-    protected $relationships = [
-        'roles',
-        'staff:id,user_id,staff_no,first_name,last_name,email,staff_type',
-        'student:id,user_id,admission_no,first_name,last_name',
-        'responsible:id,user_id,name,phone1',
-    ];
+    protected $relationships = ['roles'];
 
     protected $validationRules = [
         'store' => [
@@ -52,35 +48,11 @@ class UserController extends BaseController
         ]
     ];
 
-    /** Users are grouped by the real person record, not just a label in the UI. */
     public function index(Request $request)
     {
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
-        $category = $request->string('category', 'all')->lower()->value();
-        abort_unless(in_array($category, ['all', 'teachers', 'students', 'parents', 'finance', 'others'], true), 422, 'Invalid user category.');
-
         $query = User::query()->where('company_id', $companyId);
-        $hasRole = static fn ($query, array $roles) => $query->whereIn('name', $roles);
-
-        match ($category) {
-            'teachers' => $query->where(function ($users) use ($hasRole) {
-                $users->whereHas('roles', fn ($roles) => $hasRole($roles, ['teacher']))
-                    ->orWhereHas('staff', fn ($staff) => $staff->where('staff_type', 'teacher'));
-            }),
-            'students' => $query->whereHas('student'),
-            'parents' => $query->whereHas('responsible'),
-            'finance' => $query->where(function ($users) use ($hasRole) {
-                $users->whereHas('roles', fn ($roles) => $hasRole($roles, ['finance', 'accountant']))
-                    ->orWhereHas('staff', fn ($staff) => $staff->where('staff_type', 'accountant'));
-            }),
-            'others' => $query
-                ->whereDoesntHave('student')
-                ->whereDoesntHave('responsible')
-                ->whereDoesntHave('roles', fn ($roles) => $hasRole($roles, ['teacher', 'finance', 'accountant']))
-                ->whereDoesntHave('staff', fn ($staff) => $staff->whereIn('staff_type', ['teacher', 'accountant'])),
-            default => null,
-        };
 
         $onlineSince = now()->subMinutes(self::ONLINE_WINDOW_MINUTES);
         $now = now();
@@ -93,6 +65,21 @@ class UserController extends BaseController
                     ->orWhere('expires_at', '>', $now))]);
 
         return $this->paginateResponse($query, $request);
+    }
+
+    public function uploadPhoto(Request $request)
+    {
+        abort_unless(
+            $request->user()->can('create users') || $request->user()->can('edit users'),
+            403,
+            'You do not have permission to upload user photos.'
+        );
+        $validated = $request->validate([
+            'photo' => 'required|image|mimes:jpeg,png,webp|max:2048',
+        ]);
+        $path = $validated['photo']->store('users', 'public');
+
+        return $this->successResponse(['url' => Storage::disk('public')->url($path)]);
     }
 
     /**

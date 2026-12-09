@@ -8,7 +8,7 @@ import { isRtlLang, LangCode, normalizeLang } from "./types";
 export { isRtlLang, normalizeLang };
 export type { LangCode };
 
-const STORAGE_KEY = "school-language";
+const STORAGE_KEY = "construction-language";
 
 const DICTS: Record<Exclude<LangCode, "en">, Record<string, string>> = {
     so: SO_DICT,

@@ -1,5 +1,4 @@
-import React, { useEffect, useState } from "react";
-import { setActor } from "../../lib/data/store";
+import React, { useState } from "react";
 import DataGate from "../DataGate";
 import DatabaseUpdateBanner from "../DatabaseUpdateBanner";
 import AppFooter from "./AppFooter";
@@ -14,9 +13,7 @@ interface AppShellProps {
 const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
-    const { user, theme, setTheme, cycleTheme } = usePreferences();
-    // records saved from here on carry this name in their "Who" column
-    useEffect(() => { setActor(user?.name || ""); }, [user?.name]);
+    const { theme, cycleTheme } = usePreferences();
     useApplyTheme(theme);
 
     return <div className={`admin-layout ${collapsed ? "sidebar-collapsed" : ""}`}>
@@ -28,7 +25,6 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 toggleCollapsed={() => setCollapsed(!collapsed)}
                 openMobile={() => setMobileOpen(true)}
                 theme={theme}
-                setTheme={setTheme}
                 cycleTheme={cycleTheme}
             />
             <main className="content-area"><DatabaseUpdateBanner/><DataGate>{children}</DataGate></main>

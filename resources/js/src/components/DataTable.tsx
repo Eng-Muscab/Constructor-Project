@@ -104,14 +104,14 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
     const from = filtered.length ? (page - 1) * perPage + 1 : 0;
     const to = Math.min(page * perPage, filtered.length);
 
-    return <section className="panel school-table-panel template-datatable data-table">
+    return <section className="panel construction-table-panel template-datatable data-table">
         <div className="panel-toolbar dt-toolbar">
             <div className="table-search"><input value={search} onChange={e => setSearch(e.target.value)} placeholder={tr(searchPlaceholder)} aria-label={tr(searchPlaceholder)}/>{search && <button className="dt-clear" onClick={() => setSearch("")} aria-label={tr("Clear search")}><Icon name="close" size={12}/></button>}</div>
             {filters && <div className="table-tools">{filters}</div>}
         </div>
         {selectable && selectedRows.length > 0 && <div className="dt-bulkbar"><span>{tr(`${selectedRows.length} selected`)}</span><button className="text-button" onClick={clear}>{tr("Clear selection")}</button><div>{bulkActions?.(selectedRows, clear)}</div></div>}
-        <div className={`table-wrap ${maxHeight ? "dt-scroll" : ""}`} style={maxHeight ? { maxHeight } : undefined}>
-            <table>
+        <div className={`table-wrap table-responsive ${maxHeight ? "dt-scroll" : ""}`} style={maxHeight ? { maxHeight } : undefined}>
+            <table className="table">
                 <thead><tr>
                     {selectable && <th className="dt-check"><input type="checkbox" checked={allVisibleSelected} ref={box => { if (box) box.indeterminate = !allVisibleSelected && visible.some(row => selected.has(row.id)); }} onChange={toggleAll} aria-label="Select all on page"/></th>}
                     {columns.map(column => <th key={column.key} className={`${column.className || ""} ${column.align ? `align-${column.align}` : ""}`}>

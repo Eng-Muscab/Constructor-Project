@@ -48,18 +48,7 @@ class ConstructionDemoSeeder extends Seeder
         if ($companyId < 1) {
             throw new \RuntimeException('The default construction company could not be found.');
         }
-        $branchId = (int) DB::table('users')
-            ->where('company_id', $companyId)
-            ->whereNotNull('branch_id')
-            ->value('branch_id');
-        if ($branchId < 1) {
-            $branchId = (int) DB::table('branches')->orderBy('id')->value('id');
-        }
-        if ($branchId < 1) {
-            throw new \RuntimeException('A branch is required to seed the legacy expense categories table.');
-        }
-
-        DB::transaction(function () use ($companyId, $branchId): void {
+        DB::transaction(function () use ($companyId): void {
             $users = $this->seedUsers($companyId);
             $today = Carbon::today();
 
@@ -350,7 +339,6 @@ class ConstructionDemoSeeder extends Seeder
             ];
             $expenseCategories = $this->seedRows('expense_categories', ['company_id', 'code'], $companyId, array_map(
                 fn (string $name, int $index) => [
-                    'branch_id' => $branchId,
                     'code' => sprintf('SOM-EXC-%02d', $index + 1),
                     'name' => $name,
                     'description' => "Qaybta kharashka: {$name}.",

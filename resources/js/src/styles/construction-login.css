@@ -34,12 +34,12 @@
 
 :root[data-theme="dark"] {
     color-scheme: dark;
-    --bg: #071A2E;
-    --surface: #0E2744;
-    --surface-2: #153559;
-    --sidebar: #04111F;
+    --bg: #000000;
+    --surface: #000000;
+    --surface-2: #000000;
+    --sidebar: #000000;
     --sidebar-text: #BFD7FF;
-    --border: #25507F;
+    --border: #303030;
     --text: #E8F1FD;
     --text-muted: #9DB4D1;
     --text-on-primary: #04162B;
@@ -68,12 +68,12 @@
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme]) {
         color-scheme: dark;
-        --bg: #071A2E;
-        --surface: #0E2744;
-        --surface-2: #153559;
-        --sidebar: #04111F;
+        --bg: #000000;
+        --surface: #000000;
+        --surface-2: #000000;
+        --sidebar: #000000;
         --sidebar-text: #BFD7FF;
-        --border: #25507F;
+        --border: #303030;
         --text: #E8F1FD;
         --text-muted: #9DB4D1;
         --text-on-primary: #04162B;

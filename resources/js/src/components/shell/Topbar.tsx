@@ -9,7 +9,6 @@ type Props = {
     toggleCollapsed: () => void;
     openMobile: () => void;
     theme: string;
-    setTheme?: (next: "light" | "dark" | "system") => void;
     cycleTheme: () => void;
 };
 
@@ -23,6 +22,7 @@ const LOOKING_FOR: SearchItem[] = [
     { label: "Projects", path: "/construction/projects", icon: "building" },
     { label: "Work Categories", path: "/construction/work-categories", icon: "filter" },
     { label: "Employees", path: "/construction/employees", icon: "users" },
+    { label: "Customers", path: "/construction/customers", icon: "users" },
     { label: "Suppliers", path: "/construction/suppliers", icon: "store" },
     { label: "Materials", path: "/construction/materials", icon: "store" },
     { label: "Finance", path: "/construction/chart-of-accounts", icon: "wallet" },
@@ -72,18 +72,17 @@ const toggleFullscreen = async () => {
     else await document.documentElement.requestFullscreen();
 };
 
-export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, setTheme, cycleTheme }: Props) {
+export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme }: Props) {
     const navigate = useNavigate();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
     const [recentSearches, setRecentSearches] = useState<{ label: string; path?: string }[]>(readRecentSearches);
     const [notifOpen, setNotifOpen] = useState(false);
-    const [themeOpen, setThemeOpen] = useState(false);
     const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-    const themeWrapRef = useRef<HTMLDivElement>(null);
 
     const unreadCount = notifications.filter((n) => n.unread).length;
+    const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
 
     const filteredChips = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
@@ -106,19 +105,11 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
             } else if (event.key === "Escape") {
                 setSearchOpen(false);
                 setNotifOpen(false);
-                setThemeOpen(false);
-            }
-        };
-        const onDocClick = (event: MouseEvent) => {
-            if (!themeWrapRef.current?.contains(event.target as Node)) {
-                setThemeOpen(false);
             }
         };
         window.addEventListener("keydown", onKeyDown);
-        document.addEventListener("mousedown", onDocClick);
         return () => {
             window.removeEventListener("keydown", onKeyDown);
-            document.removeEventListener("mousedown", onDocClick);
         };
     }, []);
 
@@ -207,39 +198,16 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                     <button className="icon-button fullscreen-button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen">
                         <span className="fullscreen-glyph" />
                     </button>
-                    <div className="topbar-theme-wrap" ref={themeWrapRef}>
+                    <div className="topbar-theme-wrap">
                         <button
                             className={`icon-button direct-theme ${theme}`}
                             type="button"
-                            onClick={() => { setThemeOpen((prev) => !prev); setNotifOpen(false); setSearchOpen(false); }}
-                            aria-label={`Appearance: ${theme}`}
-                            aria-expanded={themeOpen}
-                            title={`Appearance: ${theme}`}
+                            onClick={cycleTheme}
+                            aria-label={`Theme mode: ${theme}. Switch to ${nextTheme} mode`}
+                            title={`Theme: ${theme}. Click for ${nextTheme} mode`}
                         >
                             {theme === "dark" ? <span className="moon-icon">☾</span> : theme === "system" ? <span className="monitor-icon" /> : <span className="sun-icon">☀</span>}
                         </button>
-                        {themeOpen && (
-                            <div className="control-menu topbar-dropdown topbar-theme-menu" role="menu" aria-label="Theme mode">
-                                {(["light", "dark", "system"] as const).map((mode) => (
-                                    <button
-                                        key={mode}
-                                        type="button"
-                                        role="menuitem"
-                                        className={theme === mode ? "active" : undefined}
-                                        onClick={() => {
-                                            if (setTheme) setTheme(mode);
-                                            else cycleTheme();
-                                            setThemeOpen(false);
-                                        }}
-                                    >
-                                        <span className="topbar-theme-glyph" aria-hidden="true">
-                                            {mode === "light" ? "☀" : mode === "dark" ? "☾" : "🖥"}
-                                        </span>
-                                        <span>{mode === "light" ? "Light" : mode === "dark" ? "Dark" : "System"}</span>
-                                    </button>
-                                ))}
-                            </div>
-                        )}
                     </div>
                     <ProfileMenu />
                 </div>

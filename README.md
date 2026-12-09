@@ -1,17 +1,15 @@
-# Laravel 12, React, and TypeScript (Vite-Powered)
+# Construction Management System
 
-A modern web application built with Laravel 12 backend and React frontend admin dashboard. This platform provides user authentication, role-based access control, activity logging, and a comprehensive API for data operations.
+A construction ERP built with Laravel 12, React, and TypeScript. It supports organization and user management, projects, budgets, workforce, procurement, inventory, equipment, subcontractors, and construction finance.
 
 ## 🚀 Features
 
--   **Authentication System**: Secure login, registration, and password management
--   **Role-Based Access Control**: Granular permissions and user roles
--   **Activity Logging**: Comprehensive audit trail of user actions
--   **RESTful API**: Clean, versioned API endpoints
--   **Modern Frontend**: React with TypeScript, Tailwind CSS, and Material-UI
--   **Real-time Features**: Queue processing and background jobs
--   **Internationalization**: Multi-language support
--   **Responsive Design**: Mobile-friendly interface
+-   **Projects and budgets**: Project planning, work activities, budget revisions, and approvals
+-   **Workforce**: Employees, positions, attendance, and payroll
+-   **Procurement and inventory**: Suppliers, purchase orders, warehouses, materials, and stock movements
+-   **Finance and equipment**: Accounts, construction expenses, equipment, and subcontractors
+-   **Organization access**: Role-based permissions and audit history
+-   **Responsive interface**: React and TypeScript client with Arabic and Somali translations
 
 ## 📋 Prerequisites
 
@@ -57,7 +55,7 @@ cp .env.example .env
 Edit `.env` file with your database and application settings:
 
 ```env
-APP_NAME="Start Kit"
+APP_NAME="Construction Management System"
 APP_ENV=local
 APP_KEY=
 APP_DEBUG=true
@@ -93,6 +91,8 @@ Create your database and run migrations:
 ```bash
 php artisan migrate
 ```
+
+The latest upgrades include irreversible cleanup migrations that remove retired legacy tables and data, school-specific stored procedures, and branch support. Activity Logs and Trash are enabled for administrators. Back up the database and verify the target environment before applying migrations; organization, user, and construction records are retained.
 
 Seed the database with initial data:
 

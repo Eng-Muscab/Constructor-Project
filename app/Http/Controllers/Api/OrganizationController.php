@@ -3,8 +3,6 @@
 namespace App\Http\Controllers\Api;
 
 use App\Models\Organization;
-use App\Models\Branch;
-use App\Support\CurrentBranch;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 
@@ -70,7 +68,7 @@ class OrganizationController extends BaseController
      */
     public function getBranding(Request $request)
     {
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
         $branding = $organization
             ? $organization->only(['name', 'tagline', 'brand_display_mode', 'logo_url', 'logo_dark_url', 'icon_url', 'brand_colors'])
             : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
@@ -91,7 +89,7 @@ class OrganizationController extends BaseController
      */
     public function getProfile(Request $request)
     {
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             // Return empty organization object for new setup
@@ -122,7 +120,7 @@ class OrganizationController extends BaseController
     {
         $validated = $request->validate($this->validationRules['update']);
 
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if ($organization) {
             // Update existing organization
@@ -159,7 +157,7 @@ class OrganizationController extends BaseController
             'logo' => 'required|file|mimes:jpeg,png,jpg,gif,svg|max:2048'
         ]);
 
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         // If no organization exists, create one with just the logo
         if (!$organization) {
@@ -209,7 +207,7 @@ class OrganizationController extends BaseController
      */
     public function removeLogo(Request $request)
     {
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -238,7 +236,7 @@ class OrganizationController extends BaseController
             'logo' => 'required|file|mimes:jpeg,png,jpg,gif,svg|max:2048'
         ]);
 
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             $organization = $this->createOrganization([
@@ -280,7 +278,7 @@ class OrganizationController extends BaseController
      */
     public function removeDarkLogo(Request $request)
     {
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -308,7 +306,7 @@ class OrganizationController extends BaseController
             'icon' => 'required|file|mimes:jpeg,png,jpg,gif,svg,ico|max:2048'
         ]);
 
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             $organization = $this->createOrganization([
@@ -350,7 +348,7 @@ class OrganizationController extends BaseController
      */
     public function removeIcon(Request $request)
     {
-        $organization = $this->organizationForRequest($request);
+        $organization = $this->organizationForRequest();
 
         if (!$organization) {
             return $this->notFoundResponse('Organization profile not found');
@@ -427,26 +425,13 @@ class OrganizationController extends BaseController
         return $this->forbiddenResponse('Bulk operations not applicable for single organization');
     }
 
-    private function organizationForRequest(Request $request): ?Organization
+    private function organizationForRequest(): ?Organization
     {
-        $branch = app(CurrentBranch::class)->get();
-        $branchId = $request->header('X-Branch-Id');
-        if (! $branch && is_string($branchId) && ctype_digit($branchId)) {
-            $branch = Branch::find((int) $branchId);
-        }
-
-        return $branch?->organization ?: $this->model::first();
+        return $this->model::first();
     }
 
     private function createOrganization(array $attributes): Organization
     {
-        $organization = $this->model::create($attributes);
-        $branch = app(CurrentBranch::class)->get();
-        if ($branch && ! $branch->organization_id) {
-            $branch->organization()->associate($organization);
-            $branch->save();
-        }
-
-        return $organization;
+        return $this->model::create($attributes);
     }
 }

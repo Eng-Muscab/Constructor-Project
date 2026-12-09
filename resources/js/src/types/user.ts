@@ -19,7 +19,4 @@ export interface IUser extends ITimestamped {
     preferences?: { theme?: "light" | "dark" | "system"; language?: "en" | "ar" | "so"; sidebarOrder?: { sections?: string[]; menus?: Record<string, string[]>; tabs?: Record<string, string[]> } };
     roles?: IRole[] | null;
     permissions?: IPermission[];
-    staff?: { id: number; staff_no?: string; first_name?: string; last_name?: string; email?: string; staff_type?: string } | null;
-    student?: { id: number; admission_no?: string; first_name?: string; last_name?: string } | null;
-    responsible?: { id: number; name?: string; phone1?: string } | null;
 }

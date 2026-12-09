@@ -45,7 +45,7 @@ export default function UsersTable({ records, isLoading, isError, page, lastPage
             </select></div>
         </div>
         <div className="table-wrap"><table>
-            <thead><tr><th><input type="checkbox" {...selectAllProps}/></th><th>User Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Status</th><th>Mode</th><th></th></tr></thead>
+            <thead><tr><th><input type="checkbox" {...selectAllProps}/></th><th>User Name</th><th>Phone</th><th>Email</th><th>Role</th><th>Mode</th><th>Status</th><th></th></tr></thead>
             <tbody>
                 {isLoading ? stateRow(<div className="table-state"><span className="spinner"/>Loading users...</div>)
                     : isError ? stateRow(<div className="table-state error">Unable to load users. Check the API connection.</div>)

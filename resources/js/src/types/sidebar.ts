@@ -6,7 +6,6 @@ export interface SidebarAccess {
     permissions?: string[];
     /** Any one of these role names grants visibility. */
     roles?: string[];
-    /** Useful for keeping the teacher portal separate from administrative navigation. */
     excludeRoles?: string[];
 }
 

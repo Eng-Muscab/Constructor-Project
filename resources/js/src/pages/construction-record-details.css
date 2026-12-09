@@ -1,0 +1,31 @@
+.construction-record-detail{display:grid;gap:16px}
+.construction-record-detail__heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.construction-record-detail__heading h1{margin:0 0 5px;font-size:22px}
+.construction-record-detail__heading p{margin:0;color:var(--text-muted);font-size:13px}
+.construction-record-detail__heading .btn{gap:7px}
+.construction-record-detail__profile{display:flex;align-items:center;gap:14px;padding:20px}
+.construction-record-detail__avatar{width:48px;height:48px;display:grid;place-items:center;border-radius:10px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary)}
+.construction-record-detail__profile h2{margin:0 0 5px;font-size:18px}
+.construction-record-detail__profile p{margin:0;color:var(--text-muted);font-size:12px}
+.construction-record-detail__profile .status-pill{margin-left:auto}
+.construction-record-detail__tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--border)}
+.construction-record-detail__tabs button{display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:0 14px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--text-muted);font:inherit;white-space:nowrap;cursor:pointer}
+.construction-record-detail__tabs button.active{border-bottom-color:var(--primary);color:var(--primary);font-weight:600}
+.construction-record-detail__card{overflow:hidden}
+.construction-record-detail__card h3{display:flex;align-items:center;gap:9px;margin:0;padding:16px 20px;border-bottom:1px solid var(--border);font-size:15px}
+.construction-record-detail__card h3 .ui-icon{color:var(--primary)}
+.construction-record-detail__card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0;padding:8px 20px}
+.construction-record-detail__card dl>div{padding:14px 0;border-bottom:1px solid var(--border)}
+.construction-record-detail__card dt{margin:0 0 5px;color:var(--text-muted);font-size:11px}
+.construction-record-detail__card dd{margin:0;overflow-wrap:anywhere;font-size:13px;font-weight:600}
+.construction-record-detail__state{display:grid;min-height:180px;place-items:center;color:var(--text-muted)}
+.construction-record-detail__empty{margin:0;padding:24px;color:var(--text-muted);font-size:13px}
+.construction-record-detail__image-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px;padding:18px}
+.construction-record-detail__image-grid figure{overflow:hidden;margin:0;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.construction-record-detail__image-grid img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;background:var(--surface-2)}
+.construction-record-detail__image-grid figcaption{padding:9px 11px;font-size:12px}
+.construction-record-detail__table-wrap{overflow-x:auto}
+.construction-record-detail__table-wrap table{width:100%;border-collapse:collapse;white-space:nowrap}
+.construction-record-detail__table-wrap th,.construction-record-detail__table-wrap td{padding:12px 16px;border-bottom:1px solid var(--border);text-align:left;font-size:12px}
+.construction-record-detail__table-wrap th{color:var(--text-muted);font-weight:600}
+@media(max-width:640px){.construction-record-detail__heading{align-items:flex-start;flex-direction:column}.construction-record-detail__profile{align-items:flex-start;flex-wrap:wrap}.construction-record-detail__profile .status-pill{margin-left:0}.construction-record-detail__card dl{grid-template-columns:1fr}}

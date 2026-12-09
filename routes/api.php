@@ -27,9 +27,17 @@ Route::prefix('v1')->group(function () {
     // Database version check / one-click update
     Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->get('/system/status', [\App\Http\Controllers\Api\SystemController::class, 'status']);
     Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->post('/system/migrate', [\App\Http\Controllers\Api\SystemController::class, 'migrate']);
-
-    // Branches (multi-branch)
-    Route::prefix('branches')->group(base_path('routes/api/v1/branches.php'));
+    Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])
+        ->prefix('system')
+        ->group(function () {
+            Route::get('/activity', [\App\Http\Controllers\Api\SystemOperationsController::class, 'activity'])
+                ->middleware('permission:view logs');
+            Route::get('/trash', [\App\Http\Controllers\Api\SystemOperationsController::class, 'trash'])
+                ->middleware('permission:view trash items');
+            Route::post('/trash/{id}/restore', [\App\Http\Controllers\Api\SystemOperationsController::class, 'restore'])
+                ->middleware('permission:view trash items')
+                ->whereNumber('id');
+        });
 
     // Construction ERP resources and transactional workflows.
     Route::prefix('construction')->group(base_path('routes/api/v1/construction.php'));

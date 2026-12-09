@@ -1,12 +1,11 @@
 /* One visual language for reusable cards, panels, tiles and settings surfaces. */
 :root {
-    --school-card-surface: #ffffff;
-    --school-card-border: #dfe6ed;
-    --school-card-ink: #1d2d44;
-    --school-card-muted: #63758a;
-    --school-card-cover: rgba(255, 159, 67, .13);
-    --school-card-shadow: 0 8px 24px rgba(29, 45, 68, .07);
-    --school-card-accent: #f5862a;
+    --construction-card-surface: #ffffff;
+    --construction-card-border: #dfe6ed;
+    --construction-card-ink: #1d2d44;
+    --construction-card-muted: #63758a;
+    --construction-card-shadow: 0 8px 24px rgba(29, 45, 68, .07);
+    --construction-card-accent: #f5862a;
 }
 
 .content-area .panel,
@@ -16,16 +15,14 @@
 .content-area .metric-card,
 .content-area .stat-card,
 .content-area .kpi-card,
-.content-area .teacher-assignment-card,
-.content-area .stat-tile,
-.content-area .sale-widget {
+.content-area .stat-tile {
     position: relative;
     overflow: hidden;
-    border: 1px solid var(--school-card-border) !important;
+    border: 1px solid var(--construction-card-border) !important;
     border-radius: 13px !important;
-    background: var(--school-card-surface) !important;
-    box-shadow: var(--school-card-shadow);
-    color: var(--school-card-ink);
+    background: var(--construction-card-surface) !important;
+    box-shadow: var(--construction-card-shadow);
+    color: var(--construction-card-ink);
 }
 
 .content-area .panel h1,
@@ -43,9 +40,8 @@
 .content-area .metric-card b,
 .content-area .stat-card b,
 .content-area .kpi-card b,
-.content-area .stat-tile b,
-.content-area .teacher-assignment-card b {
-    color: var(--school-card-ink) !important;
+.content-area .stat-tile b {
+    color: var(--construction-card-ink) !important;
 }
 
 .content-area .panel p,
@@ -55,18 +51,17 @@
 .content-area .stat-card p,
 .content-area .kpi-card p,
 .content-area .stat-tile p,
-.content-area .teacher-assignment-card p,
 .content-area .panel small,
 .content-area .card small,
 .content-area .settings-card small {
-    color: var(--school-card-muted) !important;
+    color: var(--construction-card-muted) !important;
 }
 
 .content-area .panel-heading,
 .content-area .card-header {
     position: relative;
     min-height: 62px;
-    border-bottom-color: var(--school-card-border) !important;
+    border-bottom-color: var(--construction-card-border) !important;
     background: transparent;
 }
 
@@ -79,8 +74,7 @@
 }
 
 .content-area .panel-heading h2::before,
-.content-area .settings-card > h3::before,
-.content-area .teacher-assignment-card::before {
+.content-area .settings-card > h3::before {
     content: "\2605";
     display: inline-grid;
     flex: none;
@@ -89,48 +83,25 @@
     place-items: center;
     border-radius: 7px;
     background: #fff1e5;
-    color: var(--school-card-accent);
+    color: var(--construction-card-accent);
     box-shadow: inset 0 0 0 1px rgba(245, 134, 42, .18);
     font-size: 13px;
 }
 
-.content-area .teacher-assignment-card::before {
-    width: 30px;
-    height: 30px;
-    margin-bottom: 4px;
-    font-size: 14px;
-}
-
 .content-area .metric-card .metric-icon,
-.content-area .stat-tile .stat-icon,
-.content-area .sale-widget .sale-icon {
+.content-area .stat-tile .stat-icon {
     border: 1px solid rgba(255, 255, 255, .72);
     box-shadow: 0 5px 12px rgba(24, 39, 60, .09);
 }
 
-.content-area .teacher-assignment-card.active {
-    border-color: var(--school-card-accent) !important;
-    box-shadow: 0 0 0 2px rgba(245, 134, 42, .16), var(--school-card-shadow) !important;
-}
-
-.content-area a.stat-tile,
-.content-area .teacher-assignment-card {
+.content-area a.stat-tile {
     transition: transform .16s ease, box-shadow .16s ease;
 }
 
-.content-area a.stat-tile:hover,
-.content-area .teacher-assignment-card:hover {
+.content-area a.stat-tile:hover {
     transform: translateY(-2px);
     box-shadow: 0 12px 27px rgba(29, 45, 68, .12) !important;
 }
-
-.content-area .sale-widget {
-    background: var(--school-card-surface) !important;
-}
-
-.content-area .sale-widget h4,
-.content-area .sale-widget p { color: var(--school-card-ink) !important; }
-.content-area .sale-widget .badge-soft-light { background: #fff1e5; color: var(--school-card-accent); }
 
 /* Tabs are always horizontal: their icon and label stay on one row. */
 .module-tabs,
@@ -138,7 +109,6 @@
 .segmented,
 .role-tabs,
 .details-tabs,
-.school-tabs,
 .standalone-tabs,
 .status-tabs {
     display: flex;
@@ -228,7 +198,6 @@
 .segmented > button,
 .role-tabs > button,
 .details-tabs > button,
-.school-tabs > button,
 .standalone-tabs > button,
 .status-tabs > button {
     display: inline-flex !important;
@@ -245,7 +214,6 @@
 .segmented > button .ui-icon,
 .role-tabs > button .ui-icon,
 .details-tabs > button .ui-icon,
-.school-tabs > button .ui-icon,
 .standalone-tabs > button .ui-icon,
 .status-tabs > button .ui-icon {
     display: block;
@@ -257,7 +225,6 @@
 .segmented > button > span,
 .role-tabs > button > span,
 .details-tabs > button > span,
-.school-tabs > button > span,
 .standalone-tabs > button > span,
 .status-tabs > button > span {
     display: inline !important;
@@ -272,32 +239,24 @@ html[data-theme="dark"] .content-area .app-card,
 html[data-theme="dark"] .content-area .metric-card,
 html[data-theme="dark"] .content-area .stat-card,
 html[data-theme="dark"] .content-area .kpi-card,
-html[data-theme="dark"] .content-area .teacher-assignment-card,
-html[data-theme="dark"] .content-area .stat-tile,
-html[data-theme="dark"] .content-area .sale-widget {
-    --school-card-surface: #1d2938;
-    --school-card-border: #3c4d61;
-    --school-card-ink: #f1f5f9;
-    --school-card-muted: #b7c3d1;
-    --school-card-shadow: 0 10px 26px rgba(0, 0, 0, .20);
-    background: var(--school-card-surface) !important;
-    color: var(--school-card-ink) !important;
+html[data-theme="dark"] .content-area .stat-tile {
+    --construction-card-surface: #1d2938;
+    --construction-card-border: #3c4d61;
+    --construction-card-ink: #f1f5f9;
+    --construction-card-muted: #b7c3d1;
+    --construction-card-shadow: 0 10px 26px rgba(0, 0, 0, .20);
+    background: var(--construction-card-surface) !important;
+    color: var(--construction-card-ink) !important;
 }
 
 html[data-theme="dark"] .content-area .panel-heading,
 html[data-theme="dark"] .content-area .card-header {
-    border-bottom-color: var(--school-card-border) !important;
+    border-bottom-color: var(--construction-card-border) !important;
     background: transparent;
 }
 
 html[data-theme="dark"] .content-area .panel-heading h2::before,
-html[data-theme="dark"] .content-area .settings-card > h3::before,
-html[data-theme="dark"] .content-area .teacher-assignment-card::before {
-    background: #332c25;
-    color: #ffc278;
-}
-
-html[data-theme="dark"] .content-area .sale-widget .badge-soft-light {
+html[data-theme="dark"] .content-area .settings-card > h3::before {
     background: #332c25;
     color: #ffc278;
 }

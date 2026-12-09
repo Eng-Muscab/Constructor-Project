@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
@@ -8,7 +9,6 @@ import Modal from "../components/Modal";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
 import axiosInstance from "../utils/axios";
-import "./entity/EntityFormModal.css";
 
 type Project = {
     id: string;
@@ -57,6 +57,7 @@ const emptyForm = () => ({
 });
 
 const ProjectsPage: React.FC = () => {
+    const navigate = useNavigate();
     const [projects, setProjects] = useState<Project[]>([]);
     const [users, setUsers] = useState<UserOption[]>([]);
     const [statusFilter, setStatusFilter] = useState("all");
@@ -288,6 +289,7 @@ const ProjectsPage: React.FC = () => {
                 exportFileName="projects-register"
                 rows={filteredProjects}
                 columns={columns}
+                rowActionsDisplay="inline"
                 loading={loading}
                 error={!formOpen && !statusModalProject ? error : ""}
                 onAddNew={openCreate}
@@ -303,6 +305,7 @@ const ProjectsPage: React.FC = () => {
                     </select>
                 }
                 rowActions={(row) => [
+                    { label: "View", icon: "eye", onClick: () => navigate(`/construction/projects/${row.id}`) },
                     { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
                     {
                         label: "Change Status",

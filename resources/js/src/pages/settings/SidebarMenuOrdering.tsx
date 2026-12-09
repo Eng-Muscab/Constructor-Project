@@ -2,8 +2,7 @@ import { useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import Icon from "../../components/Icon";
-import { GROUPS, SYSTEM_MENU_GROUPS } from "../../lib/entityConfigs/groups";
-import { SETTINGS_NAVIGATION } from "../../lib/entityConfigs/settingsNavigation";
+import { SETTINGS_NAVIGATION } from "../../lib/settingsNavigation";
 import { constructionSections, orderSidebarSections, SidebarOrder } from "../../lib/sidebar";
 import type { IRootState } from "../../store";
 import { updateUser } from "../../store/authSlice";
@@ -25,10 +24,13 @@ const menusForSection = (sectionId: string) => {
 
 const tabsForMenu = (menuId: string) => {
     if (menuId === "settings") return SETTINGS_NAVIGATION.map(item => ({ ...item }));
-    if (SYSTEM_MENU_GROUPS[menuId]) return SYSTEM_MENU_GROUPS[menuId].map(tab => ({ id: tab.path, label: tab.label, icon: tab.icon }));
-    const key = menuId === "teachers-staff" ? "staff" : menuId;
-    const configured = GROUPS[key];
-    return configured?.map(tab => ({ id: tab.path, label: tab.label, icon: tab.icon })) || [];
+    const menu = constructionSections.flatMap(section => section.items).find(item => item.id === menuId);
+    const routes = menu?.matchRoutes || (menu?.route ? [menu.route] : []);
+    return routes.map(path => ({
+        id: path,
+        label: path.split("/").filter(Boolean).pop()?.replace(/-/g, " ") || path,
+        icon: menu?.icon || "dashboard",
+    }));
 };
 
 export default function SidebarMenuOrdering() {

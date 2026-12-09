@@ -38,20 +38,13 @@ class RolePermissionSeeder extends Seeder
 
             // settings
             'manage settings',
-            'manage payment gateway',
 
 
             // reports
             'view reports',
 
-            // logs
-            'view logs',
-
             // view dashboard
             "view dashboard",
-
-            // view trash items
-            "view trash items",
         ];
 
         foreach ($permissions as $permission) {

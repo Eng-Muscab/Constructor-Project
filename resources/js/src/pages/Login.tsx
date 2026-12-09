@@ -6,11 +6,12 @@ import Icon from "../components/Icon";
 import { useOptionalOrganization } from "../contexts/OrganizationContext";
 
 const REMEMBERED_EMAIL = "remembered_email";
-const THEME_STORAGE_KEY = "school-theme";
-const resolveLoginTheme = (): "light" | "dark" => {
+const THEME_STORAGE_KEY = "construction-theme";
+type ThemeMode = "light" | "dark" | "system";
+const resolveLoginTheme = (): ThemeMode => {
     const saved = localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === "light" || saved === "dark") return saved;
-    return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    if (saved === "light" || saved === "dark" || saved === "system") return saved;
+    return "system";
 };
 
 /** A single Construction ERP account entry point. */
@@ -24,18 +25,29 @@ export default function Login() {
     const [password, setPassword] = useState("");
     const [showPassword, setShowPassword] = useState(false);
     const [fieldErrors, setFieldErrors] = useState<{ email?: string; password?: string }>({});
-    const [theme, setTheme] = useState<"light" | "dark">(resolveLoginTheme);
+    const [theme, setTheme] = useState<ThemeMode>(resolveLoginTheme);
+    const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
     const { tr } = useT();
     const organization = useOptionalOrganization()?.organization;
-    const logo = theme === "dark"
+    const resolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
+    const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+    const logo = resolvedTheme === "dark"
         ? organization?.logo_dark_url || organization?.logo_url
         : organization?.logo_url || organization?.logo_dark_url;
 
     // Login is outside AppShell, so it owns a visible appearance control too.
     useEffect(() => {
-        document.documentElement.dataset.theme = theme;
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        const updateSystemTheme = () => setSystemDark(media.matches);
+        updateSystemTheme();
+        media.addEventListener("change", updateSystemTheme);
+        return () => media.removeEventListener("change", updateSystemTheme);
+    }, []);
+
+    useEffect(() => {
+        document.documentElement.dataset.theme = resolvedTheme;
         localStorage.setItem(THEME_STORAGE_KEY, theme);
-    }, [theme]);
+    }, [resolvedTheme, theme]);
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
@@ -52,18 +64,7 @@ export default function Login() {
         else localStorage.removeItem(REMEMBERED_EMAIL);
         const requested = searchParams.get("redirect");
         const requestedPath = requested ? decodeURIComponent(requested) : "";
-        const isStudent = response.data.user.roles?.some(role => role.name.toLowerCase() === "student");
-        const isParent = response.data.user.roles?.some(role => role.name.toLowerCase() === "parent");
-        // Students and parents have focused portals. Do not send them to a stale
-        // staff/admin redirect URL they cannot open after signing in.
-        const studentRoute = requestedPath.startsWith("/student/online-exams") || requestedPath === "/profile";
-        const parentRoute = requestedPath === "/dashboard" || requestedPath.startsWith("/parent/") || requestedPath === "/profile";
-        const destination = isStudent && !studentRoute
-            ? "/student/online-exams"
-            : isParent && !parentRoute
-                ? "/dashboard"
-                : requestedPath || "/dashboard";
-        navigate(destination, { replace: true });
+        navigate(requestedPath || "/dashboard", { replace: true });
     };
 
     return <main className="login-screen">
@@ -80,11 +81,11 @@ export default function Login() {
                 <button
                     className="login-theme-toggle login-theme-inline"
                     type="button"
-                    onClick={() => setTheme(current => current === "dark" ? "light" : "dark")}
-                    aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-                    title={theme === "dark" ? "Light mode" : "Dark mode"}
+                    onClick={() => setTheme(nextTheme)}
+                    aria-label={`Theme mode: ${theme}. Switch to ${nextTheme} mode`}
+                    title={`Theme: ${theme}. Click for ${nextTheme} mode`}
                 >
-                    <span aria-hidden="true">{theme === "dark" ? "☀" : "☾"}</span>
+                    <span aria-hidden="true">{theme === "dark" ? "☾" : theme === "system" ? <span className="monitor-icon" /> : "☀"}</span>
                 </button>
             </div>
             <section className="login-card" aria-labelledby="login-title">

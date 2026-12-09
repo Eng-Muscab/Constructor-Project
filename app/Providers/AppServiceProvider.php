@@ -16,8 +16,6 @@ class AppServiceProvider extends ServiceProvider
         // Bind our custom exception handler
         $this->app->singleton(ExceptionHandler::class, Handler::class);
 
-        // Multi-branch: the branch the current request works in
-        $this->app->scoped(\App\Support\CurrentBranch::class);
     }
 
     /**
@@ -25,12 +23,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        // notifications for requests that wait for a decision (leave, expenses)
-        \App\Services\Notifier::register();
-
-        // Activity log doubles as the schema's audit_logs: remember the branch and IP of every entry
+        // Activity entries retain the client IP.
         \Spatie\Activitylog\Models\Activity::creating(function ($activity) {
-            $activity->branch_id ??= app(\App\Support\CurrentBranch::class)->id();
             $activity->ip_address ??= request()?->ip();
         });
     }

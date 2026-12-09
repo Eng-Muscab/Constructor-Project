@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\ConstructionResourceController;
+use App\Http\Controllers\Api\ConstructionRecordDetailsController;
 use App\Http\Controllers\Api\ConstructionCompanyController;
 use App\Http\Controllers\Api\ConstructionWorkflowController;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +40,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/payroll-records/{recordId}/payments', [ConstructionWorkflowController::class, 'payPayrollRecord']);
     Route::post('/journal-entries', [ConstructionWorkflowController::class, 'postJournalEntry']);
 
+    Route::get('/{resource}/{id}/details', [ConstructionRecordDetailsController::class, 'show'])->whereNumber('id');
     Route::get('/{resource}', [ConstructionResourceController::class, 'index']);
     Route::post('/{resource}', [ConstructionResourceController::class, 'store']);
     Route::get('/{resource}/{id}', [ConstructionResourceController::class, 'show'])->whereNumber('id');

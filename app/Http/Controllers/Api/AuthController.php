@@ -32,7 +32,7 @@ class AuthController extends Controller
         $this->locationService = $locationService;
     }
 
-    /** One school sign-in for administrators, teachers, staff, parents, and other active users. */
+    /** Sign-in for active organization accounts. */
     public function login(Request $request)
     {
         $request->validate([
@@ -205,7 +205,7 @@ class AuthController extends Controller
         if ($user->status !== UserStatus::ACTIVE) {
             $logFailure('Inactive or suspended user');
 
-            return $this->forbiddenResponse('This account is not active. Please contact the school administrator.');
+            return $this->forbiddenResponse('This account is not active. Please contact your organization administrator.');
         }
 
         return $user;
@@ -218,7 +218,7 @@ class AuthController extends Controller
 
         $user->forceFill(['last_login_at' => now()])->saveQuietly();
 
-        // Standard sign-ins expire with the configured school session lifetime.
+        // Standard sign-ins expire with the configured session lifetime.
         // A "Remember me" sign-in deliberately has the same 30-day duration as
         // its browser cookie; neither can remain valid forever.
         $minutes = $rememberMe

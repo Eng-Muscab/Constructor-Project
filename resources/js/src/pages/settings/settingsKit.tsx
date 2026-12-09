@@ -59,8 +59,8 @@ export function SettingsHead({ title, subtitle, sheet, onDownload, onRefresh, co
 /** Underlined tab strip (Roles · Permissions, Accounts · Money Transfer · …). */
 const tabIcons: Record<string, IconName> = {
     accounts: "wallet", transfer: "refresh", income: "receipt", waafi: "money",
-    fees: "receipt", schemes: "award", students: "users", tax: "calculator", calculator: "calculator",
-    roles: "shield", permissions: "key", class: "calendar", teacher: "clock", master: "dashboard", workload: "chart",
+    schemes: "award", tax: "calculator", calculator: "calculator",
+    roles: "shield", permissions: "key",
 };
 
 export function SettingsTabs<T extends string>({ tabs, active, onChange }: { tabs: { id: T; label: string; icon?: IconName }[]; active: T; onChange: (id: T) => void }) {

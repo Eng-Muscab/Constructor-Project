@@ -37,8 +37,15 @@ export function usePreferences() {
 /** Applies the theme to the page (<html data-theme>). */
 export function useApplyTheme(theme: string) {
     useEffect(() => {
-        const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
-        localStorage.setItem("school-theme", theme);
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        const applyTheme = () => {
+            document.documentElement.dataset.theme = theme === "system"
+                ? (media.matches ? "dark" : "light")
+                : theme;
+        };
+        applyTheme();
+        media.addEventListener("change", applyTheme);
+        localStorage.setItem("construction-theme", theme);
+        return () => media.removeEventListener("change", applyTheme);
     }, [theme]);
 }

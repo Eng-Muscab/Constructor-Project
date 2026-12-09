@@ -3,7 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import Icon from "../components/Icon";
-import { apiError } from "../lib/remote";
+import { apiError } from "../utils/apiError";
 import { authService } from "../services/auth";
 import type { IRootState } from "../store";
 import { updateUser } from "../store/authSlice";

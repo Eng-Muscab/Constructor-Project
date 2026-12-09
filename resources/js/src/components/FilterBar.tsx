@@ -10,7 +10,7 @@ const plural = (label: string) => /(s|x|ch|sh)$/i.test(label) ? `${label}es` : /
 const isSearchableFilter = (f: FilterDef) => f.searchable !== false && (
     f.searchable
     || f.options.length > 5
-    || /(class|student|teacher|staff|parent|subject|level|stage|room|shift|term|exam|charge|category|fee|employee|year|branch|address|account|payee|role|module)/i.test(f.key)
+    || /(category|employee|address|account|payee|role|module)/i.test(f.key)
 );
 
 type Props = {

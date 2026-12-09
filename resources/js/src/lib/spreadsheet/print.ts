@@ -29,11 +29,11 @@ export const openPrint = (title: string, body: string, landscape = false) => {
 };
 
 export const printHeader = (title: string, subtitle = "") => {
-    const schoolName = document.querySelector<HTMLImageElement>(".organization-logo")?.alt || document.title || "School";
+    const organizationName = document.querySelector<HTMLImageElement>(".organization-logo")?.alt || document.title || "Construction Management System";
     const username = document.querySelector<HTMLElement>(".header-profile")?.title
         || document.querySelector<HTMLImageElement>(".header-profile img")?.alt
         || "User";
-    return `<div class="print-head"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p></div><div class="print-meta"><b>${escapeHtml(schoolName)}</b><br/>By ${escapeHtml(username)}</div></div>`;
+    return `<div class="print-head"><div><h1>${escapeHtml(title)}</h1><p>${escapeHtml(subtitle)}</p></div><div class="print-meta"><b>${escapeHtml(organizationName)}</b><br/>By ${escapeHtml(username)}</div></div>`;
 };
 
 const isBreakRow = (row: Cell[]) => /\bbreak\b/i.test(String(row[0] ?? ""));

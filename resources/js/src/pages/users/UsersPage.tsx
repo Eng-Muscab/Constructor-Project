@@ -2,8 +2,8 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import DeleteDialog from "../../components/DeleteDialog";
-import ModuleTabs from "../../components/ModuleTabs";
 import PageHead from "../../components/PageHead";
+import SystemTabs from "../../components/SystemTabs";
 import axiosInstance from "../../utils/axios";
 import { userApi } from "../../services/user";
 import { roleApi } from "../../services/role";
@@ -68,20 +68,20 @@ export default function Users() {
 
     const handleExport = (format: ExportFormat) => {
         void exportSheet(format, "Users", {
-            headers: ["User Name", "Phone", "Email", "Role", "Status", "Mode"],
+            headers: ["User Name", "Phone", "Email", "Role", "Mode", "Status"],
             rows: records.map(user => [
                 user.name,
                 user.phone || "",
                 user.email,
                 user.roles?.[0]?.name || "No Role",
-                user.status || "active",
                 Number(user.online_token_count || 0) > 0 ? "Online" : "Offline",
+                user.status || "active",
             ]),
         }, `${records.length} users`);
     };
 
     if (viewing) return <div className="users-page">
-        <ModuleTabs group="system-administration"/>
+        <SystemTabs group="administration"/>
         <UserDetails
             user={viewing}
             onBack={() => { setViewing(null); reset.setResettingUser(null); }}
@@ -94,7 +94,7 @@ export default function Users() {
     </div>;
 
     return <div className="users-page">
-        <ModuleTabs group="system-administration"/>
+        <SystemTabs group="administration"/>
         <PageHead title="Users" description="Manage your users" includePrint={false}
             onExport={handleExport} onRefresh={() => { void users.refetch(); }}>
             {hasPermission("create users") && <button type="button" className="btn btn-primary" onClick={userForm.openCreate}><Icon name="plus" size={16}/> Add User</button>}

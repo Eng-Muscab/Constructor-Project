@@ -9,7 +9,7 @@ export function useRolesData() {
     const roles = useQuery({ queryKey: ["roles"], queryFn: () => roleApi.getAll({ per_page: 100, sort_by: "name", sort_direction: "asc" }) });
     const permissions = useQuery({ queryKey: ["permissions"], queryFn: () => roleApi.getAvailablePermissions() });
 
-    // permissions grouped by module ("view students" → module "students")
+    // permissions grouped by module (for example, "view projects" → "projects")
     const groups = useMemo(() => {
         const result: Record<string, IPermission[]> = {};
         (permissions.data || []).forEach(permission => {

@@ -236,7 +236,7 @@ html[data-theme="dark"] .attendance-radio:checked{box-shadow:inset 0 0 0 3px #1d
 .branch-access-form .branch-check input { width: 16px; height: 16px; margin: 0; accent-color: #fe9f43; flex: none; }
 .branch-access-form + .panel { margin-top: 16px; }
 
-/* First load of the school data */
+/* First load of the construction data */
 .data-gate { min-height: 60vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #212b36; }
 .data-gate b { font-size: 16px; }
 .data-gate small { font-size: 13px; color: #5b6670; }
@@ -272,7 +272,7 @@ html[data-theme="dark"] .attendance-radio:checked{box-shadow:inset 0 0 0 3px #1d
 .db-update-banner > div { flex: 1; }
 
 /* Searchable combobox alignment across filter bars, table toolbars and forms */
-.template-datatable, .data-table, .school-table-panel, .data-table .panel-toolbar, .filter-inline { overflow: visible; }
+.template-datatable, .data-table, .construction-table-panel, .data-table .panel-toolbar, .filter-inline { overflow: visible; }
 .search-select-menu { min-width: 220px; z-index: 200; }
 .search-select-menu-portal { z-index: 4000; box-shadow: 0 14px 36px rgba(15, 23, 42, .16); }
 html[data-theme="dark"] .search-select-menu-portal { box-shadow: 0 16px 40px rgba(0, 0, 0, .5); }

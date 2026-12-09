@@ -95,6 +95,12 @@ table{font-size:14px}
 .template-datatable td:nth-child(2){font-weight:400}
 .record-id{color:var(--dp-title);font-weight:600;font-size:14px}
 .dt-sort{font-weight:600}
+.data-table .dt-sort{appearance:none;display:inline-flex;align-items:center;gap:6px;margin:0;padding:0;border:0;border-radius:0;background:transparent!important;box-shadow:none;color:inherit;font:inherit;text-align:inherit;cursor:pointer}
+.data-table .dt-sort:hover{background:transparent!important;color:var(--dp-primary)}
+.data-table .dt-sort:focus-visible{outline:2px solid var(--dp-primary);outline-offset:3px;border-radius:2px}
+.data-table .dt-sort span{width:0;height:0;flex:none;border-left:4px solid transparent;border-right:4px solid transparent}
+.data-table .dt-sort.asc span{border-bottom:5px solid currentColor}
+.data-table .dt-sort.desc span{border-top:5px solid currentColor}
 .dt-check input,.template-datatable thead input,.template-datatable tbody>tr>td:first-child input{width:18px;height:18px;border-radius:5px;accent-color:var(--dp-primary);cursor:pointer}
 .row-actions,.template-datatable .row-actions{display:flex;gap:8px;justify-content:flex-start}
 .template-datatable .row-actions button,.data-table .row-actions button,.panel .row-actions button{width:32px;height:32px;padding:8px;border:1px solid var(--dp-border);border-radius:5px;background:#fff;color:var(--dp-title)}
@@ -540,7 +546,7 @@ html[data-theme="dark"] .stat-icon{background:var(--tone);color:#fff}
 /* Checkboxes — orange box with a white tick everywhere (native ticks render dark on orange) */
 input[type="checkbox"]{appearance:none;-webkit-appearance:none;flex:none;width:18px;height:18px;margin:0;border:1px solid #cfd5db;border-radius:5px;background:#fff;display:inline-grid;place-content:center;vertical-align:middle;cursor:pointer;transition:background .15s,border-color .15s}
 input[type="checkbox"]:hover{border-color:var(--dp-primary)}
-input[type="checkbox"]:focus-visible{outline:2px solid rgba(254,159,67,.4);outline-offset:1px}
+input[type="checkbox"]:focus-visible{outline:2px solid var(--dp-primary);outline-offset:1px}
 input[type="checkbox"]:checked,input[type="checkbox"]:indeterminate{background:var(--dp-primary);border-color:var(--dp-primary)}
 input[type="checkbox"]:checked::after{content:"";width:5px;height:10px;margin-top:-2px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
 input[type="checkbox"]:indeterminate::after{content:"";width:9px;height:2px;border-radius:1px;background:#fff}

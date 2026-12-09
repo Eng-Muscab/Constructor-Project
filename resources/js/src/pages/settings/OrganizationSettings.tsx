@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import Icon from "../../components/Icon";
 import { organizationApi, Organization as ApiOrganization } from "../../services/organization";
 import { useOptionalOrganization } from "../../contexts/OrganizationContext";
-import { apiError } from "../../lib/remote";
+import { apiError } from "../../utils/apiError";
 
 /** src: what is shown; upload: a newly chosen image waiting to be sent to the server. */
 type Brand = { src: string; file: string; upload?: File };

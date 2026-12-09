@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import Icon from "./Icon";
 import axiosInstance from "../utils/axios";
 import { useT } from "../lib/i18n";
-import { apiError } from "../lib/remote";
+import { apiError } from "../utils/apiError";
 
 /**
  * Shown when the code is newer than the database (migrations not run yet): pages would fail with

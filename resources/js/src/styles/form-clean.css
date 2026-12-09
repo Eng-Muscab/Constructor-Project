@@ -1,6 +1,6 @@
 body { color: #0f172a; }
-.page-header h1, .school-page-head h1, .dashboard-welcome h1, .panel h2, .modal-card h2 { color: #0b1324; font-weight: 600; }
-.page-header p, .school-page-head p, .panel p { color: #475569; }
+.page-header h1, .dashboard-welcome h1, .panel h2, .modal-card h2 { color: #0b1324; font-weight: 600; }
+.page-header p, .panel p { color: #475569; }
 .modal-backdrop { background: rgba(0, 0, 0, .48); }
 .modal-card { border: 1px solid #dfe3e7; border-radius: 7px; color: #1f2937; }
 .modal-header { padding: 17px 20px; align-items: center; }

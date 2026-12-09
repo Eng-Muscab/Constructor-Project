@@ -12,6 +12,7 @@ import {
     Users,
     Warehouse,
     Wrench,
+    type LucideIcon,
 } from "lucide-react";
 import {
     Bar,
@@ -35,7 +36,7 @@ type KpiDef = {
     key: ConstructionResourceKey;
     label: string;
     href: string;
-    Icon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+    Icon: LucideIcon;
 };
 
 const KPI_CARDS: KpiDef[] = [
@@ -129,7 +130,7 @@ function StatusStackedCard({
     page: ConstructionOverview["resources"][ConstructionResourceKey] | undefined;
     loading: boolean;
     orderedKeys?: string[];
-    emptyIcon: React.ComponentType<{ size?: number; strokeWidth?: number }>;
+    emptyIcon: LucideIcon;
     emptyText: string;
     emptyActionLabel: string;
     emptyActionHref: string;

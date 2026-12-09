@@ -20,7 +20,7 @@ export const writePdf = (filename: string, title: string, sheet: Sheet, subtitle
     const pages: Cell[][][] = [sheet.rows.slice(0, perFirst)];
     for (let i = perFirst; i < sheet.rows.length; i += perOther) pages.push(sheet.rows.slice(i, i + perOther));
     const generated = new Date().toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
-    const schoolName = document.querySelector<HTMLImageElement>(".organization-logo")?.alt || document.title || "School";
+    const organizationName = document.querySelector<HTMLImageElement>(".organization-logo")?.alt || document.title || "Construction Management System";
     const username = document.querySelector<HTMLElement>(".header-profile")?.title
         || document.querySelector<HTMLImageElement>(".header-profile img")?.alt
         || "User";
@@ -34,7 +34,7 @@ export const writePdf = (filename: string, title: string, sheet: Sheet, subtitle
         if (index === 0) {
             out += `BT /F2 15 Tf 0.13 0.17 0.21 rg ${M} ${H - M - 12} Td (${pdfText(title)}) Tj ET\n`;
             out += `BT /F1 9 Tf 0.39 0.42 0.45 rg ${M} ${H - M - 27} Td (${pdfText(subtitle || `${sheet.rows.length} records`)}) Tj ET\n`;
-            out += `BT /F2 8 Tf 0.13 0.17 0.21 rg ${rightX(schoolName)} ${H - M - 9} Td (${pdfText(schoolName)}) Tj ET\n`;
+            out += `BT /F2 8 Tf 0.13 0.17 0.21 rg ${rightX(organizationName)} ${H - M - 9} Td (${pdfText(organizationName)}) Tj ET\n`;
             out += `BT /F1 8 Tf 0.39 0.42 0.45 rg ${rightX(`By ${username}`)} ${H - M - 21} Td (${pdfText(`By ${username}`)}) Tj ET\n`;
             out += `0.996 0.624 0.263 RG 1.5 w ${M} ${H - M - 34} m ${W - M} ${H - M - 34} l S\n`;
         }

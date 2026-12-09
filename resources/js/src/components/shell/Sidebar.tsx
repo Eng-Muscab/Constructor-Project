@@ -30,7 +30,7 @@ export default function Sidebar({ mobileOpen, closeMobile }: Props) {
     const renderItem = (item: MenuItem) => {
         let route = resolvedItemRoute(item, hasPermission);
         if (item.id === "administration") {
-            route = hasPermission("view users") ? "/users" : hasPermission("manage settings") ? "/settings" : "/roles";
+            route = hasPermission("view users") ? "/users" : "/settings";
         } else if (item.id === "operations" && !hasPermission("view logs")) {
             route = "/trash";
         }
@@ -38,9 +38,14 @@ export default function Sidebar({ mobileOpen, closeMobile }: Props) {
         const childIsActive = !!item.children?.some(itemContainsActive);
 
         if (hasChildren) {
+            const tabRank = new Map((item.tabOrder || []).map((path, index) => [path, index]));
+            const children = [...item.children!].sort((a, b) =>
+                (tabRank.get(a.route || "") ?? Number.MAX_SAFE_INTEGER) -
+                (tabRank.get(b.route || "") ?? Number.MAX_SAFE_INTEGER)
+            );
             return <div className={`menu-group is-open ${childIsActive ? "has-active-child" : ""}`} key={item.id}>
-                <NavLink className="menu-parent" to={item.route || "#"} onClick={closeMobile}>{item.icon && <Icon name={item.icon}/>}<span>{tr(item.label)}</span><Icon name="chevron" size={14}/></NavLink>
-                <div className="submenu">{item.children!.map(renderItem)}</div>
+                <NavLink className="menu-parent" to={route || item.route || "#"} onClick={closeMobile}>{item.icon && <Icon name={item.icon}/>}<span>{tr(item.label)}</span><Icon name="chevron" size={14}/></NavLink>
+                <div className="submenu">{children.map(renderItem)}</div>
             </div>;
         }
 

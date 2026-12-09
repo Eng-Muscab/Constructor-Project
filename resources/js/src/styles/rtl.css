@@ -72,7 +72,7 @@ html[dir="rtl"] .control-menu {
 html[dir="rtl"] .profile-menu button,
 html[dir="rtl"] .search-select-control,
 html[dir="rtl"] .search-select-options button,
-html[dir="rtl"] .school-date-input,
+html[dir="rtl"] .construction-date-input,
 html[dir="rtl"] th,
 html[dir="rtl"] td {
     text-align: right;
@@ -110,11 +110,11 @@ html[dir="rtl"] .overview-stat {
     padding-right: 16px;
 }
 
-html[dir="rtl"] .school-calendar-head button:first-child .ui-icon {
+html[dir="rtl"] .construction-calendar-head button:first-child .ui-icon {
     transform: rotate(0deg);
 }
 
-html[dir="rtl"] .school-calendar-head button:last-child .ui-icon {
+html[dir="rtl"] .construction-calendar-head button:last-child .ui-icon {
     transform: rotate(180deg);
 }
 
