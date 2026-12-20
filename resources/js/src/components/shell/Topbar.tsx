@@ -194,11 +194,10 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                                         </div>
                                     ))}
                                 </div>
-                                <div style={{ padding: "0.55rem 0.75rem", borderTop: "1px solid var(--line, #e2e8f0)", textAlign: "center" }}>
+                                <div className="topbar-notif-foot">
                                     <button
                                         type="button"
-                                        className="topbar-notif-clear"
-                                        style={{ width: "100%", fontWeight: 700 }}
+                                        className="topbar-notif-view-all"
                                         onClick={() => {
                                             setNotifOpen(false);
                                             navigate("/notifications");
