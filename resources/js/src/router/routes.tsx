@@ -4,6 +4,7 @@ import { useSelector } from "react-redux";
 import AppLoader from "../components/AppLoader";
 import type { IRootState } from "../store";
 import Unauthorized from "../pages/Unauthorized";
+import { authUtils } from "../utils/auth";
 
 // every page is loaded when it is first opened (smaller first download)
 const ConstructionDashboard = lazy(() => import("../pages/ConstructionDashboard"));
@@ -15,12 +16,20 @@ const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
 const ConstructionResourcePage = lazy(() => import("../pages/ConstructionResourcePage"));
 const ConstructionRecordDetails = lazy(() => import("../pages/ConstructionRecordDetails"));
 const Login = lazy(() => import("../pages/Login"));
+const WebsiteHomePage = lazy(() => import("../pages/website/HomePage"));
+const WebsiteAboutPage = lazy(() => import("../pages/website/AboutPage"));
+const WebsiteServicesPage = lazy(() => import("../pages/website/ServicesPage"));
+const WebsiteServiceDetailPage = lazy(() => import("../pages/website/ServiceDetailPage"));
+const WebsiteProjectsPage = lazy(() => import("../pages/website/ProjectsPage"));
+const WebsiteProjectDetailPage = lazy(() => import("../pages/website/ProjectDetailPage"));
+const WebsiteContactPage = lazy(() => import("../pages/website/ContactPage"));
 const NotFound = lazy(() => import("../pages/NotFound"));
 const Users = lazy(() => import("../pages/Users"));
 const Roles = lazy(() => import("../pages/Roles"));
 const Settings = lazy(() => import("../pages/Settings"));
 const SystemPage = lazy(() => import("../pages/SystemPage"));
 const Profile = lazy(() => import("../pages/Profile"));
+const NotificationsPage = lazy(() => import("../pages/NotificationsPage"));
 
 const page = (element: React.ReactNode) => <Suspense fallback={<AppLoader full={false} />}>{element}</Suspense>;
 
@@ -32,7 +41,7 @@ export type RouteConfig = {
     permissions?: string[];
 };
 
-const RedirectToDashboard = () => <Navigate to="/dashboard" replace />;
+const RedirectToDashboard = () => <Navigate to={authUtils.getHomePage()} replace />;
 
 const DashboardLanding = ({ analysis = false }: { analysis?: boolean }) => {
     const user = useSelector((state: IRootState) => state.auth.user);
@@ -44,6 +53,48 @@ export const publicRoutes: RouteConfig[] = [
     {
         path: "/auth/login",
         element: page(<Login />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website",
+        element: page(<WebsiteHomePage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/about",
+        element: page(<WebsiteAboutPage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/services",
+        element: page(<WebsiteServicesPage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/services/:slug",
+        element: page(<WebsiteServiceDetailPage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/projects",
+        element: page(<WebsiteProjectsPage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/projects/:id",
+        element: page(<WebsiteProjectDetailPage />),
+        layout: "blank",
+        isPublic: true,
+    },
+    {
+        path: "/website/contact",
+        element: page(<WebsiteContactPage />),
         layout: "blank",
         isPublic: true,
     },
@@ -97,6 +148,7 @@ export const protectedRoutes: RouteConfig[] = [
         layout: "default",
     },
     { path: "/profile", element: page(<Profile />), layout: "default" },
+    { path: "/notifications", element: page(<NotificationsPage />), layout: "default" },
     {
         path: "/dashboard",
         element: <DashboardLanding />,

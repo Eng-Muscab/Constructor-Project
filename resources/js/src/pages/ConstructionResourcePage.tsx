@@ -176,6 +176,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [formOpen, setFormOpen] = useState(false);
     const [imageUpload, setImageUpload] = useState<ImageUploadValue>({ preview: "", file: null, removed: false });
     const [archiveTarget, setArchiveTarget] = useState<ResourceRow | null>(null);
+    const [viewTarget, setViewTarget] = useState<ResourceRow | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState("");
 
@@ -636,7 +637,11 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     <td className="construction-check-column"><input type="checkbox" aria-label={`Select row ${row.id}`} checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))}/></td>
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
-                                        {["employees", "customers", "suppliers", "materials"].includes(resource) && <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={15}/></button>}
+                                        {["employees", "customers", "suppliers", "materials"].includes(resource) ? (
+                                            <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={15}/></button>
+                                        ) : (
+                                            <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => setViewTarget(row)}><Icon name="eye" size={15}/></button>
+                                        )}
                                         <button type="button" title="Edit record" aria-label="Edit record" onClick={() => openEdit(row)}><Icon name="edit" size={15}/></button>
                                         {canDelete && <button type="button" className="danger" title="Delete record" aria-label="Delete record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
                                     </div></td>
@@ -706,6 +711,37 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     })}
                     {error && <div role="alert" className="alert alert-danger">{error}</div>}
                 </form>
+            </Modal>
+            <Modal
+                open={!!viewTarget}
+                title={`${singularTitle} Information`}
+                onClose={() => setViewTarget(null)}
+                size="wide"
+                footer={<>
+                    {["cash-accounts", "bank-accounts", "fiscal-periods", "chart-of-accounts"].includes(resource) && (
+                        <button type="button" className="btn btn-light" onClick={() => { setViewTarget(null); navigate("/construction/reports"); }}>
+                            <Icon name="file" size={14} /> Open Financial Reports
+                        </button>
+                    )}
+                    <button type="button" className="btn btn-primary" onClick={() => setViewTarget(null)}>Close</button>
+                </>}
+            >
+                {viewTarget && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.9rem" }}>
+                        {Object.entries(viewTarget)
+                            .filter(([key]) => !["company_id", "deleted_at", "image_url"].includes(key))
+                            .map(([key, value]) => (
+                                <div key={key} style={{ padding: "0.75rem 0.9rem", borderRadius: "10px", border: "1px solid var(--line, #e2e8f0)", background: "var(--surface-2, #f8fafc)" }}>
+                                    <div style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted, #64748b)", marginBottom: "0.25rem" }}>
+                                        {columnLabel(key)}
+                                    </div>
+                                    <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--ink, #0f172a)", wordBreak: "break-word" }}>
+                                        {formatCell(viewTarget, key) || String(value ?? "—")}
+                                    </div>
+                                </div>
+                            ))}
+                    </div>
+                )}
             </Modal>
             <Modal
                 open={!!archiveTarget}

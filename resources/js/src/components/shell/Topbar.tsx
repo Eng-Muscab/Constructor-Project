@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
 import Icon, { IconName } from "../Icon";
+import { useNotifications } from "../../hooks/useNotifications";
 import ProfileMenu from "./ProfileMenu";
 
 type Props = {
@@ -62,11 +63,6 @@ const saveRecentSearch = (entry: { label: string; path?: string }) => {
     return next;
 };
 
-const INITIAL_NOTIFICATIONS = [
-    { id: "1", title: "Construction ERP Ready", detail: "Database and modules are connected.", time: "Just now", unread: true },
-    { id: "2", title: "Audit Trail Active", detail: "All financial and stock events are logged.", time: "Today", unread: true },
-];
-
 const toggleFullscreen = async () => {
     if (document.fullscreenElement) await document.exitFullscreen();
     else await document.documentElement.requestFullscreen();
@@ -79,9 +75,7 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
     const [searchOpen, setSearchOpen] = useState(false);
     const [recentSearches, setRecentSearches] = useState<{ label: string; path?: string }[]>(readRecentSearches);
     const [notifOpen, setNotifOpen] = useState(false);
-    const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
-
-    const unreadCount = notifications.filter((n) => n.unread).length;
+    const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
     const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
 
     const filteredChips = useMemo(() => {
@@ -174,15 +168,24 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                                         <button
                                             type="button"
                                             className="topbar-notif-clear"
-                                            onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, unread: false })))}
+                                            onClick={markAllRead}
                                         >
                                             Mark all read
                                         </button>
                                     )}
                                 </div>
                                 <div className="topbar-notif-list">
-                                    {notifications.map((item) => (
-                                        <div key={item.id} className={`topbar-notif-item ${item.unread ? "is-unread" : ""}`}>
+                                    {notifications.slice(0, 5).map((item) => (
+                                        <div
+                                            key={item.id}
+                                            className={`topbar-notif-item ${item.unread ? "is-unread" : ""}`}
+                                            style={{ cursor: "pointer" }}
+                                            onClick={() => {
+                                                markRead(item.id);
+                                                setNotifOpen(false);
+                                                navigate(item.link);
+                                            }}
+                                        >
                                             <div>
                                                 <b>{item.title}</b>
                                                 <p>{item.detail}</p>
@@ -190,6 +193,19 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                                             <small>{item.time}</small>
                                         </div>
                                     ))}
+                                </div>
+                                <div style={{ padding: "0.55rem 0.75rem", borderTop: "1px solid var(--line, #e2e8f0)", textAlign: "center" }}>
+                                    <button
+                                        type="button"
+                                        className="topbar-notif-clear"
+                                        style={{ width: "100%", fontWeight: 700 }}
+                                        onClick={() => {
+                                            setNotifOpen(false);
+                                            navigate("/notifications");
+                                        }}
+                                    >
+                                        View all notifications ({notifications.length}) →
+                                    </button>
                                 </div>
                             </div>
                         )}

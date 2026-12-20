@@ -40,6 +40,10 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     // Favicon/Icon management routes
     Route::post('/icon', [OrganizationController::class, 'uploadIcon'])->middleware('permission:edit organizations');
     Route::delete('/icon', [OrganizationController::class, 'removeIcon'])->middleware('permission:edit organizations');
+
+    // Website banner management routes
+    Route::post('/banner', [OrganizationController::class, 'uploadBanner'])->middleware('permission:edit organizations');
+    Route::delete('/banner', [OrganizationController::class, 'removeBanner'])->middleware('permission:edit organizations');
     // after the fixed paths, otherwise "/profile" is taken as an id
     Route::get('/{id}', [OrganizationController::class, 'show'])->middleware('permission:view organizations');
     Route::patch('/{id}', [OrganizationController::class, 'update'])->middleware('permission:edit organizations');

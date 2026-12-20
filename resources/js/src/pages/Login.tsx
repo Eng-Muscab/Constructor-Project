@@ -4,6 +4,7 @@ import { useForgotPassword, useLogin } from "../hooks/useAuth";
 import { useT } from "../lib/i18n";
 import Icon from "../components/Icon";
 import { useOptionalOrganization } from "../contexts/OrganizationContext";
+import { authUtils } from "../utils/auth";
 
 const REMEMBERED_EMAIL = "remembered_email";
 const THEME_STORAGE_KEY = "construction-theme";
@@ -69,7 +70,8 @@ export default function Login() {
         else localStorage.removeItem(REMEMBERED_EMAIL);
         const requested = searchParams.get("redirect");
         const requestedPath = requested ? decodeURIComponent(requested) : "";
-        navigate(requestedPath || "/dashboard", { replace: true });
+        const homePath = authUtils.getHomePage();
+        navigate(requestedPath && requestedPath !== "/" ? requestedPath : homePath, { replace: true });
     };
 
     return <main className="login-screen">
@@ -113,7 +115,6 @@ export default function Login() {
                 </div>
                 <header className="login-heading">
                     <h1 id="login-title">{tr("Welcome back")}</h1>
-                    <p>{tr("Sign in to your Construction ERP account")}</p>
                 </header>
                 {login.error && <div className="login-alert" role="alert"><Icon name="alert" size={18}/><div><b>{tr("Unable to sign in")}</b><span>{(login.error as Error).message || tr("Sign in failed. Please check your details.")}</span></div></div>}
                 <form className="login-form" noValidate onSubmit={handleSubmit}>
@@ -138,6 +139,14 @@ export default function Login() {
                     <label className={fieldErrors.password || login.error ? "is-error" : undefined}>
                         <div className="login-password-heading">
                             <span>{tr("Password")}</span>
+                            <button
+                                className="login-forgot-password"
+                                type="button"
+                                onClick={() => forgotPassword.mutate(email)}
+                                disabled={!email.includes("@") || forgotPassword.isPending}
+                            >
+                                {forgotPassword.isPending ? tr("Sending…") : tr("Forgot password?")}
+                            </button>
                         </div>
                         <div>
                             <Icon name="lock" size={18}/>
@@ -154,27 +163,13 @@ export default function Login() {
                             />
                             <button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}><Icon name="eye" size={18}/></button>
                         </div>
-                        <div className="login-forgot-row">
-                            <button
-                                className="login-forgot-password"
-                                type="button"
-                                onClick={() => forgotPassword.mutate(email)}
-                                disabled={!email.includes("@") || forgotPassword.isPending}
-                            >
-                                {forgotPassword.isPending ? tr("Sending…") : tr("Forgot password?")}
-                            </button>
-                        </div>
                         {fieldErrors.password && <small className="login-field-error" role="alert">{fieldErrors.password}</small>}
                     </label>
                     <label className="remember-check"><input type="checkbox" checked={remember} onChange={event => setRemember(event.target.checked)}/><span>{tr("Remember me on this device")}</span></label>
                     <button className="login-submit" type="submit" disabled={login.isPending}>{login.isPending ? tr("Signing in…") : tr("Sign In")}</button>
                 </form>
-                <p className="login-help">{tr("Sign in with the account details provided by your company administrator.")}</p>
             </section>
             </section>
         </div>
-        <footer className="login-footer">
-            © {new Date().getFullYear()} {organization?.name || tr("Construction ERP")}. {tr("All rights reserved.")}
-        </footer>
     </main>;
 }

@@ -21,6 +21,7 @@ class OrganizationController extends BaseController
             'brand_display_mode' => 'nullable|in:logo,name,both',
             'founded_date' => 'nullable|date',
             'logo_url' => 'nullable|string|max:255',
+            'banner_url' => 'nullable|string|max:255',
             'website_url' => 'nullable|url|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:20',
@@ -45,6 +46,7 @@ class OrganizationController extends BaseController
             'logo_url' => 'nullable|string|max:255',
             'logo_dark_url' => 'nullable|string|max:255',
             'icon_url' => 'nullable|string|max:255',
+            'banner_url' => 'nullable|string|max:255',
             'website_url' => 'nullable|url|max:255',
             'email' => 'nullable|email|max:255',
             'phone' => 'nullable|string|max:20',
@@ -70,10 +72,10 @@ class OrganizationController extends BaseController
     {
         $organization = $this->organizationForRequest();
         $branding = $organization
-            ? $organization->only(['name', 'tagline', 'brand_display_mode', 'logo_url', 'logo_dark_url', 'icon_url', 'brand_colors'])
-            : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
+            ? $organization->only(['name', 'tagline', 'brand_display_mode', 'logo_url', 'logo_dark_url', 'icon_url', 'banner_url', 'brand_colors'])
+            : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'banner_url' => null, 'brand_colors' => null];
 
-        foreach (['logo_url', 'logo_dark_url', 'icon_url'] as $field) {
+        foreach (['logo_url', 'logo_dark_url', 'icon_url', 'banner_url'] as $field) {
             $url = isset($branding[$field]) ? trim((string) $branding[$field]) : '';
             if ($url === '') {
                 $branding[$field] = null;
@@ -110,6 +112,9 @@ class OrganizationController extends BaseController
         if (!empty($organizationData['icon_url']) && !str_starts_with($organizationData['icon_url'], '/')) {
             $organizationData['icon_url'] = '/' . $organizationData['icon_url'];
         }
+        if (!empty($organizationData['banner_url']) && !str_starts_with($organizationData['banner_url'], '/')) {
+            $organizationData['banner_url'] = '/' . $organizationData['banner_url'];
+        }
 
         return $this->successResponse($organizationData, 'Organization profile retrieved successfully');
     }
@@ -145,6 +150,9 @@ class OrganizationController extends BaseController
         }
         if (!empty($organizationData['icon_url']) && !str_starts_with($organizationData['icon_url'], '/')) {
             $organizationData['icon_url'] = '/' . $organizationData['icon_url'];
+        }
+        if (!empty($organizationData['banner_url']) && !str_starts_with($organizationData['banner_url'], '/')) {
+            $organizationData['banner_url'] = '/' . $organizationData['banner_url'];
         }
 
         return $this->successResponse($organizationData, $message);
@@ -367,6 +375,73 @@ class OrganizationController extends BaseController
         $organization->update(['icon_url' => null]);
 
         return $this->successResponse(['icon_url' => null], 'Favicon removed successfully');
+    }
+
+    /**
+     * Upload organization website banner
+     */
+    public function uploadBanner(Request $request)
+    {
+        $request->validate([
+            'banner' => 'required|file|mimes:jpeg,png,jpg,webp,gif|max:4096'
+        ]);
+
+        $organization = $this->organizationForRequest();
+
+        if (!$organization) {
+            $organization = $this->createOrganization([
+                'name' => 'Organization',
+                'banner_url' => null
+            ]);
+        }
+
+        if ($organization->banner_url) {
+            $oldPath = ltrim($organization->banner_url, '/');
+            $fullPath = public_path($oldPath);
+            if (file_exists($fullPath)) {
+                @unlink($fullPath);
+            }
+        }
+
+        $extension = $request->file('banner')->getClientOriginalExtension();
+        $filename = 'banner-' . date('Y-m-d-H-i-s') . '.' . $extension;
+        $bannerPath = 'assets/images/' . $filename;
+        $fullPath = public_path($bannerPath);
+
+        $directory = dirname($fullPath);
+        if (!file_exists($directory)) {
+            mkdir($directory, 0755, true);
+        }
+
+        $request->file('banner')->move(dirname($fullPath), $filename);
+        $organization->update(['banner_url' => '/' . $bannerPath]);
+
+        return $this->successResponse([
+            'banner_url' => '/' . $bannerPath
+        ], 'Banner uploaded successfully');
+    }
+
+    /**
+     * Remove organization website banner
+     */
+    public function removeBanner(Request $request)
+    {
+        $organization = $this->organizationForRequest();
+
+        if (!$organization) {
+            return $this->notFoundResponse('Organization profile not found');
+        }
+
+        if ($organization->banner_url) {
+            $bannerPath = ltrim($organization->banner_url, '/');
+            $fullPath = public_path($bannerPath);
+            if (file_exists($fullPath)) {
+                @unlink($fullPath);
+            }
+        }
+        $organization->update(['banner_url' => null]);
+
+        return $this->successResponse(['banner_url' => null], 'Banner removed successfully');
     }
 
     /**
