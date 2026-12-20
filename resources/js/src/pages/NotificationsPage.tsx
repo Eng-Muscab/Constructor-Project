@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Icon from "../components/Icon";
 import { NotificationCategory, useNotifications } from "../hooks/useNotifications";
+import "./notifications-page.css";
 
 type FilterTab = "all" | "unread" | NotificationCategory;
 
@@ -38,22 +39,22 @@ export default function NotificationsPage() {
                 </div>
             </header>
 
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.85rem" }}>
-                <div className="construction-card">
-                    <small className="construction-muted">Total Alerts</small>
-                    <div style={{ fontSize: "1.4rem", fontWeight: 800, marginTop: "0.25rem" }}>{notifications.length}</div>
+            <div className="notif-kpis">
+                <div className="notif-kpi is-neutral">
+                    <small>Total Alerts</small>
+                    <strong>{notifications.length}</strong>
                 </div>
-                <div className="construction-card">
-                    <small className="construction-muted">Unread</small>
-                    <div style={{ fontSize: "1.4rem", fontWeight: 800, marginTop: "0.25rem", color: "var(--primary, #1e63c8)" }}>{unreadCount}</div>
+                <div className="notif-kpi is-primary">
+                    <small>Unread</small>
+                    <strong>{unreadCount}</strong>
                 </div>
-                <div className="construction-card">
-                    <small className="construction-muted">Project Deadlines</small>
-                    <div style={{ fontSize: "1.4rem", fontWeight: 800, marginTop: "0.25rem", color: "#d97706" }}>{projectAlerts}</div>
+                <div className="notif-kpi is-warn">
+                    <small>Project Deadlines</small>
+                    <strong>{projectAlerts}</strong>
                 </div>
-                <div className="construction-card">
-                    <small className="construction-muted">Finance &amp; Payroll</small>
-                    <div style={{ fontSize: "1.4rem", fontWeight: 800, marginTop: "0.25rem" }}>{financeAlerts}</div>
+                <div className="notif-kpi is-info">
+                    <small>Finance &amp; Payroll</small>
+                    <strong>{financeAlerts}</strong>
                 </div>
             </div>
 
@@ -76,7 +77,7 @@ export default function NotificationsPage() {
                 ))}
             </div>
 
-            <div className="construction-card" style={{ display: "grid", gap: "0.75rem" }}>
+            <div className="notif-list-card">
                 {loading && notifications.length === 0 ? (
                     <p className="construction-muted">Loading live notifications...</p>
                 ) : filtered.length === 0 ? (
