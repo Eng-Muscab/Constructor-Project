@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { organizationApi } from '../services/organization';
+import {
+    darkenHex,
+    ensureContrastTone,
+    hexToRgba,
+    isValidHex,
+    pickOnColor,
+    SURFACE_BY_THEME,
+    ThemeMode,
+} from '../utils/colorContrast';
 
 export interface Organization {
     id?: number;
@@ -7,9 +16,9 @@ export interface Organization {
     tagline?: string | null;
     brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
-    logo_url?: string;
-    logo_dark_url?: string;
-    icon_url?: string;
+    logo_url?: string | null;
+    logo_dark_url?: string | null;
+    icon_url?: string | null;
     website_url?: string;
     email?: string;
     phone?: string;
@@ -44,14 +53,27 @@ const DEFAULT_BRAND = {
     sidebarActiveBg: '#fff0e6',
     sidebarActiveText: '#ff8a61',
 };
-const validColor = (value: string | undefined, fallback: string) => value && /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
-const darkerColor = (hex: string) => `#${[1, 3, 5].map(start => Math.round(parseInt(hex.slice(start, start + 2), 16) * 0.88).toString(16).padStart(2, '0')).join('')}`;
+const validColor = (value: string | undefined, fallback: string) => (isValidHex(value) ? value.trim().toUpperCase() : fallback);
 const assetUrl = (url: string) => /^https?:\/\//i.test(url) || url.startsWith('/') ? url : `/${url}`;
+
+const cleanMediaUrl = (value: string | null | undefined): string | null => {
+    if (typeof value !== 'string') return null;
+    const trimmed = value.trim();
+    if (!trimmed || trimmed === 'null' || trimmed === 'undefined') return null;
+    return trimmed;
+};
+
+const normalizeOrganization = (org: Organization): Organization => ({
+    ...org,
+    logo_url: cleanMediaUrl(org.logo_url),
+    logo_dark_url: cleanMediaUrl(org.logo_dark_url),
+    icon_url: cleanMediaUrl(org.icon_url),
+});
 
 const cachedOrganization = (): Organization | null => {
     try {
         const value = localStorage.getItem(BRAND_CACHE_KEY);
-        return value ? JSON.parse(value) as Organization : null;
+        return value ? normalizeOrganization(JSON.parse(value) as Organization) : null;
     } catch {
         return null;
     }
@@ -81,7 +103,7 @@ export const OrganizationProvider: React.FC<OrganizationProviderProps> = ({ chil
         setLoading(true);
         try {
             const data = await organizationApi.getBranding();
-            setOrganizationState(data);
+            setOrganizationState(normalizeOrganization(data));
             setError(null);
         } catch (error) {
             setError(error instanceof Error ? error.message : 'Failed to load organization branding');
@@ -97,110 +119,115 @@ export const OrganizationProvider: React.FC<OrganizationProviderProps> = ({ chil
     }, []);
 
     const setOrganization = (org: Organization) => {
-        setOrganizationState(org);
+        setOrganizationState(normalizeOrganization(org));
         setError(null);
     };
 
     const updateOrganizationLogo = (logoUrl: string) => {
-        if (organization) {
-            setOrganizationState({ ...organization, logo_url: logoUrl });
-        }
+        setOrganizationState(prev => prev ? { ...prev, logo_url: cleanMediaUrl(logoUrl) } : prev);
     };
 
     const removeOrganizationLogo = () => {
-        if (organization) {
-            setOrganizationState({ ...organization, logo_url: undefined });
-        }
+        setOrganizationState(prev => prev ? { ...prev, logo_url: null } : prev);
     };
 
     const updateOrganizationDarkLogo = (logoUrl: string) => {
-        if (organization) {
-            setOrganizationState({ ...organization, logo_dark_url: logoUrl });
-        }
+        setOrganizationState(prev => prev ? { ...prev, logo_dark_url: cleanMediaUrl(logoUrl) } : prev);
     };
 
     const removeOrganizationDarkLogo = () => {
-        if (organization) {
-            setOrganizationState({ ...organization, logo_dark_url: undefined });
-        }
+        setOrganizationState(prev => prev ? { ...prev, logo_dark_url: null } : prev);
     };
 
     const updateOrganizationIcon = (iconUrl: string) => {
-        if (organization) {
-            setOrganizationState({ ...organization, icon_url: iconUrl });
-        }
+        setOrganizationState(prev => prev ? { ...prev, icon_url: cleanMediaUrl(iconUrl) } : prev);
     };
 
     const removeOrganizationIcon = () => {
-        if (organization) {
-            setOrganizationState({ ...organization, icon_url: undefined });
-        }
+        setOrganizationState(prev => prev ? { ...prev, icon_url: null } : prev);
     };
 
-    // Update favicon and page title when organization changes
+    // Update theme brand CSS variables, favicon and page title when organization or theme changes
     useEffect(() => {
-        if (organization) {
+        if (!organization) return;
+
+        const applyBrandTokens = () => {
             const colors = organization.brand_colors || {};
             const root = document.documentElement;
-            const primary = validColor(colors.primary, DEFAULT_BRAND.primary);
-            const primaryHover = darkerColor(primary);
-            const secondary = validColor(colors.secondary, DEFAULT_BRAND.secondary);
-            const activeBg = validColor(colors.sidebar_active_bg, DEFAULT_BRAND.sidebarActiveBg);
-            const activeText = validColor(colors.sidebar_active_text, DEFAULT_BRAND.sidebarActiveText);
-            root.style.setProperty("--primary", primary);
+            const activeTheme: ThemeMode = root.dataset.theme === 'dark' ? 'dark' : 'light';
+            const surfaces = SURFACE_BY_THEME[activeTheme];
+
+            const savedPrimary = validColor(colors.primary, DEFAULT_BRAND.primary);
+            const savedSecondary = validColor(colors.secondary, DEFAULT_BRAND.secondary);
+            const savedActiveBg = validColor(colors.sidebar_active_bg, DEFAULT_BRAND.sidebarActiveBg);
+            const savedActiveText = validColor(colors.sidebar_active_text, DEFAULT_BRAND.sidebarActiveText);
+
+            // Derive display-safe tones when a saved color has poor contrast on the active surface
+            const safePrimary = ensureContrastTone(savedPrimary, surfaces.surface, 3.5).display;
+            const onPrimary = pickOnColor(safePrimary);
+            const primaryHover = darkenHex(safePrimary, 0.88);
+            const safeSecondary = ensureContrastTone(savedSecondary, surfaces.surface, 3.5).display;
+            const onSecondary = pickOnColor(safeSecondary);
+            const safeActiveText = ensureContrastTone(savedActiveText, savedActiveBg, 4.5).display;
+
+            root.style.setProperty("--primary", safePrimary);
+            root.style.setProperty("--on-primary", onPrimary);
             root.style.setProperty("--primary-dark", primaryHover);
             root.style.setProperty("--primary-hover", primaryHover);
-            root.style.setProperty("--primary-soft", activeBg);
-            root.style.setProperty("--dp-primary", primary);
+            root.style.setProperty("--primary-soft", savedActiveBg);
+            root.style.setProperty("--focus-ring", hexToRgba(safePrimary, 0.35));
+            root.style.setProperty("--dp-primary", safePrimary);
             root.style.setProperty("--dp-primary-hover", primaryHover);
-            root.style.setProperty("--dp-accent", primary);
-            root.style.setProperty("--dp-secondary", secondary);
-            root.style.setProperty("--secondary", secondary);
-            root.style.setProperty("--sidebar", secondary);
-            root.style.setProperty("--nav", secondary);
-            root.style.setProperty("--sidebar-active-bg", activeBg);
-            root.style.setProperty("--sidebar-active-text", activeText);
-            document.title = organization.name || 'Construction ERP';
-            try { localStorage.setItem(BRAND_CACHE_KEY, JSON.stringify(organization)); } catch { /* storage unavailable */ }
+            root.style.setProperty("--dp-accent", safePrimary);
+            root.style.setProperty("--dp-secondary", safeSecondary);
+            root.style.setProperty("--secondary", safeSecondary);
+            root.style.setProperty("--on-secondary", onSecondary);
+            root.style.setProperty("--sidebar-active-bg", savedActiveBg);
+            root.style.setProperty("--sidebar-active-text", safeActiveText);
+        };
 
-            // Update favicon
-            const updateFavicon = (iconUrl: string | null | undefined) => {
-                // Remove all existing favicon links
-                const existingLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
-                existingLinks.forEach(link => link.remove());
+        applyBrandTokens();
+        const observer = new MutationObserver(applyBrandTokens);
+        observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-                if (iconUrl) {
-                    // Determine MIME type based on file extension
-                    let mimeType = 'image/x-icon';
-                    const lowerUrl = iconUrl.toLowerCase();
-                    if (lowerUrl.endsWith('.svg')) {
-                        mimeType = 'image/svg+xml';
-                    } else if (lowerUrl.endsWith('.png')) {
-                        mimeType = 'image/png';
-                    } else if (lowerUrl.endsWith('.jpg') || lowerUrl.endsWith('.jpeg')) {
-                        mimeType = 'image/jpeg';
-                    } else if (lowerUrl.endsWith('.gif')) {
-                        mimeType = 'image/gif';
-                    }
+        document.title = organization.name || 'Construction ERP';
+        try { localStorage.setItem(BRAND_CACHE_KEY, JSON.stringify(organization)); } catch { /* storage unavailable */ }
 
-                    // Add new favicon
-                    const link = document.createElement('link');
-                    link.rel = 'icon';
-                    link.type = mimeType;
-                    link.href = assetUrl(iconUrl);
-                    document.head.appendChild(link);
+        // Update favicon
+        const updateFavicon = (iconUrl: string | null | undefined) => {
+            const existingLinks = document.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]');
+            existingLinks.forEach(link => link.remove());
 
-                    // Also add as shortcut icon for better browser compatibility
-                    const shortcutLink = document.createElement('link');
-                    shortcutLink.rel = 'shortcut icon';
-                    shortcutLink.type = mimeType;
-                    shortcutLink.href = assetUrl(iconUrl);
-                    document.head.appendChild(shortcutLink);
+            if (iconUrl) {
+                let mimeType = 'image/x-icon';
+                const lowerUrl = iconUrl.toLowerCase();
+                if (lowerUrl.endsWith('.svg')) {
+                    mimeType = 'image/svg+xml';
+                } else if (lowerUrl.endsWith('.png')) {
+                    mimeType = 'image/png';
+                } else if (lowerUrl.endsWith('.jpg') || lowerUrl.endsWith('.jpeg')) {
+                    mimeType = 'image/jpeg';
+                } else if (lowerUrl.endsWith('.gif')) {
+                    mimeType = 'image/gif';
                 }
-            };
 
-            updateFavicon(organization.icon_url);
-        }
+                const link = document.createElement('link');
+                link.rel = 'icon';
+                link.type = mimeType;
+                link.href = assetUrl(iconUrl);
+                document.head.appendChild(link);
+
+                const shortcutLink = document.createElement('link');
+                shortcutLink.rel = 'shortcut icon';
+                shortcutLink.type = mimeType;
+                shortcutLink.href = assetUrl(iconUrl);
+                document.head.appendChild(shortcutLink);
+            }
+        };
+
+        updateFavicon(organization.icon_url);
+
+        return () => observer.disconnect();
     }, [organization]);
 
     const value: OrganizationContextType = {

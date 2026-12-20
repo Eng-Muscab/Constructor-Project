@@ -10,6 +10,7 @@ const ConstructionDashboard = lazy(() => import("../pages/ConstructionDashboard"
 const ConstructionAnalysis = lazy(() => import("../pages/ConstructionAnalysis"));
 const ConstructionReports = lazy(() => import("../pages/ConstructionReports"));
 const ProjectsPage = lazy(() => import("../pages/ProjectsPage"));
+const PayrollPage = lazy(() => import("../pages/PayrollPage"));
 const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
 const ConstructionResourcePage = lazy(() => import("../pages/ConstructionResourcePage"));
 const ConstructionRecordDetails = lazy(() => import("../pages/ConstructionRecordDetails"));
@@ -65,7 +66,6 @@ const constructionResourcePermissions: Record<string, string> = {
     "expense-categories": "expense categories",
     "construction-expenses": "construction expenses",
     "fiscal-periods": "fiscal periods",
-    "payroll-periods": "payroll periods",
 };
 
 const constructionFeatureRoutes: RouteConfig[] = Object.entries(constructionResourcePermissions).map(([resource, permission]) => ({
@@ -113,6 +113,12 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<ConstructionReports />),
         layout: "default",
         permissions: ["view dashboard"],
+    },
+    {
+        path: "/construction/payroll-periods",
+        element: page(<PayrollPage />),
+        layout: "default",
+        permissions: ["view payroll periods"],
     },
     {
         path: "/reports",

@@ -74,8 +74,10 @@ class OrganizationController extends BaseController
             : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
 
         foreach (['logo_url', 'logo_dark_url', 'icon_url'] as $field) {
-            $url = $branding[$field] ?? null;
-            if ($url && ! str_starts_with($url, '/') && ! preg_match('#^https?://#i', $url)) {
+            $url = isset($branding[$field]) ? trim((string) $branding[$field]) : '';
+            if ($url === '') {
+                $branding[$field] = null;
+            } elseif (! str_starts_with($url, '/') && ! preg_match('#^https?://#i', $url)) {
                 $branding[$field] = '/' . $url;
             }
         }
@@ -219,12 +221,12 @@ class OrganizationController extends BaseController
             $logoPath = ltrim($organization->logo_url, '/');
             $fullPath = public_path($logoPath);
             if (file_exists($fullPath)) {
-                unlink($fullPath);
+                @unlink($fullPath);
             }
-            $organization->update(['logo_url' => null]);
         }
+        $organization->update(['logo_url' => null]);
 
-        return $this->successResponse(null, 'Logo removed successfully');
+        return $this->successResponse(['logo_url' => null], 'Logo removed successfully');
     }
 
     /**
@@ -289,12 +291,12 @@ class OrganizationController extends BaseController
             $logoPath = ltrim($organization->logo_dark_url, '/');
             $fullPath = public_path($logoPath);
             if (file_exists($fullPath)) {
-                unlink($fullPath);
+                @unlink($fullPath);
             }
-            $organization->update(['logo_dark_url' => null]);
         }
+        $organization->update(['logo_dark_url' => null]);
 
-        return $this->successResponse(null, 'Dark logo removed successfully');
+        return $this->successResponse(['logo_dark_url' => null], 'Dark logo removed successfully');
     }
 
     /**
@@ -359,12 +361,12 @@ class OrganizationController extends BaseController
             $iconPath = ltrim($organization->icon_url, '/');
             $fullPath = public_path($iconPath);
             if (file_exists($fullPath)) {
-                unlink($fullPath);
+                @unlink($fullPath);
             }
-            $organization->update(['icon_url' => null]);
         }
+        $organization->update(['icon_url' => null]);
 
-        return $this->successResponse(null, 'Favicon removed successfully');
+        return $this->successResponse(['icon_url' => null], 'Favicon removed successfully');
     }
 
     /**

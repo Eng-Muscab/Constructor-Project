@@ -35,12 +35,17 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/inventory/adjustments', [ConstructionWorkflowController::class, 'adjustStock']);
     Route::post('/attendance', [ConstructionWorkflowController::class, 'recordAttendance']);
     Route::post('/attendance/{attendanceId}/approve', [ConstructionWorkflowController::class, 'approveAttendance']);
+    Route::get('/payroll-records', [ConstructionWorkflowController::class, 'listPayrollRecords']);
+    Route::post('/payroll-periods/{periodId}/records', [ConstructionWorkflowController::class, 'recordPayroll']);
     Route::post('/payroll-periods/{periodId}/generate', [ConstructionWorkflowController::class, 'generatePayroll']);
     Route::post('/payroll-periods/{periodId}/approve', [ConstructionWorkflowController::class, 'approvePayroll']);
+    Route::post('/payroll-periods/{periodId}/pay-all', [ConstructionWorkflowController::class, 'payAllPayrollRecords']);
     Route::post('/payroll-records/{recordId}/payments', [ConstructionWorkflowController::class, 'payPayrollRecord']);
     Route::post('/journal-entries', [ConstructionWorkflowController::class, 'postJournalEntry']);
 
     Route::get('/{resource}/{id}/details', [ConstructionRecordDetailsController::class, 'show'])->whereNumber('id');
+    Route::post('/{resource}/{id}/image', [ConstructionResourceController::class, 'uploadImage'])->whereNumber('id');
+    Route::delete('/{resource}/{id}/image', [ConstructionResourceController::class, 'removeImage'])->whereNumber('id');
     Route::get('/{resource}', [ConstructionResourceController::class, 'index']);
     Route::post('/{resource}', [ConstructionResourceController::class, 'store']);
     Route::get('/{resource}/{id}', [ConstructionResourceController::class, 'show'])->whereNumber('id');

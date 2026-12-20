@@ -18,14 +18,6 @@ html[data-theme="dark"] ::placeholder {
     opacity: .8;
 }
 
-html[data-theme="dark"] body .sidebar .menu-link,
-html[data-theme="dark"] body .sidebar .menu-link.active,
-html[data-theme="dark"] body .sidebar .menu-link:hover,
-html[data-theme="dark"] body .sidebar .menu-parent,
-html[data-theme="dark"] body .sidebar .menu-parent:hover,
-html[data-theme="dark"] body .sidebar .submenu a,
-html[data-theme="dark"] body .sidebar .submenu a.active,
-html[data-theme="dark"] body .sidebar .submenu a:hover,
 html[data-theme="dark"] body .settings-nav button,
 html[data-theme="dark"] body .settings-nav button.active,
 html[data-theme="dark"] body .module-tabs a,
@@ -40,8 +32,6 @@ html[data-theme="dark"] .admin-layout,
 html[data-theme="dark"] .main-panel,
 html[data-theme="dark"] .content-area,
 html[data-theme="dark"] .construction-page,
-html[data-theme="dark"] .sidebar,
-html[data-theme="dark"] .brand,
 html[data-theme="dark"] .topbar,
 html[data-theme="dark"] .top-search-trigger,
 html[data-theme="dark"] .topbar .icon-button,
@@ -56,14 +46,9 @@ html[data-theme="dark"] .kpi-card,
 html[data-theme="dark"] .construction-kpi-card,
 html[data-theme="dark"] .construction-chart-card,
 html[data-theme="dark"] .construction-module-card,
-html[data-theme="dark"] .construction-data-card,
-html[data-theme="dark"] .people-demo-card,
-html[data-theme="dark"] .employee-summary-card,
 html[data-theme="dark"] .employee-card-meta,
 html[data-theme="dark"] .employee-card-designation,
 html[data-theme="dark"] .department-card-meta,
-html[data-theme="dark"] .construction-page__search,
-html[data-theme="dark"] .construction-page__filters select,
 html[data-theme="dark"] .table-responsive,
 html[data-theme="dark"] .control-menu,
 html[data-theme="dark"] .profile-menu,
@@ -77,36 +62,17 @@ html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="dark"] select,
 html[data-theme="dark"] textarea,
 html[data-theme="dark"] .settings-nav,
-html[data-theme="dark"] .settings-content,
-html[data-theme="dark"] .module-tabs {
+html[data-theme="dark"] .settings-content {
     background: #000 !important;
-}
-
-html[data-theme="dark"] .menu-link,
-html[data-theme="dark"] .menu-parent,
-html[data-theme="dark"] .submenu a {
-    background: #000 !important;
-}
-
-html[data-theme="dark"] body .sidebar .menu-link.active,
-html[data-theme="dark"] body .sidebar .menu-link:hover,
-html[data-theme="dark"] body .sidebar .menu-parent:hover,
-html[data-theme="dark"] body .sidebar .menu-group:has(.submenu .active) .menu-parent,
-html[data-theme="dark"] body .sidebar .submenu a.active,
-html[data-theme="dark"] body .sidebar .submenu a:hover {
-    background: var(--sidebar-active-bg) !important;
 }
 
 html[data-theme="dark"] th,
 html[data-theme="dark"] .panel-heading,
 html[data-theme="dark"] .card-header,
-html[data-theme="dark"] .settings-nav button,
-html[data-theme="dark"] .module-tabs a {
+html[data-theme="dark"] .settings-nav button {
     background: #000 !important;
 }
 
-html[data-theme="dark"] .sidebar,
-html[data-theme="dark"] .brand,
 html[data-theme="dark"] .topbar,
 html[data-theme="dark"] .app-footer,
 html[data-theme="dark"] .panel,
@@ -118,9 +84,6 @@ html[data-theme="dark"] .kpi-card,
 html[data-theme="dark"] .construction-kpi-card,
 html[data-theme="dark"] .construction-chart-card,
 html[data-theme="dark"] .construction-module-card,
-html[data-theme="dark"] .construction-data-card,
-html[data-theme="dark"] .people-demo-card,
-html[data-theme="dark"] .employee-summary-card,
 html[data-theme="dark"] .search-modal-card,
 html[data-theme="dark"] .modal-content,
 html[data-theme="dark"] table,

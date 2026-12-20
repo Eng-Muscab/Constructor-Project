@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import DataGate from "../DataGate";
 import DatabaseUpdateBanner from "../DatabaseUpdateBanner";
 import AppFooter from "./AppFooter";
@@ -15,6 +15,20 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const [collapsed, setCollapsed] = useState(false);
     const { theme, cycleTheme } = usePreferences();
     useApplyTheme(theme);
+
+    useEffect(() => {
+        if (!mobileOpen) return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = "hidden";
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") setMobileOpen(false);
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener("keydown", onKeyDown);
+        };
+    }, [mobileOpen]);
 
     return <div className={`admin-layout ${collapsed ? "sidebar-collapsed" : ""}`}>
         {mobileOpen && <button className="sidebar-backdrop" aria-label="Close menu" onClick={() => setMobileOpen(false)} />}

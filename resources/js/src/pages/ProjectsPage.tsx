@@ -6,6 +6,7 @@ import { Column } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
 import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
+import { ImageUploadField, ImageUploadValue, MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
 import axiosInstance from "../utils/axios";
@@ -22,6 +23,9 @@ type Project = {
     contract_amount?: number | string | null;
     currency_code?: string | null;
     manager_user_id?: number | null;
+    cover_image_url?: string | null;
+    image_url?: string | null;
+    thumbnail_url?: string | null;
     status: string;
 };
 
@@ -69,6 +73,7 @@ const ProjectsPage: React.FC = () => {
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState(emptyForm);
+    const [imageUpload, setImageUpload] = useState<ImageUploadValue>({ preview: "", file: null, removed: false });
 
     const [statusModalProject, setStatusModalProject] = useState<Project | null>(null);
     const [nextStatus, setNextStatus] = useState("active");
@@ -117,6 +122,18 @@ const ProjectsPage: React.FC = () => {
 
     const columns: Column<Project>[] = useMemo(
         () => [
+            {
+                key: "image_url",
+                header: "Image",
+                render: (row) => (
+                    <RecordThumbnail
+                        src={row.cover_image_url || row.image_url || row.thumbnail_url}
+                        fallbackSrc={MODULE_VISUALS.projects.src}
+                        alt={row.name}
+                        variant="project"
+                    />
+                ),
+            },
             {
                 key: "reference",
                 header: "Reference",
@@ -176,6 +193,7 @@ const ProjectsPage: React.FC = () => {
     const openCreate = () => {
         setEditingId(null);
         setForm({ ...emptyForm(), reference: `PRJ-${String(projects.length + 1).padStart(3, "0")}` });
+        setImageUpload({ preview: "", file: null, removed: false });
         setFieldErrors({});
         setError("");
         setFormOpen(true);
@@ -194,6 +212,11 @@ const ProjectsPage: React.FC = () => {
             currency_code: p.currency_code || "USD",
             manager_user_id: p.manager_user_id != null ? String(p.manager_user_id) : "",
             description: p.description || "",
+        });
+        setImageUpload({
+            preview: p.cover_image_url || p.image_url || p.thumbnail_url || "",
+            file: null,
+            removed: false,
         });
         setFieldErrors({});
         setError("");
@@ -224,13 +247,23 @@ const ProjectsPage: React.FC = () => {
             description: form.description.trim() || null,
         };
         try {
+            let savedId = editingId;
             if (editingId === null) {
-                await axiosInstance.post("/construction/projects", payload);
-                toast.success("Project saved successfully.");
+                const res = await axiosInstance.post("/construction/projects", payload);
+                savedId = String(res?.data?.data?.id ?? "");
             } else {
                 await axiosInstance.patch(`/construction/projects/${editingId}`, payload);
-                toast.success("Project updated successfully.");
             }
+            if (savedId && imageUpload.file) {
+                const imgForm = new FormData();
+                imgForm.append("image", imageUpload.file);
+                await axiosInstance.post(`/construction/projects/${savedId}/image`, imgForm, {
+                    headers: { "Content-Type": "multipart/form-data" },
+                });
+            } else if (savedId && imageUpload.removed) {
+                await axiosInstance.delete(`/construction/projects/${savedId}/image`);
+            }
+            toast.success(editingId === null ? "Project saved successfully." : "Project updated successfully.");
             setFormOpen(false);
             await loadData();
         } catch (err) {
@@ -337,6 +370,12 @@ const ProjectsPage: React.FC = () => {
                 }
             >
                 <div className="form-grid">
+                    <ImageUploadField
+                        label="Project Cover Image"
+                        value={imageUpload}
+                        fallbackSrc={MODULE_VISUALS.projects.src}
+                        onChange={setImageUpload}
+                    />
                     <label className="field">
                         <span>Project Reference *</span>
                         <input

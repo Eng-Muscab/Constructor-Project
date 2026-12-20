@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useLocation } from "react-router-dom";
 import DataTable, { Column } from "../components/DataTable";
+import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
+import Modal from "../components/Modal";
 import PageHead from "../components/PageHead";
 import SystemTabs from "../components/SystemTabs";
 import { apiError } from "../utils/apiError";
@@ -29,18 +31,61 @@ type TrashRow = {
     user: string;
 };
 
+type ActivityTabKey = "overview" | "previous" | "new";
+
+const SENSITIVE_KEY_RE = /password|token|secret|api_key|private_key/i;
+
 const displayDate = (value: string) => {
     const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? value || "—" : date.toLocaleString();
+    if (Number.isNaN(date.getTime())) return value || "—";
+    return new Intl.DateTimeFormat("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+    }).format(date);
 };
 
 const displayValues = (values: Record<string, unknown>) => {
-    const entries = Object.entries(values)
+    const entries = Object.entries(values || {})
         .filter(([key]) => !["created_at", "updated_at", "deleted_at", "password", "remember_token"].includes(key))
         .slice(0, 3)
-        .map(([key, value]) => `${key.replace(/_/g, " ")}: ${typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "—")}`);
+        .map(([key, value]) => {
+            const safeVal = SENSITIVE_KEY_RE.test(key)
+                ? "••••••"
+                : typeof value === "object" && value !== null
+                    ? JSON.stringify(value)
+                    : String(value ?? "—");
+            return `${key.replace(/_/g, " ")}: ${safeVal}`;
+        });
     return entries.join(" · ") || "—";
 };
+
+const actionTone = (event: string): "success" | "warning" | "danger" | "info" => {
+    const normalized = event.toLowerCase();
+    if (normalized.includes("creat") || normalized.includes("restor")) return "success";
+    if (normalized.includes("delet") || normalized.includes("remov") || normalized.includes("archiv")) return "danger";
+    if (normalized.includes("updat") || normalized.includes("edit")) return "warning";
+    return "info";
+};
+
+const maskAndFormatValue = (key: string, value: unknown): { text: string; isJson: boolean } => {
+    if (SENSITIVE_KEY_RE.test(key)) return { text: "••••••", isJson: false };
+    if (value === null || value === undefined || value === "") return { text: "—", isJson: false };
+    if (typeof value === "object") return { text: JSON.stringify(value, null, 2), isJson: true };
+    return { text: String(value), isJson: false };
+};
+
+const areEqualValues = (a: unknown, b: unknown): boolean => {
+    if (a === b) return true;
+    if ((a === null || a === undefined || a === "") && (b === null || b === undefined || b === "")) return true;
+    return JSON.stringify(a) === JSON.stringify(b);
+};
+
+const fullEntries = (values: Record<string, unknown>) => Object.entries(values || {});
 
 export default function SystemPage() {
     const { pathname } = useLocation();
@@ -53,6 +98,14 @@ export default function SystemPage() {
     const [loading, setLoading] = useState(true);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState("");
+    const [selectedActivity, setSelectedActivity] = useState<ActivityRow | null>(null);
+    const [activityTab, setActivityTab] = useState<ActivityTabKey>("overview");
+    const [showAllFields, setShowAllFields] = useState(false);
+    const tabRefs = useRef<Record<ActivityTabKey, HTMLButtonElement | null>>({
+        overview: null,
+        previous: null,
+        new: null,
+    });
 
     const load = useCallback(async () => {
         setLoading(true);
@@ -124,9 +177,98 @@ export default function SystemPage() {
         { key: "date", header: "Deleted On", value: row => row.date, render: row => displayDate(row.date) },
     ], []);
 
+    const tabOrder: ActivityTabKey[] = ["overview", "previous", "new"];
+    const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, current: ActivityTabKey) => {
+        const index = tabOrder.indexOf(current);
+        let nextKey: ActivityTabKey | null = null;
+        if (event.key === "ArrowRight") nextKey = tabOrder[(index + 1) % tabOrder.length];
+        else if (event.key === "ArrowLeft") nextKey = tabOrder[(index - 1 + tabOrder.length) % tabOrder.length];
+        else if (event.key === "Home") nextKey = tabOrder[0];
+        else if (event.key === "End") nextKey = tabOrder[tabOrder.length - 1];
+        if (nextKey) {
+            event.preventDefault();
+            setActivityTab(nextKey);
+            tabRefs.current[nextKey]?.focus();
+        }
+    };
+
+    const renderValueCell = (key: string, value: unknown, diffMode: "old" | "new" | null) => {
+        const { text, isJson } = maskAndFormatValue(key, value);
+        const diffClass = diffMode === "old" ? "activity-diff-old" : diffMode === "new" ? "activity-diff-new" : "";
+        return isJson ? (
+            <pre className={`activity-json ${diffClass}`.trim()}>{text}</pre>
+        ) : (
+            <span className={`activity-val ${diffClass}`.trim()}>{text}</span>
+        );
+    };
+
+    const renderValuesTable = (mode: "previous" | "new") => {
+        if (!selectedActivity) return null;
+        const primary = mode === "previous" ? selectedActivity.old_values || {} : selectedActivity.new_values || {};
+        const other = mode === "previous" ? selectedActivity.new_values || {} : selectedActivity.old_values || {};
+        const entries = fullEntries(primary);
+        const visible = showAllFields
+            ? entries
+            : entries.filter(([key, val]) => !areEqualValues(val, other[key]));
+
+        return (
+            <div className="activity-values-wrap">
+                <div className="activity-values-bar">
+                    <span className="activity-values-hint">
+                        {showAllFields ? `Showing all ${entries.length} fields` : `Showing ${visible.length} changed field${visible.length === 1 ? "" : "s"}`}
+                    </span>
+                    <label className="activity-values-toggle">
+                        <input
+                            type="checkbox"
+                            checked={showAllFields}
+                            onChange={(e) => setShowAllFields(e.target.checked)}
+                        />
+                        <span>Show all fields</span>
+                    </label>
+                </div>
+                {visible.length ? (
+                    <div className="activity-kv-table-wrap">
+                        <table className="activity-kv-table">
+                            <thead>
+                                <tr>
+                                    <th>Field</th>
+                                    <th>{mode === "previous" ? "Previous Value" : "New Value"}</th>
+                                    {!showAllFields && <th>{mode === "previous" ? "New Value" : "Previous Value"}</th>}
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visible.map(([key, value]) => {
+                                    const changed = !areEqualValues(value, other[key]);
+                                    return (
+                                        <tr key={key}>
+                                            <td className="activity-kv-key">{key.replace(/_/g, " ")}</td>
+                                            <td>{renderValueCell(key, value, changed ? (mode === "previous" ? "old" : "new") : null)}</td>
+                                            {!showAllFields && (
+                                                <td>{renderValueCell(key, other[key], changed ? (mode === "previous" ? "new" : "old") : null)}</td>
+                                            )}
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                ) : (
+                    <div className="activity-detail-empty-box">
+                        <Icon name="file" size={20} />
+                        <b>{entries.length ? "No changed fields" : `No ${mode} values recorded`}</b>
+                        <span>{entries.length ? "Enable “Show all fields” to inspect unchanged values." : "This action did not record any values for this section."}</span>
+                    </div>
+                )}
+            </div>
+        );
+    };
+
+    const prevCount = selectedActivity ? fullEntries(selectedActivity.old_values).length : 0;
+    const newCount = selectedActivity ? fullEntries(selectedActivity.new_values).length : 0;
+
     return (
         <section className="construction-page">
-            <SystemTabs group="operations"/>
+            <SystemTabs group="operations" />
             <PageHead
                 title={isTrash ? "Trash" : "Activity Logs"}
                 description={isTrash
@@ -141,7 +283,8 @@ export default function SystemPage() {
                     rows={trashRows}
                     columns={trashColumns}
                     selectable={false}
-                    emptyText={loading ? "Loading archived records…" : "Trash is empty."}
+                    loading={loading}
+                    emptyText="Trash is empty."
                     actions={row => (
                         <button
                             type="button"
@@ -160,7 +303,22 @@ export default function SystemPage() {
                     rows={activityRows}
                     columns={activityColumns}
                     selectable={false}
-                    emptyText={loading ? "Loading activity…" : "No activity found."}
+                    loading={loading}
+                    emptyText="No activity found."
+                    actions={row => (
+                        <button
+                            type="button"
+                            title="View full details"
+                            aria-label={`View activity log ${row.id}`}
+                            onClick={() => {
+                                setSelectedActivity(row);
+                                setActivityTab("overview");
+                                setShowAllFields(false);
+                            }}
+                        >
+                            <Icon name="eye" size={15} />
+                        </button>
+                    )}
                     filters={
                         <>
                             <select aria-label="Filter by action" value={eventFilter} onChange={event => setEventFilter(event.target.value)}>
@@ -169,12 +327,106 @@ export default function SystemPage() {
                                     <option key={event} value={event}>{event.replace(/_/g, " ")}</option>
                                 ))}
                             </select>
-                            <input aria-label="From date" type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} />
-                            <input aria-label="To date" type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} />
+                            <div className="system-date-filter">
+                                <DatePicker value={from} max={to || undefined} onChange={setFrom} placeholder="From date" ariaLabel="From date" />
+                            </div>
+                            <div className="system-date-filter">
+                                <DatePicker value={to} min={from || undefined} onChange={setTo} placeholder="To date" ariaLabel="To date" />
+                            </div>
                         </>
                     }
                 />
             )}
+
+            <Modal
+                open={!!selectedActivity}
+                size="wide"
+                title="Activity Log Details"
+                subtitle={selectedActivity ? `${selectedActivity.module} #${selectedActivity.record_id}` : undefined}
+                subtitleBadge={selectedActivity ? {
+                    label: selectedActivity.event.replace(/_/g, " "),
+                    tone: actionTone(selectedActivity.event),
+                } : undefined}
+                onClose={() => setSelectedActivity(null)}
+                footer={<button type="button" className="btn btn-light" onClick={() => setSelectedActivity(null)}>Close</button>}
+            >
+                {selectedActivity && (
+                    <div className="activity-detail-modal">
+                        <nav className="activity-tabs" role="tablist" aria-label="Activity log sections">
+                            <button
+                                ref={(el) => { tabRefs.current.overview = el; }}
+                                id="activity-tab-overview"
+                                type="button"
+                                role="tab"
+                                tabIndex={activityTab === "overview" ? 0 : -1}
+                                aria-selected={activityTab === "overview"}
+                                aria-controls="activity-panel-overview"
+                                className={activityTab === "overview" ? "active" : ""}
+                                onClick={() => setActivityTab("overview")}
+                                onKeyDown={(e) => handleTabKeyDown(e, "overview")}
+                            >
+                                <Icon name="file" size={15} />
+                                <span>Overview</span>
+                            </button>
+                            <button
+                                ref={(el) => { tabRefs.current.previous = el; }}
+                                id="activity-tab-previous"
+                                type="button"
+                                role="tab"
+                                tabIndex={activityTab === "previous" ? 0 : -1}
+                                aria-selected={activityTab === "previous"}
+                                aria-controls="activity-panel-previous"
+                                className={activityTab === "previous" ? "active" : ""}
+                                onClick={() => setActivityTab("previous")}
+                                onKeyDown={(e) => handleTabKeyDown(e, "previous")}
+                            >
+                                <Icon name="clock" size={15} />
+                                <span>Previous Values</span>
+                                <span className="activity-tab-pill">{prevCount}</span>
+                            </button>
+                            <button
+                                ref={(el) => { tabRefs.current.new = el; }}
+                                id="activity-tab-new"
+                                type="button"
+                                role="tab"
+                                tabIndex={activityTab === "new" ? 0 : -1}
+                                aria-selected={activityTab === "new"}
+                                aria-controls="activity-panel-new"
+                                className={activityTab === "new" ? "active" : ""}
+                                onClick={() => setActivityTab("new")}
+                                onKeyDown={(e) => handleTabKeyDown(e, "new")}
+                            >
+                                <Icon name="edit" size={15} />
+                                <span>New Values</span>
+                                <span className="activity-tab-pill">{newCount}</span>
+                            </button>
+                        </nav>
+
+                        {activityTab === "overview" && (
+                            <div id="activity-panel-overview" role="tabpanel" aria-labelledby="activity-tab-overview" className="activity-overview-grid">
+                                <div><small>Date &amp; Time</small><b>{displayDate(selectedActivity.date)}</b></div>
+                                <div><small>User</small><b>{selectedActivity.user || "—"}</b></div>
+                                <div><small>Action</small><b>{selectedActivity.event.replace(/_/g, " ")}</b></div>
+                                <div><small>Module</small><b>{selectedActivity.module || "—"}</b></div>
+                                <div><small>Record ID</small><b>{selectedActivity.record_id || "—"}</b></div>
+                                <div><small>IP Address</small><b>{selectedActivity.ip_address || "—"}</b></div>
+                            </div>
+                        )}
+
+                        {activityTab === "previous" && (
+                            <div id="activity-panel-previous" role="tabpanel" aria-labelledby="activity-tab-previous">
+                                {renderValuesTable("previous")}
+                            </div>
+                        )}
+
+                        {activityTab === "new" && (
+                            <div id="activity-panel-new" role="tabpanel" aria-labelledby="activity-tab-new">
+                                {renderValuesTable("new")}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </Modal>
         </section>
     );
 }

@@ -8,9 +8,9 @@ export interface Organization {
     tagline?: string | null;
     brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
-    logo_url?: string;
-    logo_dark_url?: string;
-    icon_url?: string;
+    logo_url?: string | null;
+    logo_dark_url?: string | null;
+    icon_url?: string | null;
     website_url?: string;
     email?: string;
     phone?: string;

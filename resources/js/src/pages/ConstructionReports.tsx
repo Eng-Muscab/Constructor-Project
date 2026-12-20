@@ -1,30 +1,35 @@
 import React, { useEffect, useMemo, useState } from "react";
+import Icon, { type IconName } from "../components/Icon";
 import axiosInstance from "../utils/axios";
 
 type ReportTab = "projects" | "expenses" | "inventory" | "workforce";
 
-const REPORT_TABS: { key: ReportTab; label: string; endpoint: string; columns: string[] }[] = [
+const REPORT_TABS: { key: ReportTab; label: string; icon: IconName; endpoint: string; columns: string[] }[] = [
     {
         key: "projects",
         label: "Projects Report",
+        icon: "building",
         endpoint: "/construction/projects",
         columns: ["reference", "name", "client_name", "status", "contract_amount", "planned_start_date"],
     },
     {
         key: "expenses",
         label: "Expenses Report",
+        icon: "receipt",
         endpoint: "/construction/construction-expenses",
         columns: ["expense_no", "description", "project_id", "amount", "currency_code", "expense_date", "status"],
     },
     {
         key: "inventory",
         label: "Materials & Inventory",
+        icon: "store",
         endpoint: "/construction/materials",
         columns: ["code", "name", "unit", "reorder_level", "default_unit_cost", "is_active"],
     },
     {
         key: "workforce",
         label: "Workforce Report",
+        icon: "users",
         endpoint: "/construction/employees",
         columns: ["employee_no", "first_name", "last_name", "phone", "hire_date", "status"],
     },
@@ -114,7 +119,8 @@ const ConstructionReports: React.FC = () => {
                         style={{ padding: "0.5rem 0.95rem", borderRadius: "8px", cursor: "pointer", fontWeight: 600 }}
                         onClick={() => setActiveTab(tab.key)}
                     >
-                        {tab.label}
+                        <Icon name={tab.icon} size={15} />
+                        <span>{tab.label}</span>
                     </button>
                 ))}
             </div>

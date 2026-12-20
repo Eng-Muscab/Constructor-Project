@@ -5,7 +5,6 @@
     --surface: #FFFFFF;
     --surface-2: #EAF1FA;
     --sidebar: #0A2540;
-    --sidebar-text: #D6E6FF;
     --border: #D3DFEE;
     --text: #0A2540;
     --text-muted: #4A5F7A;
@@ -38,7 +37,6 @@
     --surface: #000000;
     --surface-2: #000000;
     --sidebar: #000000;
-    --sidebar-text: #BFD7FF;
     --border: #303030;
     --text: #E8F1FD;
     --text-muted: #9DB4D1;
@@ -72,7 +70,6 @@
         --surface: #000000;
         --surface-2: #000000;
         --sidebar: #000000;
-        --sidebar-text: #BFD7FF;
         --border: #303030;
         --text: #E8F1FD;
         --text-muted: #9DB4D1;
@@ -115,13 +112,13 @@ html[data-theme="dark"] .content-area {
 
 .sidebar,
 .brand {
-    background: var(--sidebar) !important;
+    background: var(--sidebar-bg);
     color: var(--sidebar-text);
 }
 
 html[data-theme="dark"] .sidebar,
 html[data-theme="dark"] .brand {
-    background: var(--sidebar) !important;
+    background: var(--sidebar-bg);
     color: var(--sidebar-text);
 }
 

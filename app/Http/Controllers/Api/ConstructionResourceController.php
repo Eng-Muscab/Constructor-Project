@@ -144,6 +144,92 @@ class ConstructionResourceController extends Controller
         return $this->noContentResponse('Record archived.');
     }
 
+    public function uploadImage(Request $request, string $resource, int $id)
+    {
+        $definition = $this->definition($request, $resource, 'edit');
+        $companyId = $this->companyId($request);
+        $table = $definition['table'];
+
+        abort_unless(
+            Schema::hasColumn($table, 'image_url'),
+            409,
+            'Image storage is not yet migrated for this module. Please run Database Updates.'
+        );
+
+        $request->validate([
+            'image' => ['required', 'file', 'mimes:jpeg,png,jpg,gif,webp,svg', 'max:2048'],
+        ]);
+
+        $record = DB::table($table)
+            ->where('company_id', $companyId)
+            ->where('id', $id)
+            ->when(Schema::hasColumn($table, 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
+            ->first();
+
+        abort_if(! $record, 404, 'Record not found.');
+
+        if (! empty($record->image_url)) {
+            $oldPath = public_path(ltrim((string) $record->image_url, '/'));
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+        }
+
+        $file = $request->file('image');
+        $safeResource = preg_replace('/[^a-z0-9\-]/i', '', $resource) ?: 'records';
+        $filename = $safeResource . '-' . $id . '-' . date('YmdHis') . '.' . $file->getClientOriginalExtension();
+        $relativePath = 'upload/construction/' . $safeResource . '/' . $filename;
+        $fullPath = public_path($relativePath);
+
+        if (! is_dir(dirname($fullPath))) {
+            mkdir(dirname($fullPath), 0755, true);
+        }
+        $file->move(dirname($fullPath), $filename);
+
+        $imageUrl = '/' . $relativePath;
+        DB::table($table)
+            ->where('company_id', $companyId)
+            ->where('id', $id)
+            ->update(['image_url' => $imageUrl, 'updated_at' => now()]);
+
+        return $this->successResponse(['image_url' => $imageUrl], 'Image uploaded successfully.');
+    }
+
+    public function removeImage(Request $request, string $resource, int $id)
+    {
+        $definition = $this->definition($request, $resource, 'edit');
+        $companyId = $this->companyId($request);
+        $table = $definition['table'];
+
+        abort_unless(
+            Schema::hasColumn($table, 'image_url'),
+            409,
+            'Image storage is not yet migrated for this module. Please run Database Updates.'
+        );
+
+        $record = DB::table($table)
+            ->where('company_id', $companyId)
+            ->where('id', $id)
+            ->when(Schema::hasColumn($table, 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
+            ->first();
+
+        abort_if(! $record, 404, 'Record not found.');
+
+        if (! empty($record->image_url)) {
+            $oldPath = public_path(ltrim((string) $record->image_url, '/'));
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+        }
+
+        DB::table($table)
+            ->where('company_id', $companyId)
+            ->where('id', $id)
+            ->update(['image_url' => null, 'updated_at' => now()]);
+
+        return $this->successResponse(['image_url' => null], 'Image removed successfully.');
+    }
+
     private function definition(Request $request, string $resource, string $action): array
     {
         $definition = config("construction.resources.{$resource}");

@@ -30,6 +30,7 @@ type Props<T extends { id: string }> = {
     /** Receives the rows as currently shown (search, sort and selection applied) so page-level exports match the table. */
     viewRef?: React.MutableRefObject<T[]>;
     pageSize?: number;
+    loading?: boolean;
     emptyText?: string;
     /** Enables vertical scrolling with a sticky header. */
     maxHeight?: number;
@@ -63,7 +64,7 @@ const pageList =(current: number, total: number): (number | "…")[] => {
     return pages;
 };
 
-export default function DataTable<T extends { id: string }>({ rows, columns, title, searchPlaceholder = "Search", filters, actions, selectable = true, bulkActions, viewRef, pageSize = 10, emptyText = "No records found.", maxHeight, rowClassName, onRowClick, footer, initialSort }: Props<T>) {
+export default function DataTable<T extends { id: string }>({ rows, columns, title, searchPlaceholder = "Search", filters, actions, selectable = true, bulkActions, viewRef, pageSize = 10, loading = false, emptyText = "No records found.", maxHeight, rowClassName, onRowClick, footer, initialSort }: Props<T>) {
     const { tr } = useT();
     const [search, setSearch] = useState("");
     const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(initialSort || null);
@@ -139,7 +140,25 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
                         {columns.map(column => <td key={column.key} className={`${column.className || ""} ${column.align ? `align-${column.align}` : ""}`}>{column.render ? column.render(row, index) : plain(column, row)}</td>)}
                         {actions && <td><div className="row-actions">{actions(row)}</div></td>}
                     </tr>)}
-                    {!visible.length && <tr><td className="dt-empty" colSpan={columns.length + (selectable ? 1 : 0) + (actions ? 1 : 0)}><Icon name="search" size={22}/><b>{tr(emptyText)}</b><span>{search ? tr("Try a different search term or clear the filters.") : tr("Add a record or import a file to get started.")}</span></td></tr>}
+                    {!visible.length && (
+                        <tr>
+                            <td className={loading ? "dt-loading" : "dt-empty"} colSpan={columns.length + (selectable ? 1 : 0) + (actions ? 1 : 0)}>
+                                {loading ? (
+                                    <div className="table-loading-center" role="status" aria-live="polite">
+                                        <span className="table-loading-spinner" aria-hidden="true" />
+                                        <b>{tr(`Loading ${title.toLowerCase()}…`)}</b>
+                                        <span>{tr("Please wait while we fetch the latest records.")}</span>
+                                    </div>
+                                ) : (
+                                    <div className="table-empty-center">
+                                        <Icon name="search" size={22} />
+                                        <b>{tr(emptyText)}</b>
+                                        <span>{search ? tr("Try a different search term or clear the filters.") : tr("Add a record or import a file to get started.")}</span>
+                                    </div>
+                                )}
+                            </td>
+                        </tr>
+                    )}
                 </tbody>
                 {footer && <tfoot>{footer}</tfoot>}
             </table>

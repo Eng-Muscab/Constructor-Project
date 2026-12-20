@@ -4,6 +4,7 @@ import Icon from "../../components/Icon";
 import { organizationApi, Organization as ApiOrganization } from "../../services/organization";
 import { useOptionalOrganization } from "../../contexts/OrganizationContext";
 import { apiError } from "../../utils/apiError";
+import { contrastRatio, isValidHex, SURFACE_BY_THEME, ThemeMode } from "../../utils/colorContrast";
 
 /** src: what is shown; upload: a newly chosen image waiting to be sent to the server. */
 type Brand = { src: string; file: string; upload?: File };
@@ -73,7 +74,7 @@ function BrandSlot({ label, value, dark, placeholder, onChange }: { label: strin
     </div>;
 }
 
-const fileName = (url?: string) => (url || "").split("/").pop() || "";
+const fileName = (url?: string | null) => (url || "").split("/").pop() || "";
 const fromApi = (o: ApiOrganization & Record<string, any>): Organization => ({
     name: o.name || "", tagline: o.tagline || "", phone: o.phone || "", email: o.email || "", founded: (o.founded_date || "").slice(0, 10), website: o.website_url || "", country: o.country || "",
     brandDisplayMode: o.brand_display_mode || "both",
@@ -94,6 +95,35 @@ export default function OrganizationSettings() {
     const [draft, setDraft] = useState<Organization>(DEFAULTS);
     const [loading, setLoading] = useState(true);
     const [busy, setBusy] = useState(false);
+    const [activeTheme, setActiveTheme] = useState<ThemeMode>(() => (document.documentElement.dataset.theme === "dark" ? "dark" : "light"));
+
+    useEffect(() => {
+        const root = document.documentElement;
+        const sync = () => setActiveTheme(root.dataset.theme === "dark" ? "dark" : "light");
+        sync();
+        const observer = new MutationObserver(sync);
+        observer.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+        return () => observer.disconnect();
+    }, []);
+
+    const colorWarning = (key: keyof BrandColors): string | null => {
+        const hex = draft.brandColors[key];
+        if (!isValidHex(hex)) return null;
+        const surface = SURFACE_BY_THEME[activeTheme].surface;
+        if (key === "primary" || key === "secondary") {
+            const ratio = contrastRatio(hex, surface);
+            if (ratio < 3.5) {
+                return `Low contrast (${ratio.toFixed(1)}:1) on ${activeTheme} surfaces; display tone auto-adjusted.`;
+            }
+        }
+        if (key === "sidebar_active_text" && isValidHex(draft.brandColors.sidebar_active_bg)) {
+            const ratio = contrastRatio(hex, draft.brandColors.sidebar_active_bg);
+            if (ratio < 4.5) {
+                return `Low contrast (${ratio.toFixed(1)}:1) on active bg; display text auto-adjusted.`;
+            }
+        }
+        return null;
+    };
     const dirty = comparable(draft) !== comparable(saved);
     const set = <K extends keyof Organization>(key: K, value: Organization[K]) => setDraft(current => ({ ...current, [key]: value }));
     const setColor = (key: keyof BrandColors, value: string) => {
@@ -128,12 +158,21 @@ export default function OrganizationSettings() {
             ];
             for (const [key, upload, remove, field] of images) {
                 const brand = draft[key];
-                if (brand.upload) { const form = new FormData(); form.append(field, brand.upload); await upload(form); }
-                else if (!brand.src && saved[key].src) await remove();
+                if (brand.upload) {
+                    const form = new FormData();
+                    form.append(field, brand.upload);
+                    await upload(form);
+                } else if (!brand.src && saved[key].src) {
+                    await remove();
+                    if (key === "lightLogo") context?.removeOrganizationLogo();
+                    if (key === "darkLogo") context?.removeOrganizationDarkLogo();
+                    if (key === "icon") context?.removeOrganizationIcon();
+                }
             }
             const profile = await organizationApi.getProfile();
             apply(profile);
             context?.setOrganization(profile);
+            await context?.loadOrganization();
             if (colorsValid) toast.success("Organization profile saved");
             else toast.warning("Organization profile saved, but invalid brand colors were not saved.");
         } catch (error) { toast.error(apiError(error)); }
@@ -183,7 +222,14 @@ export default function OrganizationSettings() {
                     <div className="organization-brand-colors-head"><div><b>Brand colors</b><span>Primary, secondary, and sidebar active colors for the app. Saved with the organization profile.</span></div></div>
                     <div className="organization-brand-color-grid">{([
                         ["primary", "Primary"], ["secondary", "Secondary"], ["sidebar_active_bg", "Sidebar active bg"], ["sidebar_active_text", "Sidebar active text"],
-                    ] as [keyof BrandColors, string][]).map(([key, label]) => <label className="organization-brand-color" key={key}><span>{label}</span><div><input type="color" value={colorInput(key)} onChange={event => setColor(key, event.target.value)} aria-label={`${label} color`}/><input value={draft.brandColors[key]} maxLength={7} onChange={event => setColor(key, event.target.value)} aria-label={`${label} hex value`}/></div></label>)}</div>
+                    ] as [keyof BrandColors, string][]).map(([key, label]) => {
+                        const warning = colorWarning(key);
+                        return <label className="organization-brand-color" key={key}>
+                            <span>{label}</span>
+                            <div><input type="color" value={colorInput(key)} onChange={event => setColor(key, event.target.value)} aria-label={`${label} color`}/><input value={draft.brandColors[key]} maxLength={7} onChange={event => setColor(key, event.target.value)} aria-label={`${label} hex value`}/></div>
+                            {warning && <small className="brand-color-warning" role="status">{warning}</small>}
+                        </label>;
+                    })}</div>
                 </section>
             </div>
             <div className="set-card-foot">

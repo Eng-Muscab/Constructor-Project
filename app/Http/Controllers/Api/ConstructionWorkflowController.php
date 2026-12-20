@@ -1417,6 +1417,236 @@ class ConstructionWorkflowController extends BaseController
         return $this->createdResponse(DB::table('payments')->where('id', $paymentId)->first(), 'Payroll payment posted.');
     }
 
+    public function listPayrollRecords(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view payroll periods');
+        $query = DB::table('payroll_records')
+            ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
+            ->join('employees', 'employees.id', '=', 'payroll_records.employee_id')
+            ->where('payroll_periods.company_id', $companyId)
+            ->when($request->filled('payroll_period_id'), fn ($q) => $q->where('payroll_records.payroll_period_id', (int) $request->input('payroll_period_id')))
+            ->select(
+                'payroll_records.*',
+                'payroll_periods.name as period_name',
+                'payroll_periods.payment_date',
+                'employees.employee_no',
+                DB::raw("CONCAT(employees.first_name, ' ', employees.last_name) as employee_name")
+            )
+            ->orderByDesc('payroll_records.id');
+
+        return response()->json($query->paginate((int) $request->input('per_page', 100)));
+    }
+
+    public function recordPayroll(Request $request, int $periodId)
+    {
+        $companyId = $this->authorizeCompany($request, 'create payroll');
+        $data = $request->validate([
+            'mode' => ['required', 'in:single,all'],
+            'employee_id' => ['required_if:mode,single', 'nullable', 'integer'],
+            'project_id' => ['nullable', 'integer'],
+            'basic_amount' => ['nullable', 'numeric', 'min:0'],
+            'allowances' => ['nullable', 'numeric', 'min:0'],
+            'deductions' => ['nullable', 'numeric', 'min:0'],
+            'items' => ['nullable', 'array'],
+            'items.*.employee_id' => ['required', 'integer'],
+            'items.*.basic_amount' => ['required', 'numeric', 'min:0'],
+            'items.*.allowances' => ['nullable', 'numeric', 'min:0'],
+            'items.*.deductions' => ['nullable', 'numeric', 'min:0'],
+        ]);
+
+        $count = DB::transaction(function () use ($companyId, $periodId, $data, $request) {
+            $period = DB::table('payroll_periods')->where('company_id', $companyId)->where('id', $periodId)->lockForUpdate()->first();
+            abort_if(! $period, 404, 'Payroll period not found.');
+            abort_if($period->status === 'paid', 409, 'This payroll period is already paid.');
+
+            $rowsToSave = [];
+            if ($data['mode'] === 'single') {
+                $emp = DB::table('employees')->where('company_id', $companyId)->where('id', $data['employee_id'])->first();
+                abort_if(! $emp, 422, 'Selected employee not found.');
+                $rowsToSave[] = [
+                    'employee_id' => (int) $emp->id,
+                    'project_id' => $data['project_id'] ?? null,
+                    'basic_amount' => round((float) ($data['basic_amount'] ?? 0), 2),
+                    'allowances' => round((float) ($data['allowances'] ?? 0), 2),
+                    'deductions' => round((float) ($data['deductions'] ?? 0), 2),
+                ];
+            } else {
+                $items = $data['items'] ?? [];
+                if ($items !== []) {
+                    foreach ($items as $item) {
+                        $empExists = DB::table('employees')->where('company_id', $companyId)->where('id', $item['employee_id'])->exists();
+                        if (! $empExists) {
+                            continue;
+                        }
+                        $rowsToSave[] = [
+                            'employee_id' => (int) $item['employee_id'],
+                            'project_id' => $data['project_id'] ?? null,
+                            'basic_amount' => round((float) $item['basic_amount'], 2),
+                            'allowances' => round((float) ($item['allowances'] ?? 0), 2),
+                            'deductions' => round((float) ($item['deductions'] ?? 0), 2),
+                        ];
+                    }
+                } else {
+                    $activeEmployees = DB::table('employees')
+                        ->where('company_id', $companyId)
+                        ->where('status', 'active')
+                        ->whereNull('deleted_at')
+                        ->get();
+                    abort_if($activeEmployees->isEmpty(), 422, 'No active employees found.');
+                    $defaultBasic = round((float) ($data['basic_amount'] ?? 0), 2);
+                    $defaultAllow = round((float) ($data['allowances'] ?? 0), 2);
+                    $defaultDed = round((float) ($data['deductions'] ?? 0), 2);
+                    foreach ($activeEmployees as $emp) {
+                        $rowsToSave[] = [
+                            'employee_id' => (int) $emp->id,
+                            'project_id' => $data['project_id'] ?? null,
+                            'basic_amount' => $defaultBasic,
+                            'allowances' => $defaultAllow,
+                            'deductions' => $defaultDed,
+                        ];
+                    }
+                }
+            }
+
+            abort_if($rowsToSave === [], 422, 'No employee salary entries to record.');
+
+            $now = now();
+            $saved = 0;
+            foreach ($rowsToSave as $entry) {
+                $net = max(0, round($entry['basic_amount'] + $entry['allowances'] - $entry['deductions'], 2));
+                $existing = DB::table('payroll_records')
+                    ->where('payroll_period_id', $periodId)
+                    ->where('employee_id', $entry['employee_id'])
+                    ->first();
+
+                if ($existing) {
+                    if ($existing->status === 'paid') {
+                        continue;
+                    }
+                    DB::table('payroll_records')->where('id', $existing->id)->update([
+                        'project_id' => $entry['project_id'],
+                        'basic_amount' => $entry['basic_amount'],
+                        'allowances' => $entry['allowances'],
+                        'deductions' => $entry['deductions'],
+                        'net_amount' => $net,
+                        'updated_at' => $now,
+                    ]);
+                } else {
+                    DB::table('payroll_records')->insert([
+                        'payroll_period_id' => $periodId,
+                        'employee_id' => $entry['employee_id'],
+                        'project_id' => $entry['project_id'],
+                        'regular_hours' => 0,
+                        'overtime_hours' => 0,
+                        'basic_amount' => $entry['basic_amount'],
+                        'allowances' => $entry['allowances'],
+                        'deductions' => $entry['deductions'],
+                        'net_amount' => $net,
+                        'status' => $period->status === 'approved' ? 'approved' : 'draft',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
+                $saved++;
+            }
+
+            $this->audit($companyId, $request, 'recorded', 'payroll_periods', $periodId, [], ['mode' => $data['mode'], 'count' => $saved]);
+
+            return $saved;
+        });
+
+        return $this->createdResponse(['recorded' => $count], "{$count} payroll record(s) saved.");
+    }
+
+    public function payAllPayrollRecords(Request $request, int $periodId)
+    {
+        $companyId = $this->authorizeCompany($request, 'pay payroll');
+        $data = $request->validate([
+            'payment_no' => ['required', 'string', 'max:60'],
+            'payment_date' => ['required', 'date'],
+            'payment_method' => ['required', 'in:cash,bank,cheque,mobile'],
+            'cash_account_id' => ['nullable', 'integer'],
+            'bank_account_id' => ['nullable', 'integer'],
+            'reference' => ['nullable', 'string', 'max:120'],
+        ]);
+        abort_unless(((bool) ($data['cash_account_id'] ?? null)) !== ((bool) ($data['bank_account_id'] ?? null)), 422, 'Select exactly one cash or bank account.');
+
+        $result = DB::transaction(function () use ($companyId, $periodId, $data, $request) {
+            $period = DB::table('payroll_periods')->where('company_id', $companyId)->where('id', $periodId)->lockForUpdate()->first();
+            abort_if(! $period, 404, 'Payroll period not found.');
+
+            if (! empty($data['cash_account_id'])) {
+                abort_unless($data['payment_method'] === 'cash', 422, 'Cash payments must use a cash account.');
+                abort_if(! DB::table('cash_accounts')->where('company_id', $companyId)->where('id', $data['cash_account_id'])->where('is_active', true)->exists(), 422, 'Cash account is inactive or belongs to another company.');
+            } else {
+                abort_unless($data['payment_method'] !== 'cash', 422, 'Select a cash account when the payment method is cash.');
+                abort_if(! DB::table('bank_accounts')->where('company_id', $companyId)->where('id', $data['bank_account_id'])->where('is_active', true)->exists(), 422, 'Bank account is inactive or belongs to another company.');
+            }
+
+            $records = DB::table('payroll_records')
+                ->where('payroll_period_id', $periodId)
+                ->whereIn('status', ['draft', 'approved'])
+                ->lockForUpdate()
+                ->get();
+
+            abort_if($records->isEmpty(), 422, 'No unpaid payroll records found in this period.');
+
+            $now = now();
+            $totalAmount = round((float) $records->sum('net_amount'), 2);
+            $paymentId = DB::table('payments')->insertGetId([
+                'company_id' => $companyId,
+                'cash_account_id' => $data['cash_account_id'] ?? null,
+                'bank_account_id' => $data['bank_account_id'] ?? null,
+                'payment_no' => $data['payment_no'],
+                'payment_date' => $data['payment_date'],
+                'amount' => $totalAmount,
+                'payment_method' => $data['payment_method'],
+                'reference' => $data['reference'] ?? null,
+                'status' => 'posted',
+                'created_by' => $request->user()->id,
+                'approved_by' => $request->user()->id,
+                'approved_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            foreach ($records as $record) {
+                DB::table('payroll_payments')->insert([
+                    'payroll_record_id' => $record->id,
+                    'payment_id' => $paymentId,
+                    'amount' => $record->net_amount,
+                    'paid_at' => $data['payment_date'],
+                    'reference' => $data['reference'] ?? null,
+                    'paid_by' => $request->user()->id,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                DB::table('payment_allocations')->insert([
+                    'payment_id' => $paymentId,
+                    'target_type' => 'payroll_record',
+                    'target_id' => $record->id,
+                    'amount' => $record->net_amount,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                DB::table('payroll_records')->where('id', $record->id)->update(['status' => 'paid', 'updated_at' => $now]);
+            }
+
+            DB::table('payroll_periods')->where('id', $periodId)->update([
+                'status' => 'paid',
+                'approved_by' => $period->approved_by ?? $request->user()->id,
+                'approved_at' => $period->approved_at ?? $now,
+                'updated_at' => $now,
+            ]);
+
+            $this->audit($companyId, $request, 'paid_all', 'payroll_periods', $periodId, [], ['payment_id' => $paymentId, 'records' => $records->count(), 'total' => $totalAmount]);
+
+            return ['payment_id' => $paymentId, 'paid_count' => $records->count(), 'total_amount' => $totalAmount];
+        });
+
+        return $this->createdResponse($result, "Paid {$result['paid_count']} employee salary record(s).");
+    }
+
     public function postJournalEntry(Request $request)
     {
         $companyId = $this->authorizeCompany($request, 'post journal entries');

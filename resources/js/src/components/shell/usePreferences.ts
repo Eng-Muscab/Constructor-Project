@@ -15,7 +15,8 @@ export function usePreferences() {
     const preferences = ((user as { preferences?: Preferences } | null)?.preferences) || {};
     const activeCode = "en" as const;
     const language = LANGUAGES[0];
-    const theme = preferences.theme || "light";
+    const storedTheme = localStorage.getItem("construction-theme");
+    const theme = preferences.theme || (storedTheme === "light" || storedTheme === "dark" || storedTheme === "system" ? storedTheme : "system");
     const dispatch = useDispatch();
 
     useEffect(() => {

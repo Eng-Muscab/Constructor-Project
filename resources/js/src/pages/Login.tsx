@@ -29,11 +29,16 @@ export default function Login() {
     const [systemDark, setSystemDark] = useState(() => window.matchMedia("(prefers-color-scheme: dark)").matches);
     const { tr } = useT();
     const organization = useOptionalOrganization()?.organization;
+    const [logoError, setLogoError] = useState(false);
     const resolvedTheme = theme === "system" ? (systemDark ? "dark" : "light") : theme;
     const nextTheme = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
     const logo = resolvedTheme === "dark"
-        ? organization?.logo_dark_url || organization?.logo_url
-        : organization?.logo_url || organization?.logo_dark_url;
+        ? (organization?.logo_dark_url || organization?.logo_url || null)
+        : (organization?.logo_url || null);
+
+    useEffect(() => {
+        setLogoError(false);
+    }, [logo]);
 
     // Login is outside AppShell, so it owns a visible appearance control too.
     useEffect(() => {
@@ -91,8 +96,8 @@ export default function Login() {
             <section className="login-content">
             <section className="login-card" aria-labelledby="login-title">
                 <div className="login-brand">
-                    {logo
-                        ? <img className="login-brand-image" src={logo} alt=""/>
+                    {logo && !logoError
+                        ? <img className="login-brand-image" src={logo} alt={organization?.name || ""} onError={() => setLogoError(true)}/>
                         : <span className="login-brand-mark" aria-hidden="true">
                             <svg viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
                                 <path d="M5 27V11L15 5V27" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"/>

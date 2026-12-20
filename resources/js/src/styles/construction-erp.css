@@ -178,33 +178,43 @@ h1, h2, h3, h4, h5, h6,
 .brand,
 html[data-theme="dark"] .sidebar,
 html[data-theme="dark"] .brand {
-    background: var(--sidebar) !important;
-    color: var(--sidebar-text) !important;
-    border-color: color-mix(in srgb, var(--sidebar-text) 14%, transparent) !important;
+    background: var(--sidebar-bg);
+    color: var(--sidebar-text);
+    border-color: var(--sidebar-border);
 }
 
 .menu-section,
+html[data-theme="dark"] .menu-section {
+    color: var(--sidebar-text-muted);
+}
+
 .menu-link,
 .menu-parent,
 .submenu a,
-html[data-theme="dark"] .menu-section,
 html[data-theme="dark"] .menu-link,
 html[data-theme="dark"] .menu-parent,
 html[data-theme="dark"] .submenu a {
-    color: var(--sidebar-text) !important;
+    background: transparent;
+    color: var(--sidebar-text);
 }
 
 .menu-link:hover,
-.menu-link.active,
 .menu-parent:hover,
-.menu-group:has(.submenu .active) .menu-parent,
 .submenu a:hover,
-.submenu a.active,
 html[data-theme="dark"] .menu-link:hover,
+html[data-theme="dark"] .menu-parent:hover,
+html[data-theme="dark"] .submenu a:hover {
+    background: var(--sidebar-hover-bg);
+    color: var(--sidebar-text);
+}
+
+.menu-link.active,
+.menu-group:has(.submenu .active) .menu-parent,
+.submenu a.active,
 html[data-theme="dark"] .menu-link.active,
 html[data-theme="dark"] .menu-group:has(.submenu .active) .menu-parent {
-    background: var(--sidebar-active-bg) !important;
-    color: var(--sidebar-active-text) !important;
+    background: var(--sidebar-active-bg);
+    color: var(--sidebar-active-text);
 }
 
 .topbar,
@@ -1082,7 +1092,7 @@ html[data-theme="dark"] .sidebar .brand-logo {
 }
 
 .sidebar .brand-copy b {
-    color: var(--sidebar-text) !important;
+    color: var(--sidebar-text);
     font-size: 14px;
     font-weight: 700;
     line-height: 1.2;
@@ -1092,7 +1102,7 @@ html[data-theme="dark"] .sidebar .brand-logo {
 }
 
 .sidebar .brand-copy small {
-    color: color-mix(in srgb, var(--sidebar-text) 72%, transparent) !important;
+    color: var(--sidebar-text-muted);
     font-size: 11px;
     white-space: nowrap;
     overflow: hidden;

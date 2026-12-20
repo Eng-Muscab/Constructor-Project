@@ -132,7 +132,8 @@ export default function ConstructionTable<T extends { id: string }>({
                 columns={columns}
                 viewRef={viewRef}
                 searchPlaceholder={searchPlaceholder}
-                emptyText={loading ? `Loading ${title.toLowerCase()}…` : emptyText}
+                loading={loading}
+                emptyText={emptyText}
                 filters={filters}
                 actions={
                     rowActions
