@@ -1,5 +1,6 @@
 // Public export / print entry points: each one asks for a name first, then writes the file or prints.
 
+import { toast } from "sonner";
 import { Cell, Sheet } from "./types";
 import { writeCsv } from "./csv";
 import { writeXlsx } from "./xlsxWrite";
@@ -40,6 +41,10 @@ export const printHtml = async (title: string, body: string, landscape = false) 
 export type ExportFormat = "xlsx" | "pdf" | "print";
 
 export const exportSheet = async (format: ExportFormat, title: string, sheet: Sheet, subtitle?: string) => {
+    if (!sheet.rows.length) {
+        toast.error("There are no records to export.");
+        return;
+    }
     const name = await askExportName(title, format);
     if (!name) return;
     if (format === "xlsx") writeXlsx(safeFileName(name), sheet, name);

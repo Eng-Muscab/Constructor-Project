@@ -1,6 +1,7 @@
 import { IRole } from "../../types";
 
-export const pretty = (value: string) => value.replace(/\b\w/g, char => char.toUpperCase());
+/** Work categories are shown as departments; "Project" keeps them apart from the employee departments. Positions are shown as titles. */
+export const pretty = (value: string) => value.replace("work categories", "project departments").replace(/\bpositions\b/, "titles").replace(/\b\w/g, char => char.toUpperCase());
 export const sentence = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
 export const isAdmin = (role?: IRole | null) => role?.name.toLowerCase() === "admin";
 

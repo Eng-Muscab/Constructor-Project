@@ -9,7 +9,11 @@ import Modal from "../components/Modal";
 import { ImageUploadField, ImageUploadValue, MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
+import { useRowFilters } from "../components/TableFilters";
+import { whoColumn } from "../components/whoColumn";
+import { money } from "../lib/constructionFigures";
 import axiosInstance from "../utils/axios";
+import { currencyChoices } from "../utils/currencies";
 
 type Project = {
     id: string;
@@ -17,6 +21,8 @@ type Project = {
     name: string;
     description?: string | null;
     client_name?: string | null;
+    customer_id?: number | null;
+    district?: string | null;
     location?: string | null;
     planned_start_date?: string | null;
     planned_end_date?: string | null;
@@ -30,6 +36,8 @@ type Project = {
 };
 
 type UserOption = { id: number; name: string };
+type District = { name: string; flag: string };
+type CustomerOption = { id: number; name: string; customer_code: string; phone?: string | null };
 
 const STATUS_OPTIONS = ["planning", "active", "on_hold", "completed", "cancelled"] as const;
 
@@ -48,9 +56,9 @@ const getErrorMessage = (err: unknown): string => {
 };
 
 const emptyForm = () => ({
-    reference: "",
     name: "",
-    client_name: "",
+    customer_id: "",
+    district: "",
     location: "",
     planned_start_date: "",
     planned_end_date: "",
@@ -64,14 +72,16 @@ const ProjectsPage: React.FC = () => {
     const navigate = useNavigate();
     const [projects, setProjects] = useState<Project[]>([]);
     const [users, setUsers] = useState<UserOption[]>([]);
-    const [statusFilter, setStatusFilter] = useState("all");
+    const [customers, setCustomers] = useState<CustomerOption[]>([]);
+    const [districts, setDistricts] = useState<District[]>([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
     const [formOpen, setFormOpen] = useState(false);
-    const [editingId, setEditingId] = useState<string | null>(null);
+    const [editing, setEditing] = useState<Project | null>(null);
+    const editingId = editing?.id ?? null;
     const [form, setForm] = useState(emptyForm);
     const [imageUpload, setImageUpload] = useState<ImageUploadValue>({ preview: "", file: null, removed: false });
 
@@ -84,9 +94,11 @@ const ProjectsPage: React.FC = () => {
         setLoading(true);
         setError("");
         try {
-            const [projRes, usersRes] = await Promise.allSettled([
+            const [projRes, usersRes, customersRes, districtsRes] = await Promise.allSettled([
                 axiosInstance.get("/construction/projects", { params: { per_page: 100 } }),
                 axiosInstance.get("/users", { params: { per_page: 100 } }),
+                axiosInstance.get("/construction/customers", { params: { per_page: 100 } }),
+                axiosInstance.get("/construction/districts"),
             ]);
             if (projRes.status === "fulfilled") {
                 setProjects(extractList(projRes.value).map((p) => ({ ...p, id: String(p.id) })));
@@ -95,6 +107,12 @@ const ProjectsPage: React.FC = () => {
             }
             if (usersRes.status === "fulfilled") {
                 setUsers(extractList(usersRes.value));
+            }
+            if (customersRes.status === "fulfilled") {
+                setCustomers(extractList(customersRes.value));
+            }
+            if (districtsRes.status === "fulfilled") {
+                setDistricts(extractList(districtsRes.value));
             }
         } finally {
             setLoading(false);
@@ -110,30 +128,33 @@ const ProjectsPage: React.FC = () => {
         () => [{ value: "", label: "Unassigned" }, ...users.map((u) => ({ value: String(u.id), label: u.name }))],
         [users]
     );
+    const customerChoices = useMemo(() => {
+        const choices = customers.map((c) => ({ value: String(c.id), label: c.name, hint: `${c.customer_code} ${c.phone ?? ""}` }));
+        // Keep showing the saved customer even if it was archived or is not in the loaded list.
+        if (editing?.customer_id && !customers.some((c) => c.id === editing.customer_id)) {
+            choices.unshift({ value: String(editing.customer_id), label: editing.client_name || `Customer #${editing.customer_id}`, hint: "" });
+        }
+        return [{ value: "", label: "No customer", hint: "" }, ...choices];
+    }, [customers, editing]);
+    const districtChoices = useMemo(() => districts.map((d) => ({ value: d.name, label: d.name, image: d.flag })), [districts]);
     const statusChoices = useMemo(
         () => STATUS_OPTIONS.map((s) => ({ value: s, label: s.replace("_", " ").toUpperCase() })),
         []
     );
 
-    const filteredProjects = useMemo(() => {
-        if (statusFilter === "all") return projects;
-        return projects.filter((p) => p.status === statusFilter);
-    }, [projects, statusFilter]);
+    const { rows: filteredProjects, filters } = useRowFilters(projects, useMemo(() => ({
+        selects: [
+            { key: "status", all: "All statuses", value: (p: Project) => p.status, options: STATUS_OPTIONS.map((s) => ({ value: s, label: s.charAt(0).toUpperCase() + s.slice(1).replace("_", " ") })) },
+            { key: "district", all: "All districts", value: (p: Project) => p.district },
+            { key: "customer", all: "All customers", value: (p: Project) => p.client_name },
+            { key: "manager", all: "All managers", value: (p: Project) => p.manager_user_id, label: (p: Project) => userMap.get(p.manager_user_id as number) || `User #${p.manager_user_id}` },
+        ],
+        dateLabel: "Planned start",
+        date: (p: Project) => p.planned_start_date,
+    }), [userMap]));
 
     const columns: Column<Project>[] = useMemo(
         () => [
-            {
-                key: "image_url",
-                header: "Image",
-                render: (row) => (
-                    <RecordThumbnail
-                        src={row.cover_image_url || row.image_url || row.thumbnail_url}
-                        fallbackSrc={MODULE_VISUALS.projects.src}
-                        alt={row.name}
-                        variant="project"
-                    />
-                ),
-            },
             {
                 key: "reference",
                 header: "Reference",
@@ -145,15 +166,31 @@ const ProjectsPage: React.FC = () => {
                 header: "Project Name",
                 sortable: true,
                 render: (row) => (
-                    <div>
-                        <div className="fw-bold">{row.name}</div>
-                        {row.location && <small style={{ color: "var(--text-muted)" }}>{row.location}</small>}
+                    <div className="userimgname">
+                        <RecordThumbnail
+                            src={row.cover_image_url || row.image_url || row.thumbnail_url}
+                            fallbackSrc={MODULE_VISUALS.projects.src}
+                            alt=""
+                            variant="project"
+                        />
+                        <b>{row.name}</b>
                     </div>
                 ),
             },
             {
+                key: "district",
+                header: "District",
+                sortable: true,
+                value: (row) => row.district || "—",
+                render: (row) => {
+                    if (!row.district) return "—";
+                    const flag = districts.find((d) => d.name === row.district)?.flag;
+                    return <span className="district-cell">{flag && <img src={flag} alt="" />}{row.district}</span>;
+                },
+            },
+            {
                 key: "client_name",
-                header: "Client",
+                header: "Customer",
                 sortable: true,
                 value: (row) => row.client_name || "—",
             },
@@ -165,9 +202,15 @@ const ProjectsPage: React.FC = () => {
             },
             {
                 key: "planned_start_date",
-                header: "Start Date",
+                header: "Planned Start",
                 sortable: true,
                 value: (row) => (row.planned_start_date ? String(row.planned_start_date).slice(0, 10) : "—"),
+            },
+            {
+                key: "planned_end_date",
+                header: "Planned End",
+                sortable: true,
+                value: (row) => (row.planned_end_date ? String(row.planned_end_date).slice(0, 10) : "—"),
             },
             {
                 key: "contract_amount",
@@ -177,7 +220,7 @@ const ProjectsPage: React.FC = () => {
                 value: (row) => Number(row.contract_amount || 0),
                 render: (row) =>
                     row.contract_amount != null
-                        ? `${row.currency_code || "USD"} ${Number(row.contract_amount).toLocaleString()}`
+                        ? money(Number(row.contract_amount), row.currency_code || "USD")
                         : "—",
             },
             {
@@ -186,13 +229,14 @@ const ProjectsPage: React.FC = () => {
                 sortable: true,
                 render: (row) => <StatusBadge value={row.status.replace("_", " ")} />,
             },
+            whoColumn<Project>(),
         ],
-        [userMap]
+        [userMap, districts]
     );
 
     const openCreate = () => {
-        setEditingId(null);
-        setForm({ ...emptyForm(), reference: `PRJ-${String(projects.length + 1).padStart(3, "0")}` });
+        setEditing(null);
+        setForm(emptyForm());
         setImageUpload({ preview: "", file: null, removed: false });
         setFieldErrors({});
         setError("");
@@ -200,11 +244,11 @@ const ProjectsPage: React.FC = () => {
     };
 
     const openEdit = (p: Project) => {
-        setEditingId(p.id);
+        setEditing(p);
         setForm({
-            reference: p.reference || "",
             name: p.name || "",
-            client_name: p.client_name || "",
+            customer_id: p.customer_id != null ? String(p.customer_id) : "",
+            district: p.district || "",
             location: p.location || "",
             planned_start_date: p.planned_start_date ? String(p.planned_start_date).slice(0, 10) : "",
             planned_end_date: p.planned_end_date ? String(p.planned_end_date).slice(0, 10) : "",
@@ -225,7 +269,6 @@ const ProjectsPage: React.FC = () => {
 
     const handleSave = async () => {
         const nextErrs: Record<string, string> = {};
-        if (!form.reference.trim()) nextErrs.reference = "Project reference is required.";
         if (!form.name.trim()) nextErrs.name = "Project name is required.";
         if (Object.keys(nextErrs).length) {
             setFieldErrors(nextErrs);
@@ -235,9 +278,10 @@ const ProjectsPage: React.FC = () => {
         setError("");
         setFieldErrors({});
         const payload = {
-            reference: form.reference.trim(),
             name: form.name.trim(),
-            client_name: form.client_name.trim() || null,
+            // Only sent when changed, so a project whose customer was archived can still be edited.
+            ...(form.customer_id !== String(editing?.customer_id ?? "") ? { customer_id: form.customer_id === "" ? null : Number(form.customer_id) } : {}),
+            district: form.district || null,
             location: form.location.trim() || null,
             planned_start_date: form.planned_start_date || null,
             planned_end_date: form.planned_end_date || null,
@@ -319,7 +363,6 @@ const ProjectsPage: React.FC = () => {
             <ConstructionTable
                 title="Projects"
                 description="Manage multi-site construction projects, managers, contracts, and status history."
-                exportFileName="projects-register"
                 rows={filteredProjects}
                 columns={columns}
                 rowActionsDisplay="inline"
@@ -327,16 +370,7 @@ const ProjectsPage: React.FC = () => {
                 error={!formOpen && !statusModalProject ? error : ""}
                 onAddNew={openCreate}
                 onRefresh={() => void loadData()}
-                filters={
-                    <select aria-label="Filter by status" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
-                        <option value="all">All Statuses</option>
-                        {STATUS_OPTIONS.map((s) => (
-                            <option key={s} value={s}>
-                                {s.replace("_", " ").toUpperCase()}
-                            </option>
-                        ))}
-                    </select>
-                }
+                filters={filters}
                 rowActions={(row) => [
                     { label: "View", icon: "eye", onClick: () => navigate(`/construction/projects/${row.id}`) },
                     { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
@@ -357,8 +391,8 @@ const ProjectsPage: React.FC = () => {
             <Modal
                 open={formOpen}
                 size="wide"
-                title={editingId === null ? "Add Project" : "Edit Project"}
-                subtitle="Enter project details, assigned manager, and planned schedule."
+                title={editing ? `Edit Project — ${editing.reference}` : "Add Project"}
+                subtitle={editing ? "Update project details, assigned manager, and planned schedule." : "The project reference is created automatically when you save."}
                 onClose={() => setFormOpen(false)}
                 footer={
                     <>
@@ -370,24 +404,6 @@ const ProjectsPage: React.FC = () => {
                 }
             >
                 <div className="form-grid">
-                    <ImageUploadField
-                        label="Project Cover Image"
-                        value={imageUpload}
-                        fallbackSrc={MODULE_VISUALS.projects.src}
-                        onChange={setImageUpload}
-                    />
-                    <label className="field">
-                        <span>Project Reference *</span>
-                        <input
-                            value={form.reference}
-                            onChange={(e) => {
-                                setForm({ ...form, reference: e.target.value });
-                                if (fieldErrors.reference) setFieldErrors((p) => ({ ...p, reference: "" }));
-                            }}
-                            placeholder="e.g. PRJ-001"
-                        />
-                        {fieldErrors.reference && <small className="field-error">{fieldErrors.reference}</small>}
-                    </label>
                     <label className="field">
                         <span>Project Name *</span>
                         <input
@@ -401,12 +417,36 @@ const ProjectsPage: React.FC = () => {
                         {fieldErrors.name && <small className="field-error">{fieldErrors.name}</small>}
                     </label>
                     <label className="field">
-                        <span>Client Name</span>
-                        <input value={form.client_name} onChange={(e) => setForm({ ...form, client_name: e.target.value })} placeholder="Enter client name" />
+                        <span>Customer</span>
+                        <SearchSelect value={form.customer_id} choices={customerChoices} onChange={(val) => setForm({ ...form, customer_id: val })} placeholder="Select customer" />
+                    </label>
+                    <label className="field">
+                        <span>District</span>
+                        <SearchSelect value={form.district} choices={districtChoices} onChange={(val) => setForm({ ...form, district: val })} placeholder="Select district" />
                     </label>
                     <label className="field">
                         <span>Site Location</span>
                         <input value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })} placeholder="Enter site location" />
+                    </label>
+                    <label className="field">
+                        <span>Contract Amount</span>
+                        <input type="number" step="any" min="0" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
+                    </label>
+                    <label className="field">
+                        <span>Currency</span>
+                        <SearchSelect value={form.currency_code} choices={currencyChoices(editing?.currency_code)} onChange={(val) => setForm({ ...form, currency_code: val || "USD" })} placeholder="Select currency" />
+                    </label>
+                    <label className="field">
+                        <span>Planned Start Date</span>
+                        <DatePicker value={form.planned_start_date} onChange={(val) => setForm({ ...form, planned_start_date: val })} placeholder="Select start date" ariaLabel="Planned Start Date" />
+                    </label>
+                    <label className="field">
+                        <span>Planned End Date</span>
+                        <DatePicker value={form.planned_end_date} min={form.planned_start_date || undefined} onChange={(val) => setForm({ ...form, planned_end_date: val })} placeholder="Select end date" ariaLabel="Planned End Date" />
+                    </label>
+                    <label className="field full">
+                        <span>Description</span>
+                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter project scope and notes" />
                     </label>
                     <label className="field">
                         <span>Project Manager</span>
@@ -417,26 +457,13 @@ const ProjectsPage: React.FC = () => {
                             placeholder="Select project manager"
                         />
                     </label>
-                    <label className="field">
-                        <span>Contract Amount</span>
-                        <input type="number" step="any" min="0" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
-                    </label>
-                    <label className="field">
-                        <span>Planned Start Date</span>
-                        <DatePicker value={form.planned_start_date} onChange={(val) => setForm({ ...form, planned_start_date: val })} placeholder="Select start date" ariaLabel="Planned Start Date" />
-                    </label>
-                    <label className="field">
-                        <span>Planned End Date</span>
-                        <DatePicker value={form.planned_end_date} min={form.planned_start_date || undefined} onChange={(val) => setForm({ ...form, planned_end_date: val })} placeholder="Select end date" ariaLabel="Planned End Date" />
-                    </label>
-                    <label className="field">
-                        <span>Currency</span>
-                        <input maxLength={3} value={form.currency_code} onChange={(e) => setForm({ ...form, currency_code: e.target.value.toUpperCase() })} placeholder="USD" />
-                    </label>
-                    <label className="field full">
-                        <span>Description</span>
-                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter project scope and notes" />
-                    </label>
+                    <ImageUploadField
+                        label="Project Cover Image"
+                        half
+                        value={imageUpload}
+                        fallbackSrc={MODULE_VISUALS.projects.src}
+                        onChange={setImageUpload}
+                    />
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>

@@ -4,10 +4,12 @@ import { useT } from "../lib/i18n";
 import Icon from "./Icon";
 
 /** `pick` is the one-line text shown in dropdowns (e.g. "Khadija Nur--612004100"); `label` is what tables show. */
-export type Choice = { value: string; label: string; hint?: string; pick?: string };
+export type Choice = { value: string; label: string; hint?: string; pick?: string; image?: string };
 const shown = (c: Choice) => c.pick || c.label;
 
 type MenuPos = { top?: number; bottom?: number; left: number; width: number; maxHeight: number };
+
+const ChoiceImage = ({ choice }: { choice?: Choice }) => choice?.image ? <img className="search-select-image" src={choice.image} alt=""/> : null;
 
 /** Searchable dropdown (DreamPOS react-select look) rendered in a viewport portal so modals never clip or scroll. */
 export default function SearchSelect({ value, onChange, choices, placeholder = "Select", disabled }: { value: string; onChange: (value: string) => void; choices: Choice[]; placeholder?: string; disabled?: boolean }) {
@@ -66,7 +68,7 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
 
     return <div className={`search-select ${open ? "is-open" : ""}`} ref={ref}>
         <button type="button" className="search-select-control" disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
-            <span className={selected ? "" : "placeholder"}>{selected ? tr(shown(selected)) : tr(placeholder)}</span>
+            <span className={selected ? "" : "placeholder"}><ChoiceImage choice={selected}/>{selected ? tr(shown(selected)) : tr(placeholder)}</span>
             <Icon name="chevron" size={14}/>
         </button>
         {open && menuPos && createPortal(<div
@@ -91,7 +93,7 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
             <div className="search-select-options" style={{ maxHeight: menuPos.maxHeight }}>
                 {value && <button type="button" className="search-select-clear" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear selection")}</button>}
                 {filtered.map((choice, i) => <button type="button" key={choice.value} role="option" aria-selected={choice.value === value} className={`${choice.value === value ? "selected" : ""} ${i === active ? "active" : ""}`} onMouseEnter={() => setActive(i)} onClick={() => pick(choice)}>
-                    <span>{tr(shown(choice))}</span>
+                    <span><ChoiceImage choice={choice}/>{tr(shown(choice))}</span>
                 </button>)}
                 {!filtered.length && <p>{tr("No matches")}</p>}
             </div>

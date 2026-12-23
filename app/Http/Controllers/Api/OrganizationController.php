@@ -16,9 +16,8 @@ class OrganizationController extends BaseController
 
     protected $validationRules = [
         'store' => [
-            'name' => 'required|string|max:255',
+            'name' => 'nullable|string|max:255',
             'tagline' => 'nullable|string|max:160',
-            'brand_display_mode' => 'nullable|in:logo,name,both',
             'founded_date' => 'nullable|date',
             'logo_url' => 'nullable|string|max:255',
             'website_url' => 'nullable|url|max:255',
@@ -38,9 +37,8 @@ class OrganizationController extends BaseController
             'brand_colors.sidebar_active_text' => ['nullable', 'regex:/^#[0-9A-Fa-f]{6}$/'],
         ],
         'update' => [
-            'name' => 'sometimes|required|string|max:255',
+            'name' => 'nullable|string|max:255',
             'tagline' => 'nullable|string|max:160',
-            'brand_display_mode' => 'nullable|in:logo,name,both',
             'founded_date' => 'nullable|date',
             'logo_url' => 'nullable|string|max:255',
             'logo_dark_url' => 'nullable|string|max:255',
@@ -70,8 +68,8 @@ class OrganizationController extends BaseController
     {
         $organization = $this->organizationForRequest();
         $branding = $organization
-            ? $organization->only(['name', 'tagline', 'brand_display_mode', 'logo_url', 'logo_dark_url', 'icon_url', 'brand_colors'])
-            : ['name' => 'Construction ERP', 'tagline' => null, 'brand_display_mode' => 'both', 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
+            ? $organization->only(['name', 'tagline', 'logo_url', 'logo_dark_url', 'icon_url', 'brand_colors'])
+            : ['name' => 'Construction ERP', 'tagline' => null, 'logo_url' => null, 'logo_dark_url' => null, 'icon_url' => null, 'brand_colors' => null];
 
         foreach (['logo_url', 'logo_dark_url', 'icon_url'] as $field) {
             $url = isset($branding[$field]) ? trim((string) $branding[$field]) : '';

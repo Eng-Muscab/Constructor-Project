@@ -5,7 +5,7 @@
     --construction-card-ink: #1d2d44;
     --construction-card-muted: #63758a;
     --construction-card-shadow: 0 8px 24px rgba(29, 45, 68, .07);
-    --construction-card-accent: #f5862a;
+    --construction-card-accent: var(--primary);
 }
 
 .content-area .panel,
@@ -82,9 +82,9 @@
     height: 25px;
     place-items: center;
     border-radius: 7px;
-    background: #fff1e5;
+    background: color-mix(in srgb,var(--primary) 12%,transparent);
     color: var(--construction-card-accent);
-    box-shadow: inset 0 0 0 1px rgba(245, 134, 42, .18);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--primary) 18%,transparent);
     font-size: 13px;
 }
 
@@ -181,7 +181,7 @@
 }
 .users-page .status-pill i { width: 4px; height: 4px; border-radius: 50%; background: #fff; }
 .users-page .status-pill.inactive { background: #e31c28; }
-.users-page .status-pill.suspended { background: #eca74b; }
+.users-page .status-pill.suspended { background: var(--primary); }
 .user-mode-pill { display: inline-flex; align-items: center; gap: 6px; color: #64748b; font-size: 12px; }
 .user-mode-pill i { width: 7px; height: 7px; border-radius: 50%; background: #9aa4b2; }
 .user-mode-pill.online { color: #479d62; }
@@ -257,8 +257,8 @@ html[data-theme="dark"] .content-area .card-header {
 
 html[data-theme="dark"] .content-area .panel-heading h2::before,
 html[data-theme="dark"] .content-area .settings-card > h3::before {
-    background: #332c25;
-    color: #ffc278;
+    background: color-mix(in srgb,var(--primary) 18%,transparent);
+    color: color-mix(in srgb,var(--primary) 55%,#fff);
 }
 
 html[data-theme="dark"] .content-area .set-tabs button,
@@ -270,5 +270,5 @@ html[data-theme="dark"] .content-area .details-tabs button {
 
 html[data-theme="dark"] .content-area .set-tabs button.active,
 html[data-theme="dark"] .content-area .role-tabs button.active {
-    color: #ffc278 !important;
+    color: color-mix(in srgb,var(--primary) 55%,#fff) !important;
 }

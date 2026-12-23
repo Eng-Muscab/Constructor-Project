@@ -49,11 +49,13 @@ class ConstructionCustomersTest extends TestCase
         Sanctum::actingAs($user);
 
         $created = $this->postJson('/api/v1/construction/customers', [
-            'customer_code' => 'CUS-001',
+            'customer_code' => 'MY-OWN-CODE',
+            'customer_type' => 'company',
             'name' => 'Mogadishu Infrastructure Authority',
             'contact_name' => 'Ayaan Ahmed',
             'phone' => '+252 61 234 5678',
-        ])->assertCreated()->assertJsonPath('data.customer_code', 'CUS-001')->json('data');
+            'contact_phone' => '+252 61 000 0000',
+        ])->assertCreated()->assertJsonPath('data.customer_code', 'CUS-0001')->json('data');
 
         DB::table('customers')->insert([
             'company_id' => $otherCompany->id,
@@ -66,7 +68,17 @@ class ConstructionCustomersTest extends TestCase
         $this->getJson('/api/v1/construction/customers')
             ->assertOk()
             ->assertJsonPath('total', 1)
-            ->assertJsonPath('data.0.customer_code', 'CUS-001');
+            ->assertJsonPath('data.0.customer_code', 'CUS-0001');
+
+        $person = ['name' => 'Hodan Ali', 'phone' => '061', 'contact_name' => 'Ali', 'contact_phone' => '062'];
+        $this->postJson('/api/v1/construction/customers', $person)->assertJsonValidationErrors('customer_type');
+        $this->postJson('/api/v1/construction/customers', $person + ['customer_type' => 'robot'])->assertJsonValidationErrors('customer_type');
+        $personId = $this->postJson('/api/v1/construction/customers', $person + ['customer_type' => 'person'])->assertCreated()->json('data.id');
+        $this->getJson('/api/v1/construction/customers?customer_type=person')
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $personId);
+        $this->getJson('/api/v1/construction/customers?customer_type=company')
+            ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $created['id']);
+        $this->deleteJson("/api/v1/construction/customers/{$personId}")->assertNoContent();
 
         $this->deleteJson('/api/v1/construction/customers/' . $created['id'])->assertNoContent();
         $this->getJson('/api/v1/construction/customers')
@@ -74,7 +86,6 @@ class ConstructionCustomersTest extends TestCase
             ->assertJsonPath('total', 0);
 
         $department = $this->postJson('/api/v1/construction/departments', [
-            'code' => 'ENG',
             'name' => 'Engineering',
             'is_active' => true,
         ])->assertCreated()->json('data');

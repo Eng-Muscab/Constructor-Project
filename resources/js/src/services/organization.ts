@@ -4,9 +4,8 @@ import axiosInstance from '../utils/axios';
 
 export interface Organization {
     id?: number;
-    name: string;
+    name: string | null;
     tagline?: string | null;
-    brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
     logo_url?: string | null;
     logo_dark_url?: string | null;

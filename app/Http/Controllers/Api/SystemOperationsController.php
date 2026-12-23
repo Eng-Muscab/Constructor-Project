@@ -14,6 +14,8 @@ class SystemOperationsController
         $companyId = $this->companyId($request);
         $filters = $request->validate([
             'event' => ['nullable', 'string', 'max:60'],
+            'module' => ['nullable', 'string', 'max:120'],
+            'user_id' => ['nullable', 'integer'],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -23,6 +25,8 @@ class SystemOperationsController
             ->leftJoin('users', 'users.id', '=', 'logs.user_id')
             ->where('logs.company_id', $companyId)
             ->when($filters['event'] ?? null, fn ($query, $event) => $query->where('logs.event', $event))
+            ->when($filters['module'] ?? null, fn ($query, $module) => $query->where('logs.auditable_type', $module))
+            ->when($filters['user_id'] ?? null, fn ($query, $user) => $query->where('logs.user_id', $user))
             ->when($filters['from'] ?? null, fn ($query, $date) => $query->whereDate('logs.created_at', '>=', $date))
             ->when($filters['to'] ?? null, fn ($query, $date) => $query->whereDate('logs.created_at', '<=', $date))
             ->orderByDesc('logs.id')
@@ -53,6 +57,14 @@ class SystemOperationsController
 
         return response()->json([
             'data' => $page->items(),
+            // Everything that can be picked in the filters, not only what this page shows.
+            'filters' => [
+                'events' => DB::table('audit_logs')->where('company_id', $companyId)->distinct()->orderBy('event')->pluck('event'),
+                'modules' => DB::table('audit_logs')->where('company_id', $companyId)->distinct()->orderBy('auditable_type')->pluck('auditable_type')
+                    ->map(fn ($type) => ['value' => $type, 'label' => Str::headline($type)]),
+                'users' => DB::table('users')->whereIn('id', DB::table('audit_logs')->where('company_id', $companyId)->select('user_id'))
+                    ->orderBy('name')->get(['id as value', 'name as label']),
+            ],
             'pagination' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),

@@ -11,7 +11,7 @@ html[data-theme="dark"] .brand .logo-dark { display: block; }
 .sidebar-section > .section-items { display: grid; gap: 1px; }
 .brand-copy { min-width: 0; }
 .collapse-button { right: 14px; top: 14px; width: 36px; height: 36px; border: 1px solid #dfe3e7; border-radius: 6px; background: #fff; color: #52606d; display: grid; place-items: center; padding: 0; }
-.collapse-button:hover { border-color: #fe9f43; color: #fe9f43; background: #fff8f1; }
+.collapse-button:hover { border-color: var(--primary); color: var(--primary); background: color-mix(in srgb,var(--primary) 8%,transparent); }
 .sidebar-collapsed .sidebar { width: 78px; }
 .sidebar-collapsed .brand { width: 78px; padding: 0; justify-content: center; }
 .sidebar-collapsed .brand-copy { display: none; }

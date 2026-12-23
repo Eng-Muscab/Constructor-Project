@@ -1,0 +1,27 @@
+.project-breakdown{display:grid;gap:18px;padding:20px}
+.project-breakdown__bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.project-breakdown__bar p,.project-breakdown__bar h4{margin:0}
+.project-breakdown__bar h4{font-size:15px}
+.project-breakdown__sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.project-breakdown__section{display:grid;gap:9px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
+.project-breakdown__section:hover,.project-breakdown__section.active{border-color:var(--primary)}
+.project-breakdown__section.active{box-shadow:inset 0 3px 0 var(--primary)}
+.project-breakdown__section>strong{font-size:20px}
+.project-breakdown__section .progress{display:block;background:var(--border)}
+.project-breakdown__section-head,.project-breakdown__figure{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.project-breakdown__section-head b{font-size:15px}
+.project-breakdown__section-head em{padding:2px 9px;border-radius:12px;background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary);font-size:12px;font-style:normal;font-weight:700}
+.project-breakdown__figure{font-size:12px}
+.project-breakdown__figure>span{color:var(--text-muted)}
+.project-breakdown__note{margin:0;color:var(--text-muted);font-size:13px}
+.project-breakdown__items{display:grid;gap:10px}
+.project-breakdown__item{display:flex;align-items:center;gap:9px}
+.project-breakdown__item .ui-icon{flex:none;color:var(--primary)}
+.project-breakdown__item small{display:block;color:var(--text-muted);white-space:normal}
+.construction-record-detail__table-wrap .project-breakdown__amount{text-align:right}
+@media(max-width:900px){.project-breakdown__sections{grid-template-columns:1fr}}
+.project-breakdown .project-images{padding:0}
+.project-images figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.project-images figcaption>span:first-child{min-width:0}
+.project-images figcaption b,.project-images figcaption small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.project-images figcaption small{color:var(--text-muted)}

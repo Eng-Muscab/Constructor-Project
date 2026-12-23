@@ -56,4 +56,27 @@ class UsersPresenceTest extends TestCase
         $this->assertSame(0, (int) $records[$offline->id]['online_token_count']);
         $this->assertSame(0, (int) $records[$expired->id]['online_token_count']);
     }
+
+    public function test_last_seen_is_saved_at_most_once_a_minute(): void
+    {
+        $company = Company::create(['name' => 'Seen Test', 'code' => 'SEEN-TEST']);
+        $user = User::factory()->create(['status' => 'active']);
+        $user->forceFill(['company_id' => $company->id])->save();
+        $user->givePermissionTo(Permission::findOrCreate('view users', 'web'));
+        $this->assertNull($user->fresh()->last_seen);
+
+        $visit = function () use ($user) {
+            Sanctum::actingAs($user->fresh());
+
+            return $this->getJson('/api/v1/users')->assertOk()->json('data.0.last_seen');
+        };
+
+        $this->travelTo(now()->startOfMinute());
+        $first = $visit();
+        $this->assertNotNull($first);
+        $this->travel(30)->seconds();
+        $this->assertSame($first, $visit());
+        $this->travel(2)->minutes();
+        $this->assertNotSame($first, $visit());
+    }
 }

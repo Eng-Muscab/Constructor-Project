@@ -37,7 +37,7 @@ export const constructionSections: MenuSection[] = [
         label: "Projects",
         items: [
             link("projects", "Projects", "building", "/construction/projects", ["view projects"]),
-            link("work-categories", "Work Categories", "settings", "/construction/work-categories", ["view work categories"]),
+            link("work-categories", "Departments", "settings", "/construction/work-categories", ["view work categories"]),
         ],
     },
     {
@@ -47,6 +47,10 @@ export const constructionSections: MenuSection[] = [
             {
                 ...link("employees", "Employees", "users", "/construction/employees", ["view employees", "view departments", "view positions"]),
                 matchRoutes: ["/construction/employees", "/construction/departments", "/construction/positions"],
+            },
+            {
+                ...link("attendance", "Attendance", "calendar", "/construction/attendance", ["view attendance", "view payroll periods"]),
+                matchRoutes: ["/construction/attendance", "/construction/weekly-salaries"],
             },
             link("customers", "Customers", "users", "/construction/customers", ["view customers"]),
             link("suppliers", "Suppliers", "store", "/construction/suppliers", ["view suppliers"]),
@@ -68,14 +72,10 @@ export const constructionSections: MenuSection[] = [
         label: "Finance & Payroll",
         items: [
             {
-                ...link("accounts", "Accounts", "wallet", "/construction/chart-of-accounts", ["view chart of accounts", "view cash accounts", "view bank accounts", "view fiscal periods"]),
-                matchRoutes: [
-                    "/construction/chart-of-accounts",
-                    "/construction/cash-accounts",
-                    "/construction/bank-accounts",
-                    "/construction/fiscal-periods",
-                ],
+                ...link("accounts", "Accounts", "wallet", "/construction/transactions", ["view transactions", "view payment methods", "view waafi settings"]),
+                matchRoutes: ["/construction/transactions", "/construction/payment-methods", "/construction/waafi"],
             },
+            link("revenues", "Revenue", "money", "/construction/revenues", ["view revenues"]),
             {
                 ...link("expenses", "Expense", "receipt", "/construction/construction-expenses", ["view construction expenses", "view expense categories"]),
                 matchRoutes: [
@@ -160,9 +160,11 @@ const TAB_VIEW_PERMISSIONS: Record<string, string> = {
     "/construction/departments": "view departments",
     "/construction/positions": "view positions",
     "/construction/material-categories": "view material categories",
-    "/construction/cash-accounts": "view cash accounts",
-    "/construction/bank-accounts": "view bank accounts",
-    "/construction/fiscal-periods": "view fiscal periods",
+    "/construction/attendance": "view attendance",
+    "/construction/weekly-salaries": "view payroll periods",
+    "/construction/transactions": "view transactions",
+    "/construction/payment-methods": "view payment methods",
+    "/construction/waafi": "view waafi settings",
     "/construction/expense-categories": "view expense categories",
 };
 

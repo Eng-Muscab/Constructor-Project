@@ -168,8 +168,7 @@
 @media (max-width: 900px) {
     .page-header,
     .construction-dashboard__header,
-    .construction-page__header,
-    .ce-header {
+    .construction-page__header {
         flex-wrap: wrap;
         align-items: flex-start;
     }
@@ -219,8 +218,7 @@
 
     .page-header,
     .construction-dashboard__header,
-    .construction-page__header,
-    .ce-header {
+    .construction-page__header {
         flex-direction: column;
         align-items: flex-start;
     }
@@ -239,16 +237,14 @@
         flex-direction: column;
     }
 
-    .construction-page__filters,
-    .ce-filters {
+    .construction-page__filters {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
         width: 100%;
         margin-left: 0;
     }
 
-    .construction-page__filters select,
-    .ce-filters .ce-control {
+    .construction-page__filters select {
         width: 100%;
         min-width: 0;
         max-width: 100%;
@@ -295,10 +291,6 @@
     }
 
     .dt-pages {
-        flex-wrap: wrap;
-    }
-
-    .ce-analysis-chart__head {
         flex-wrap: wrap;
     }
 }
@@ -441,7 +433,7 @@
     object-fit: cover;
 }
 
-.avatar-tone-primary { background: #fff0e6; color: #ea580c; }
+.avatar-tone-primary { background: color-mix(in srgb,var(--primary) 12%,transparent); color: var(--primary); }
 .avatar-tone-secondary { background: #e2e8f0; color: #1e293b; }
 .avatar-tone-success { background: #dcfce7; color: #15803d; }
 .avatar-tone-info { background: #dbeafe; color: #1d4ed8; }

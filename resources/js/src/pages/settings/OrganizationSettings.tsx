@@ -9,7 +9,7 @@ import { contrastRatio, isValidHex, SURFACE_BY_THEME, ThemeMode } from "../../ut
 /** src: what is shown; upload: a newly chosen image waiting to be sent to the server. */
 type Brand = { src: string; file: string; upload?: File };
 type BrandColors = { primary: string; secondary: string; sidebar_active_bg: string; sidebar_active_text: string };
-const DEFAULT_BRAND_COLORS: BrandColors = { primary: "#ff6b35", secondary: "#172033", sidebar_active_bg: "#fff0e6", sidebar_active_text: "#ff8a61" };
+const DEFAULT_BRAND_COLORS: BrandColors = { primary: "#2F87C7", secondary: "#0F4B6D", sidebar_active_bg: "#E6F1F9", sidebar_active_text: "#0F4B6D" };
 const validBrandColors = (colors: BrandColors) => Object.values(colors).every(value => /^#[0-9A-F]{6}$/i.test(value));
 const normalizeBrandColors = (colors?: Partial<BrandColors> | null): BrandColors => ({
     primary: colors?.primary && /^#[0-9A-F]{6}$/i.test(colors.primary) ? colors.primary.toUpperCase() : DEFAULT_BRAND_COLORS.primary,
@@ -18,20 +18,20 @@ const normalizeBrandColors = (colors?: Partial<BrandColors> | null): BrandColors
     sidebar_active_text: colors?.sidebar_active_text && /^#[0-9A-F]{6}$/i.test(colors.sidebar_active_text) ? colors.sidebar_active_text.toUpperCase() : DEFAULT_BRAND_COLORS.sidebar_active_text,
 });
 type Organization = {
-    name: string; tagline: string; brandDisplayMode: "logo" | "name" | "both"; phone: string; email: string; founded: string; website: string; country: string;
+    name: string; tagline: string; phone: string; email: string; founded: string; website: string; country: string;
     facebook: string; tiktok: string; instagram: string; city: string; address: string; postalCode: string;
     lightLogo: Brand; darkLogo: Brand; icon: Brand;
     brandColors: BrandColors;
 };
 
 const DEFAULTS: Organization = {
-    name: "", tagline: "", brandDisplayMode: "both", phone: "", email: "", founded: "", website: "", country: "",
+    name: "", tagline: "", phone: "", email: "", founded: "", website: "", country: "",
     facebook: "", tiktok: "", instagram: "", city: "", address: "", postalCode: "",
     lightLogo: { src: "", file: "" }, darkLogo: { src: "", file: "" }, icon: { src: "", file: "" }, brandColors: DEFAULT_BRAND_COLORS,
 };
 
 const FIELDS: { key: keyof Organization; label: string; type?: string; required?: boolean; placeholder?: string }[] = [
-    { key: "name", label: "Organization Name", required: true },
+    { key: "name", label: "Organization Name" },
     { key: "tagline", label: "Brand Tagline", placeholder: "e.g. Project Management" },
     { key: "phone", label: "Phone", type: "tel" },
     { key: "email", label: "Email", type: "email" },
@@ -77,12 +77,11 @@ function BrandSlot({ label, value, dark, placeholder, onChange }: { label: strin
 const fileName = (url?: string | null) => (url || "").split("/").pop() || "";
 const fromApi = (o: ApiOrganization & Record<string, any>): Organization => ({
     name: o.name || "", tagline: o.tagline || "", phone: o.phone || "", email: o.email || "", founded: (o.founded_date || "").slice(0, 10), website: o.website_url || "", country: o.country || "",
-    brandDisplayMode: o.brand_display_mode || "both",
     facebook: o.facebook_url || "", tiktok: o.tiktok_url || "", instagram: o.instagram_url || "", city: o.city || "", address: o.address || "", postalCode: o.postal_code || "",
     lightLogo: { src: o.logo_url || "", file: fileName(o.logo_url) }, darkLogo: { src: o.logo_dark_url || "", file: fileName(o.logo_dark_url) }, icon: { src: o.icon_url || "", file: fileName(o.icon_url) }, brandColors: normalizeBrandColors(o.brand_colors),
 });
 const toApi = (o: Organization, includeBrandColors: boolean) => ({
-    name: o.name.trim(), tagline: o.tagline.trim() || null, brand_display_mode: o.brandDisplayMode, phone: o.phone || null, email: o.email || null, founded_date: o.founded || null, website_url: o.website || null, country: o.country || null,
+    name: o.name.trim() || null, tagline: o.tagline.trim() || null, phone: o.phone || null, email: o.email || null, founded_date: o.founded || null, website_url: o.website || null, country: o.country || null,
     facebook_url: o.facebook || null, tiktok_url: o.tiktok || null, instagram_url: o.instagram || null, city: o.city || null, address: o.address || null, postal_code: o.postalCode || null,
     ...(includeBrandColors ? { brand_colors: o.brandColors } : {}),
 });
@@ -137,14 +136,13 @@ export default function OrganizationSettings() {
     </label>;
 
     const apply = (profile: ApiOrganization) => {
-        const next = profile?.name ? fromApi(profile) : DEFAULTS;
+        const next = profile?.id ? fromApi(profile) : DEFAULTS;
         setSaved(next); setDraft(next);
     };
     useEffect(() => { organizationApi.getProfile().then(apply).catch(error => toast.error(apiError(error))).finally(() => setLoading(false)); }, []);
 
     const save = async (event: FormEvent) => {
         event.preventDefault();
-        if (!draft.name.trim()) return void toast.error("Organization name is required");
         if (busy) return;
         const colorsValid = validBrandColors(draft.brandColors);
         setBusy(true);
@@ -195,19 +193,6 @@ export default function OrganizationSettings() {
                             <span>{field.label}{field.required && <i> *</i>}</span>
                             <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
                     </label>)}
-                    <fieldset className="organization-brand-display">
-                        <legend>Brand in sidebar</legend>
-                        <div className="organization-brand-display-options">
-                            {([
-                                ["logo", "Logo only"],
-                                ["name", "Name only"],
-                                ["both", "Logo and name"],
-                            ] as const).map(([value, label]) => <label className="organization-brand-display-option" key={value}>
-                                <input type="radio" name="brand-display-mode" value={value} checked={draft.brandDisplayMode === value} onChange={() => set("brandDisplayMode", value)}/>
-                                <span>{label}</span>
-                            </label>)}
-                        </div>
-                    </fieldset>
                 </div>
                 <div className="set-grid">
                     {FIELDS.slice(2, 7).map(renderField)}

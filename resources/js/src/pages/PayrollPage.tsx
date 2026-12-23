@@ -1,13 +1,18 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import DataTable, { Column } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
 import PageHead from "../components/PageHead";
-import SearchSelect from "../components/SearchSelect";
+import SearchSelect, { type Choice } from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
+import { useRowFilters } from "../components/TableFilters";
+import { whoColumn } from "../components/whoColumn";
+import { usePermission } from "../hooks/usePermission";
 import axiosInstance from "../utils/axios";
+import { methodTypeLabel } from "../utils/paymentMethods";
 import "./construction-resource-people.css";
 
 type PayrollPeriod = {
@@ -31,6 +36,22 @@ type PayrollRecord = {
     deductions: number | string;
     net_amount: number | string;
     status: string;
+    created_at?: string | null;
+};
+
+const PERIOD_FILTERS = {
+    selects: [{ key: "status", all: "All statuses", value: (row: PayrollPeriod) => row.status }],
+    dateLabel: "Start date",
+    date: (row: PayrollPeriod) => row.start_date,
+};
+const RECORD_FILTERS = {
+    selects: [
+        { key: "period", all: "All periods", value: (row: PayrollRecord) => row.payroll_period_id, label: (row: PayrollRecord) => row.period_name },
+        { key: "employee", all: "All employees", value: (row: PayrollRecord) => row.employee_id, label: (row: PayrollRecord) => row.employee_name },
+        { key: "status", all: "All statuses", value: (row: PayrollRecord) => row.status },
+    ],
+    dateLabel: "Date added",
+    date: (row: PayrollRecord) => row.created_at,
 };
 
 type EmployeeOption = {
@@ -42,7 +63,6 @@ type EmployeeOption = {
 };
 
 type ProjectOption = { id: number; reference?: string; name: string };
-type AccountOption = { id: number; code?: string; name?: string; bank_name?: string; account_name?: string };
 
 type BulkItem = {
     employee_id: number;
@@ -72,13 +92,13 @@ const money = (value: number | string) => {
 };
 
 const PayrollPage: React.FC = () => {
+    const { hasPermission } = usePermission();
     const [activeTab, setActiveTab] = useState<"periods" | "records">("periods");
     const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
     const [records, setRecords] = useState<PayrollRecord[]>([]);
     const [employees, setEmployees] = useState<EmployeeOption[]>([]);
     const [projects, setProjects] = useState<ProjectOption[]>([]);
-    const [cashAccounts, setCashAccounts] = useState<AccountOption[]>([]);
-    const [bankAccounts, setBankAccounts] = useState<AccountOption[]>([]);
+    const [methodChoices, setMethodChoices] = useState<Choice[]>([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
 
@@ -107,24 +127,20 @@ const PayrollPage: React.FC = () => {
     const [payPeriodId, setPayPeriodId] = useState("");
     const [payRecordId, setPayRecordId] = useState("");
     const [payForm, setPayForm] = useState({
-        payment_no: `PAY-${Date.now().toString().slice(-6)}`,
         payment_date: new Date().toISOString().slice(0, 10),
-        payment_method: "cash",
-        cash_account_id: "",
-        bank_account_id: "",
+        payment_method_id: "",
         reference: "",
     });
 
     const loadAll = useCallback(async () => {
         setLoading(true);
         try {
-            const [perRes, recRes, empRes, projRes, cashRes, bankRes] = await Promise.allSettled([
+            const [perRes, recRes, empRes, projRes, methodRes] = await Promise.allSettled([
                 axiosInstance.get("/construction/payroll-periods", { params: { per_page: 100 } }),
                 axiosInstance.get("/construction/payroll-records", { params: { per_page: 100 } }),
                 axiosInstance.get("/construction/employees", { params: { per_page: 100 } }),
                 axiosInstance.get("/construction/projects", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/cash-accounts", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/bank-accounts", { params: { per_page: 100 } }),
+                axiosInstance.get("/construction/payment-method-options"),
             ]);
 
             if (perRes.status === "fulfilled") {
@@ -149,8 +165,12 @@ const PayrollPage: React.FC = () => {
                 );
             }
             if (projRes.status === "fulfilled") setProjects(extractList(projRes.value));
-            if (cashRes.status === "fulfilled") setCashAccounts(extractList(cashRes.value));
-            if (bankRes.status === "fulfilled") setBankAccounts(extractList(bankRes.value));
+            if (methodRes.status === "fulfilled") {
+                setMethodChoices(extractList(methodRes.value).map((m: { id: number; name: string; account_number: string | null; method_type: string }) => ({
+                    value: String(m.id),
+                    label: `${[m.name, m.account_number].filter(Boolean).join(" — ")} (${methodTypeLabel(m.method_type)})`,
+                })));
+            }
         } finally {
             setLoading(false);
         }
@@ -182,14 +202,8 @@ const PayrollPage: React.FC = () => {
         ],
         [records]
     );
-    const cashChoices = useMemo(
-        () => [{ value: "", label: "Select cash account" }, ...cashAccounts.map((a) => ({ value: String(a.id), label: `${a.code ? `${a.code} — ` : ""}${a.name}` }))],
-        [cashAccounts]
-    );
-    const bankChoices = useMemo(
-        () => [{ value: "", label: "Select bank account" }, ...bankAccounts.map((a) => ({ value: String(a.id), label: `${a.bank_name || ""} — ${a.account_name || a.name}` }))],
-        [bankAccounts]
-    );
+    const shownPeriods = useRowFilters(periods, PERIOD_FILTERS);
+    const shownRecords = useRowFilters(records, RECORD_FILTERS);
 
     const payrollStats = useMemo(() => {
         const totalNet = records.reduce((s, r) => s + Number(r.net_amount || 0), 0);
@@ -310,32 +324,22 @@ const PayrollPage: React.FC = () => {
     };
 
     const openPayModal = (opts?: { tab?: "single" | "all"; periodId?: string; recordId?: string }) => {
+        // With a single method there is nothing to choose.
+        if (methodChoices.length === 1) setPayForm((current) => ({ ...current, payment_method_id: methodChoices[0].value }));
         setPayTab(opts?.tab || "single");
         setPayPeriodId(opts?.periodId || periodChoices[0]?.value || "");
         setPayRecordId(opts?.recordId || "");
-        setPayForm((prev) => ({
-            ...prev,
-            payment_no: `PAY-${Date.now().toString().slice(-6)}`,
-        }));
         setPayModalOpen(true);
     };
 
     const submitPayment = async (e: FormEvent) => {
         e.preventDefault();
-        if (payForm.payment_method === "cash" && !payForm.cash_account_id) {
-            return void toast.error("Select a cash account.");
-        }
-        if (payForm.payment_method !== "cash" && !payForm.bank_account_id) {
-            return void toast.error("Select a bank account.");
-        }
+        if (!payForm.payment_method_id) return void toast.error("Select a payment method.");
         setSaving(true);
         try {
             const payload = {
-                payment_no: payForm.payment_no.trim(),
                 payment_date: payForm.payment_date,
-                payment_method: payForm.payment_method,
-                cash_account_id: payForm.payment_method === "cash" ? Number(payForm.cash_account_id) : null,
-                bank_account_id: payForm.payment_method !== "cash" ? Number(payForm.bank_account_id) : null,
+                payment_method_id: Number(payForm.payment_method_id),
                 reference: payForm.reference.trim() || null,
             };
 
@@ -384,6 +388,7 @@ const PayrollPage: React.FC = () => {
             { key: "end_date", header: "End Date", sortable: true, value: (row) => String(row.end_date || "").slice(0, 10) },
             { key: "payment_date", header: "Payment Date", sortable: true, value: (row) => (row.payment_date ? String(row.payment_date).slice(0, 10) : "—") },
             { key: "status", header: "Status", sortable: true, render: (row) => <StatusBadge value={row.status} /> },
+            whoColumn(),
         ],
         []
     );
@@ -398,6 +403,7 @@ const PayrollPage: React.FC = () => {
             { key: "deductions", header: "Deductions", align: "right", sortable: true, render: (row) => money(row.deductions) },
             { key: "net_amount", header: "Net Salary", align: "right", sortable: true, render: (row) => <strong>{money(row.net_amount)}</strong> },
             { key: "status", header: "Status", sortable: true, render: (row) => <StatusBadge value={row.status} /> },
+            whoColumn(),
         ],
         []
     );
@@ -467,7 +473,9 @@ const PayrollPage: React.FC = () => {
             {activeTab === "periods" ? (
                 <DataTable
                     title="Payroll Periods"
-                    rows={periods}
+                    key="periods"
+                    rows={shownPeriods.rows}
+                    filters={shownPeriods.filters}
                     columns={periodColumns}
                     loading={loading}
                     emptyText="No payroll periods found."
@@ -495,7 +503,9 @@ const PayrollPage: React.FC = () => {
             ) : (
                 <DataTable
                     title="Salary Records"
-                    rows={records}
+                    key="records"
+                    rows={shownRecords.rows}
+                    filters={shownRecords.filters}
                     columns={recordColumns}
                     loading={loading}
                     emptyText="No salary records found."
@@ -727,37 +737,14 @@ const PayrollPage: React.FC = () => {
                             </label>
                         )}
                         <label className="field">
-                            <span>Payment No *</span>
-                            <input required value={payForm.payment_no} onChange={(e) => setPayForm({ ...payForm, payment_no: e.target.value })} />
-                        </label>
-                        <label className="field">
                             <span>Payment Date *</span>
                             <DatePicker value={payForm.payment_date} onChange={(val) => setPayForm({ ...payForm, payment_date: val })} placeholder="Select payment date" ariaLabel="Payment Date" />
                         </label>
                         <label className="field">
                             <span>Payment Method *</span>
-                            <SearchSelect
-                                value={payForm.payment_method}
-                                choices={[
-                                    { value: "cash", label: "Cash" },
-                                    { value: "bank", label: "Bank Transfer" },
-                                    { value: "cheque", label: "Cheque" },
-                                    { value: "mobile", label: "Mobile Money" },
-                                ]}
-                                onChange={(val) => setPayForm({ ...payForm, payment_method: val })}
-                            />
+                            <SearchSelect value={payForm.payment_method_id} choices={methodChoices} onChange={(val) => setPayForm({ ...payForm, payment_method_id: val })} placeholder={methodChoices.length ? "Select payment method" : "No payment methods yet"} />
                         </label>
-                        {payForm.payment_method === "cash" ? (
-                            <label className="field">
-                                <span>Cash Account *</span>
-                                <SearchSelect value={payForm.cash_account_id} choices={cashChoices} onChange={(val) => setPayForm({ ...payForm, cash_account_id: val })} placeholder="Select cash account" />
-                            </label>
-                        ) : (
-                            <label className="field">
-                                <span>Bank Account *</span>
-                                <SearchSelect value={payForm.bank_account_id} choices={bankChoices} onChange={(val) => setPayForm({ ...payForm, bank_account_id: val })} placeholder="Select bank account" />
-                            </label>
-                        )}
+                        {!methodChoices.length && <p className="field full">Salaries are paid through your payment methods. {hasPermission("create payment methods") ? <Link to="/construction/payment-methods">Add a payment method</Link> : "Ask your administrator to add one."}</p>}
                         <label className="field full">
                             <span>Reference / Notes</span>
                             <input value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Optional payment reference" />

@@ -73,7 +73,6 @@ export default function Sidebar({ mobileOpen, closeMobile }: Props) {
         </NavLink>;
     };
 
-        const displayMode = organization?.brand_display_mode || "both";
         const organizationName = organization?.name || tr("Construction ERP");
         const initials = getCompanyInitials(organizationName);
         const logoUrl = isDarkTheme
@@ -85,15 +84,15 @@ export default function Sidebar({ mobileOpen, closeMobile }: Props) {
         }, [logoUrl]);
 
         const hasValidLogo = !!logoUrl && !logoError;
-        const showLogoSlot = displayMode === "logo" || displayMode === "both";
-        const showName = displayMode === "name" || displayMode === "both";
+        // Without a name the logo stands alone.
+        const showName = !!organization?.name || !hasValidLogo;
         return <aside className={`sidebar ${mobileOpen ? "is-open" : ""}`}>
-        {(showLogoSlot || showName) && <div className="brand" aria-label={organizationName}>
-            {showLogoSlot && (hasValidLogo
+        <div className="brand" aria-label={organizationName}>
+            {hasValidLogo
                 ? <img className="brand-logo" src={logoUrl} alt={organizationName} onError={() => setLogoError(true)}/>
-                : <span className="brand-mark" aria-hidden="true">{initials}</span>)}
-            {showName && <div className="brand-copy"><b>{organizationName}</b>{organization?.tagline?.trim() && <small>{organization.tagline}</small>}</div>}
-        </div>}
+                : <span className="brand-mark" aria-hidden="true">{initials}</span>}
+            <div className="brand-copy">{showName && <b>{organizationName}</b>}{organization?.tagline?.trim() && <small>{organization.tagline}</small>}</div>
+        </div>
         <nav className="sidebar-nav" aria-label="Main navigation">
             {sections.map(section => {
                 const sectionIsActive = sectionContainsItem(section, activeItemId);

@@ -3,6 +3,7 @@ import { createBrowserRouter } from "react-router-dom";
 import AppLoader from "../components/AppLoader";
 import AppShell from "../components/AppShell";
 import PrivateRoute from "../components/PrivateRoute";
+import PageError from "../pages/PageError";
 import { routes } from "./routes";
 
 const Loading = () => <AppLoader />;
@@ -31,6 +32,7 @@ const finalRoutes = routes.map((route) => {
     return {
         path: route.path,
         element: routeElement,
+        errorElement: <PageError />,
     };
 });
 

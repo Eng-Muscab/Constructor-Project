@@ -12,16 +12,19 @@ type Props = {
     onExport?: (format: ExportFormat) => void;
     includePrint?: boolean;
     onRefresh?: () => void;
+    /** Shown just before the tool buttons. */
+    beforeTools?: React.ReactNode;
     children?: React.ReactNode;
 };
 
 /** DreamPOS page header: title + subtitle on the left, export / print / refresh tools and page buttons on the right. */
-export default function PageHead({ title, description, onExport, includePrint = true, onRefresh, children }: Props) {
+export default function PageHead({ title, description, onExport, includePrint = true, onRefresh, beforeTools, children }: Props) {
     const { tr } = useT();
 
     return <div className="page-header no-print">
 
         <div className="add-item"><div className="page-title"><h4>{tr(title)}</h4>{description && <h6>{tr(description)}</h6>}</div></div>
+        {beforeTools}
         {(onExport || onRefresh) && <ul className="table-top-head">
             {onExport && <li><button onClick={() => onExport("pdf")} title={tr("Download PDF")} aria-label={tr("Download PDF")}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>}
            

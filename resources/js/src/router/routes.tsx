@@ -1,26 +1,31 @@
-import React, { lazy, Suspense } from "react";
+import React, { Suspense } from "react";
 import { Navigate } from "react-router-dom";
 import { useSelector } from "react-redux";
 import AppLoader from "../components/AppLoader";
+import { lazyPage } from "../lib/lazyPage";
 import type { IRootState } from "../store";
 import Unauthorized from "../pages/Unauthorized";
 
 // every page is loaded when it is first opened (smaller first download)
-const ConstructionDashboard = lazy(() => import("../pages/ConstructionDashboard"));
-const ConstructionAnalysis = lazy(() => import("../pages/ConstructionAnalysis"));
-const ConstructionReports = lazy(() => import("../pages/ConstructionReports"));
-const ProjectsPage = lazy(() => import("../pages/ProjectsPage"));
-const PayrollPage = lazy(() => import("../pages/PayrollPage"));
-const WorkCategoriesPage = lazy(() => import("../pages/WorkCategoriesPage"));
-const ConstructionResourcePage = lazy(() => import("../pages/ConstructionResourcePage"));
-const ConstructionRecordDetails = lazy(() => import("../pages/ConstructionRecordDetails"));
-const Login = lazy(() => import("../pages/Login"));
-const NotFound = lazy(() => import("../pages/NotFound"));
-const Users = lazy(() => import("../pages/Users"));
-const Roles = lazy(() => import("../pages/Roles"));
-const Settings = lazy(() => import("../pages/Settings"));
-const SystemPage = lazy(() => import("../pages/SystemPage"));
-const Profile = lazy(() => import("../pages/Profile"));
+const ConstructionDashboard = lazyPage(() => import("../pages/ConstructionDashboard"));
+const ConstructionAnalysis = lazyPage(() => import("../pages/ConstructionAnalysis"));
+const ConstructionReports = lazyPage(() => import("../pages/ConstructionReports"));
+const ProjectsPage = lazyPage(() => import("../pages/ProjectsPage"));
+const PayrollPage = lazyPage(() => import("../pages/PayrollPage"));
+const WaafiPage = lazyPage(() => import("../pages/WaafiPage"));
+const AttendancePage = lazyPage(() => import("../pages/AttendancePage"));
+const WeeklySalariesPage = lazyPage(() => import("../pages/WeeklySalariesPage"));
+const TransactionsPage = lazyPage(() => import("../pages/TransactionsPage"));
+const WorkCategoriesPage = lazyPage(() => import("../pages/WorkCategoriesPage"));
+const ConstructionResourcePage = lazyPage(() => import("../pages/ConstructionResourcePage"));
+const ConstructionRecordDetails = lazyPage(() => import("../pages/ConstructionRecordDetails"));
+const Login = lazyPage(() => import("../pages/Login"));
+const NotFound = lazyPage(() => import("../pages/NotFound"));
+const Users = lazyPage(() => import("../pages/Users"));
+const Roles = lazyPage(() => import("../pages/Roles"));
+const Settings = lazyPage(() => import("../pages/Settings"));
+const SystemPage = lazyPage(() => import("../pages/SystemPage"));
+const Profile = lazyPage(() => import("../pages/Profile"));
 
 const page = (element: React.ReactNode) => <Suspense fallback={<AppLoader full={false} />}>{element}</Suspense>;
 
@@ -60,11 +65,13 @@ const constructionResourcePermissions: Record<string, string> = {
     warehouses: "warehouses",
     equipment: "equipment",
     subcontractors: "subcontractors",
+    "payment-methods": "payment methods",
     "chart-of-accounts": "chart of accounts",
     "cash-accounts": "cash accounts",
     "bank-accounts": "bank accounts",
     "expense-categories": "expense categories",
     "construction-expenses": "construction expenses",
+    revenues: "revenues",
     "fiscal-periods": "fiscal periods",
 };
 
@@ -160,6 +167,30 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<ProjectsPage />),
         layout: "default",
         permissions: ["view projects"],
+    },
+    {
+        path: "/construction/attendance",
+        element: page(<AttendancePage />),
+        layout: "default",
+        permissions: ["view attendance"],
+    },
+    {
+        path: "/construction/weekly-salaries",
+        element: page(<WeeklySalariesPage />),
+        layout: "default",
+        permissions: ["view payroll periods"],
+    },
+    {
+        path: "/construction/transactions",
+        element: page(<TransactionsPage />),
+        layout: "default",
+        permissions: ["view transactions"],
+    },
+    {
+        path: "/construction/waafi",
+        element: page(<WaafiPage />),
+        layout: "default",
+        permissions: ["view waafi settings"],
     },
     {
         path: "/construction/work-categories",

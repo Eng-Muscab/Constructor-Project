@@ -35,7 +35,7 @@ export const MODULE_VISUALS: Record<ModuleVisualKey, { src: string; alt: string;
     },
     tasks: {
         src: "/assets/img/modules/tasks.svg",
-        alt: "Work categories and task checklist",
+        alt: "Departments and task checklist",
         badge: "Tasks & Scope",
     },
     assets: {
@@ -54,32 +54,6 @@ export const MODULE_VISUALS: Record<ModuleVisualKey, { src: string; alt: string;
         badge: "Analytics",
     },
 };
-
-export function resolveResourceVisualKey(resource: string): ModuleVisualKey | null {
-    switch (resource) {
-        case "projects":
-            return "projects";
-        case "employees":
-        case "positions":
-        case "subcontractors":
-            return "employees";
-        case "departments":
-            return "departments";
-        case "customers":
-        case "suppliers":
-            return "clients";
-        case "work-categories":
-            return "tasks";
-        case "equipment":
-            return "assets";
-        case "materials":
-        case "material-categories":
-        case "warehouses":
-            return "inventory";
-        default:
-            return null;
-    }
-}
 
 export const ModuleBannerVisual: React.FC<{ moduleKey: ModuleVisualKey; title?: string; subtitle?: string }> = ({
     moduleKey,
@@ -143,7 +117,9 @@ export const ImageUploadField: React.FC<{
     value: ImageUploadValue;
     fallbackSrc: string;
     onChange: (next: ImageUploadValue) => void;
-}> = ({ label = "Image / Photo", value, fallbackSrc, onChange }) => {
+    /** Take one form column instead of the whole row. */
+    half?: boolean;
+}> = ({ label = "Image / Photo", value, fallbackSrc, onChange, half }) => {
     const inputRef = useRef<HTMLInputElement>(null);
 
     const handlePick = (event: ChangeEvent<HTMLInputElement>) => {
@@ -166,7 +142,7 @@ export const ImageUploadField: React.FC<{
     };
 
     return (
-        <div className="field full record-image-upload">
+        <div className={`field ${half ? "" : "full"} record-image-upload`}>
             <span>{label}</span>
             <div className="record-image-upload__box">
                 <div className="record-image-upload__preview">

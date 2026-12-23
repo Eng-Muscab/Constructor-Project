@@ -2,19 +2,23 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\GeneratesCodes;
+use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class ConstructionWorkflowController extends BaseController
 {
+    use GeneratesCodes, ResolvesWho;
+
     public function createMaterialRequest(Request $request)
     {
         $companyId = $this->authorizeCompany($request, 'create material requests');
         $data = $request->validate([
             'project_id' => ['required', 'integer'],
             'work_activity_id' => ['nullable', 'integer'],
-            'request_no' => ['required', 'string', 'max:60'],
             'required_date' => ['nullable', 'date'],
             'purpose' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -40,7 +44,7 @@ class ConstructionWorkflowController extends BaseController
                 'project_id' => $project->id,
                 'requested_by' => $request->user()->id,
                 'work_activity_id' => $data['work_activity_id'] ?? null,
-                'request_no' => $data['request_no'],
+                'request_no' => $this->nextCode($companyId, 'material_requests', 'request_no', 'MR'),
                 'required_date' => $data['required_date'] ?? null,
                 'status' => 'submitted',
                 'purpose' => $data['purpose'] ?? null,
@@ -71,7 +75,6 @@ class ConstructionWorkflowController extends BaseController
         $data = $request->validate([
             'supplier_id' => ['required', 'integer'],
             'warehouse_id' => ['nullable', 'integer'],
-            'po_no' => ['required', 'string', 'max:60'],
             'order_date' => ['required', 'date'],
             'expected_date' => ['nullable', 'date', 'after_or_equal:order_date'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -126,7 +129,7 @@ class ConstructionWorkflowController extends BaseController
                 'material_request_id' => $materialRequestId,
                 'warehouse_id' => $warehouseId,
                 'created_by' => $request->user()->id,
-                'po_no' => $data['po_no'],
+                'po_no' => $this->nextCode($companyId, 'purchase_orders', 'po_no', 'PO'),
                 'order_date' => $data['order_date'],
                 'expected_date' => $data['expected_date'] ?? null,
                 'subtotal' => $subtotal,
@@ -227,7 +230,6 @@ class ConstructionWorkflowController extends BaseController
         $companyId = $this->authorizeCompany($request, 'create project budgets');
         $data = $request->validate([
             'project_id' => ['required', 'integer'],
-            'version' => ['required', 'integer', 'min:1'],
             'currency_code' => ['nullable', 'string', 'size:3'],
             'categories' => ['required', 'array', 'min:1', 'max:100'],
             'categories.*.work_category_id' => ['required', 'integer', 'distinct'],
@@ -253,7 +255,7 @@ class ConstructionWorkflowController extends BaseController
             $now = now();
             $budgetId = DB::table('project_budgets')->insertGetId([
                 'project_id' => $project->id,
-                'version' => $data['version'],
+                'version' => (int) DB::table('project_budgets')->where('project_id', $project->id)->lockForUpdate()->max('version') + 1,
                 'currency_code' => $data['currency_code'] ?? $project->currency_code,
                 'total_amount' => round($total, 2),
                 'status' => 'pending',
@@ -299,7 +301,6 @@ class ConstructionWorkflowController extends BaseController
     {
         $companyId = $this->authorizeCompany($request, 'create project budgets');
         $data = $request->validate([
-            'revision_no' => ['required', 'integer', 'min:1'],
             'revised_amount' => ['required', 'numeric', 'min:0'],
             'reason' => ['required', 'string', 'max:2000'],
         ]);
@@ -315,7 +316,7 @@ class ConstructionWorkflowController extends BaseController
 
             $revisionId = DB::table('budget_revisions')->insertGetId([
                 'project_budget_id' => $budgetId,
-                'revision_no' => $data['revision_no'],
+                'revision_no' => (int) DB::table('budget_revisions')->where('project_budget_id', $budgetId)->lockForUpdate()->max('revision_no') + 1,
                 'previous_amount' => $budget->total_amount,
                 'revised_amount' => $data['revised_amount'],
                 'reason' => $data['reason'],
@@ -412,7 +413,6 @@ class ConstructionWorkflowController extends BaseController
         $companyId = $this->authorizeCompany($request, 'receive materials');
         $data = $request->validate([
             'warehouse_id' => ['required', 'integer'],
-            'receipt_no' => ['required', 'string', 'max:60'],
             'received_date' => ['required', 'date'],
             'notes' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -433,7 +433,7 @@ class ConstructionWorkflowController extends BaseController
                 'purchase_order_id' => $po->id,
                 'warehouse_id' => $warehouse->id,
                 'received_by' => $request->user()->id,
-                'receipt_no' => $data['receipt_no'],
+                'receipt_no' => $this->nextCode($companyId, 'goods_receipts', 'receipt_no', 'GR'),
                 'received_date' => $data['received_date'],
                 'status' => 'posted',
                 'notes' => $data['notes'] ?? null,
@@ -503,7 +503,6 @@ class ConstructionWorkflowController extends BaseController
             'project_id' => ['required', 'integer'],
             'warehouse_id' => ['required', 'integer'],
             'work_activity_id' => ['nullable', 'integer'],
-            'issue_no' => ['required', 'string', 'max:60'],
             'issue_date' => ['required', 'date'],
             'purpose' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -526,7 +525,7 @@ class ConstructionWorkflowController extends BaseController
                 'warehouse_id' => $warehouse->id,
                 'work_activity_id' => $data['work_activity_id'] ?? null,
                 'issued_by' => $request->user()->id,
-                'issue_no' => $data['issue_no'],
+                'issue_no' => $this->nextCode($companyId, 'material_issues', 'issue_no', 'ISS'),
                 'issue_date' => $data['issue_date'],
                 'status' => 'posted',
                 'purpose' => $data['purpose'] ?? null,
@@ -570,7 +569,6 @@ class ConstructionWorkflowController extends BaseController
     {
         $companyId = $this->authorizeCompany($request, 'transfer materials');
         $data = $request->validate([
-            'transfer_no' => ['required', 'string', 'max:60'],
             'transfer_date' => ['required', 'date'],
             'source_warehouse_id' => ['required', 'integer', 'different:destination_warehouse_id'],
             'destination_warehouse_id' => ['required', 'integer'],
@@ -589,7 +587,7 @@ class ConstructionWorkflowController extends BaseController
                 'source_warehouse_id' => $source->id,
                 'destination_warehouse_id' => $destination->id,
                 'created_by' => $request->user()->id,
-                'transfer_no' => $data['transfer_no'],
+                'transfer_no' => $this->nextCode($companyId, 'inventory_transfers', 'transfer_no', 'TRF'),
                 'transfer_date' => $data['transfer_date'],
                 'status' => 'posted',
                 'notes' => $data['notes'] ?? null,
@@ -647,7 +645,6 @@ class ConstructionWorkflowController extends BaseController
             'project_id' => ['required', 'integer'],
             'warehouse_id' => ['required', 'integer'],
             'material_issue_id' => ['nullable', 'integer'],
-            'return_no' => ['required', 'string', 'max:60'],
             'return_date' => ['required', 'date'],
             'reason' => ['nullable', 'string'],
             'items' => ['required', 'array', 'min:1', 'max:200'],
@@ -671,7 +668,7 @@ class ConstructionWorkflowController extends BaseController
                 'warehouse_id' => $warehouse->id,
                 'material_issue_id' => $data['material_issue_id'] ?? null,
                 'returned_by' => $request->user()->id,
-                'return_no' => $data['return_no'],
+                'return_no' => $this->nextCode($companyId, 'material_returns', 'return_no', 'RET'),
                 'return_date' => $data['return_date'],
                 'status' => 'posted',
                 'reason' => $data['reason'] ?? null,
@@ -736,7 +733,6 @@ class ConstructionWorkflowController extends BaseController
     {
         $companyId = $this->authorizeCompany($request, 'adjust inventory');
         $data = $request->validate([
-            'adjustment_no' => ['required', 'string', 'max:60'],
             'adjustment_date' => ['required', 'date'],
             'warehouse_id' => ['required', 'integer'],
             'material_id' => ['required', 'integer'],
@@ -761,7 +757,7 @@ class ConstructionWorkflowController extends BaseController
                 'warehouse_id' => $warehouse->id,
                 'material_id' => $material->id,
                 'adjusted_by' => $request->user()->id,
-                'adjustment_no' => $data['adjustment_no'],
+                'adjustment_no' => $this->nextCode($companyId, 'stock_adjustments', 'adjustment_no', 'ADJ'),
                 'adjustment_date' => $data['adjustment_date'],
                 'quantity_delta' => $delta,
                 'unit_cost' => $unitCost,
@@ -795,7 +791,6 @@ class ConstructionWorkflowController extends BaseController
         $data = $request->validate([
             'supplier_id' => ['required', 'integer'],
             'purchase_order_id' => ['nullable', 'integer'],
-            'invoice_no' => ['required', 'string', 'max:80'],
             'supplier_invoice_no' => ['required', 'string', 'max:100'],
             'invoice_date' => ['required', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:invoice_date'],
@@ -856,7 +851,7 @@ class ConstructionWorkflowController extends BaseController
                 'company_id' => $companyId,
                 'supplier_id' => $supplier->id,
                 'purchase_order_id' => $purchaseOrder?->id,
-                'invoice_no' => $data['invoice_no'],
+                'invoice_no' => $this->nextCode($companyId, 'supplier_invoices', 'invoice_no', 'INV'),
                 'supplier_invoice_no' => $data['supplier_invoice_no'],
                 'invoice_date' => $data['invoice_date'],
                 'due_date' => $data['due_date'] ?? null,
@@ -940,18 +935,9 @@ class ConstructionWorkflowController extends BaseController
     public function payExpense(Request $request, int $expenseId)
     {
         $companyId = $this->authorizeCompany($request, 'pay construction expenses');
-        $data = $request->validate([
-            'payment_no' => ['required', 'string', 'max:60'],
-            'payment_date' => ['required', 'date'],
-            'amount' => ['required', 'numeric', 'gt:0'],
-            'payment_method' => ['required', 'in:cash,bank,cheque,mobile'],
-            'cash_account_id' => ['nullable', 'integer'],
-            'bank_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:120'],
-        ]);
-        abort_unless(((bool) ($data['cash_account_id'] ?? null)) !== ((bool) ($data['bank_account_id'] ?? null)), 422, 'Select exactly one cash or bank account.');
+        [$data, $method] = $this->paymentFields($request, $companyId, ['amount' => ['required', 'numeric', 'gt:0']]);
 
-        $paymentId = DB::transaction(function () use ($companyId, $expenseId, $data, $request) {
+        $paymentId = DB::transaction(function () use ($companyId, $expenseId, $data, $method, $request) {
             $expense = DB::table('construction_expenses')->where('company_id', $companyId)->where('id', $expenseId)->lockForUpdate()->first();
             abort_if(! $expense, 404, 'Project expense not found.');
             abort_unless(in_array($expense->status, ['approved', 'partially_paid'], true), 409, 'Only approved expenses can be paid.');
@@ -965,25 +951,15 @@ class ConstructionWorkflowController extends BaseController
             $outstanding = round((float) $expense->amount - $allocated, 2);
             abort_if((float) $data['amount'] > $outstanding, 422, 'Payment exceeds the outstanding project expense balance.');
 
-            $cashId = $data['cash_account_id'] ?? null;
-            $bankId = $data['bank_account_id'] ?? null;
-            if ($cashId) {
-                abort_unless($data['payment_method'] === 'cash', 422, 'Cash payments must use a cash account.');
-                abort_if(! DB::table('cash_accounts')->where('company_id', $companyId)->where('id', $cashId)->where('is_active', true)->exists(), 422, 'Cash account is inactive or belongs to another company.');
-            } else {
-                abort_unless($data['payment_method'] !== 'cash', 422, 'Select a cash account when the payment method is cash.');
-                abort_if(! DB::table('bank_accounts')->where('company_id', $companyId)->where('id', $bankId)->where('is_active', true)->exists(), 422, 'Bank account is inactive or belongs to another company.');
-            }
-
             $now = now();
             $paymentId = DB::table('payments')->insertGetId([
                 'company_id' => $companyId,
-                'cash_account_id' => $cashId,
-                'bank_account_id' => $bankId,
-                'payment_no' => $data['payment_no'],
+                'payment_method_id' => $method->id,
+                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
                 'payment_date' => $data['payment_date'],
                 'amount' => $data['amount'],
-                'payment_method' => $data['payment_method'],
+                'currency_code' => $expense->currency_code,
+                'payment_method' => $method->method_type,
                 'reference' => $data['reference'] ?? null,
                 'status' => 'posted',
                 'created_by' => $request->user()->id,
@@ -1016,19 +992,9 @@ class ConstructionWorkflowController extends BaseController
     public function paySupplierInvoice(Request $request, int $invoiceId)
     {
         $companyId = $this->authorizeCompany($request, 'pay supplier invoices');
-        $data = $request->validate([
-            'payment_no' => ['required', 'string', 'max:60'],
-            'payment_date' => ['required', 'date'],
-            'amount' => ['required', 'numeric', 'gt:0'],
-            'payment_method' => ['required', 'in:cash,bank,cheque,mobile'],
-            'cash_account_id' => ['nullable', 'integer'],
-            'bank_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:120'],
-            'notes' => ['nullable', 'string'],
-        ]);
-        abort_unless(((bool) ($data['cash_account_id'] ?? null)) !== ((bool) ($data['bank_account_id'] ?? null)), 422, 'Select exactly one cash or bank account.');
+        [$data, $method] = $this->paymentFields($request, $companyId, ['amount' => ['required', 'numeric', 'gt:0'], 'notes' => ['nullable', 'string']]);
 
-        $paymentId = DB::transaction(function () use ($companyId, $invoiceId, $data, $request) {
+        $paymentId = DB::transaction(function () use ($companyId, $invoiceId, $data, $method, $request) {
             $invoice = DB::table('supplier_invoices')->where('company_id', $companyId)->where('id', $invoiceId)->lockForUpdate()->first();
             abort_if(! $invoice, 404, 'Supplier invoice not found.');
             abort_unless(in_array($invoice->status, ['approved', 'partially_paid'], true), 409, 'Only approved unpaid invoices can be paid.');
@@ -1042,24 +1008,16 @@ class ConstructionWorkflowController extends BaseController
             $outstanding = round((float) $invoice->total_amount - $allocated, 2);
             abort_if((float) $data['amount'] > $outstanding, 422, 'Payment exceeds the outstanding supplier invoice balance.');
 
-            if (! empty($data['cash_account_id'])) {
-                abort_unless($data['payment_method'] === 'cash', 422, 'Cash payments must use a cash account.');
-                abort_if(! DB::table('cash_accounts')->where('company_id', $companyId)->where('id', $data['cash_account_id'])->where('is_active', true)->exists(), 422, 'Cash account is inactive or belongs to another company.');
-            } else {
-                abort_unless($data['payment_method'] !== 'cash', 422, 'Select a cash account when the payment method is cash.');
-                abort_if(! DB::table('bank_accounts')->where('company_id', $companyId)->where('id', $data['bank_account_id'])->where('is_active', true)->exists(), 422, 'Bank account is inactive or belongs to another company.');
-            }
-
             $now = now();
             $paymentId = DB::table('payments')->insertGetId([
                 'company_id' => $companyId,
                 'supplier_id' => $invoice->supplier_id,
-                'cash_account_id' => $data['cash_account_id'] ?? null,
-                'bank_account_id' => $data['bank_account_id'] ?? null,
-                'payment_no' => $data['payment_no'],
+                'payment_method_id' => $method->id,
+                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
                 'payment_date' => $data['payment_date'],
                 'amount' => $data['amount'],
-                'payment_method' => $data['payment_method'],
+                'currency_code' => $invoice->currency_code,
+                'payment_method' => $method->method_type,
                 'reference' => $data['reference'] ?? null,
                 'status' => 'posted',
                 'created_by' => $request->user()->id,
@@ -1085,87 +1043,6 @@ class ConstructionWorkflowController extends BaseController
         });
 
         return $this->createdResponse(DB::table('payments')->where('id', $paymentId)->first(), 'Supplier payment posted and allocated.');
-    }
-
-    public function approveAttendance(Request $request, int $attendanceId)
-    {
-        $companyId = $this->authorizeCompany($request, 'approve attendance');
-
-        $attendance = DB::transaction(function () use ($companyId, $attendanceId, $request) {
-            $attendance = DB::table('attendance')->where('company_id', $companyId)->where('id', $attendanceId)->lockForUpdate()->first();
-            abort_if(! $attendance, 404, 'Attendance record not found.');
-            abort_unless($attendance->status === 'draft', 409, 'Only draft attendance can be approved.');
-            abort_unless(DB::table('attendance_details')->where('attendance_id', $attendanceId)->exists(), 422, 'Attendance requires at least one employee entry.');
-            DB::table('attendance')->where('id', $attendanceId)->update([
-                'status' => 'approved',
-                'approved_by' => $request->user()->id,
-                'approved_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $this->audit($companyId, $request, 'approved', 'attendance', $attendanceId, ['status' => 'draft'], ['status' => 'approved']);
-
-            return DB::table('attendance')->where('id', $attendanceId)->first();
-        });
-
-        return $this->successResponse($attendance, 'Attendance approved.');
-    }
-
-    public function recordAttendance(Request $request)
-    {
-        $companyId = $this->authorizeCompany($request, 'create attendance');
-        $data = $request->validate([
-            'project_id' => ['required', 'integer'],
-            'attendance_date' => ['required', 'date'],
-            'notes' => ['nullable', 'string'],
-            'employees' => ['required', 'array', 'min:1', 'max:500'],
-            'employees.*.employee_id' => ['required', 'integer', 'distinct'],
-            'employees.*.work_activity_id' => ['nullable', 'integer'],
-            'employees.*.status' => ['required', 'in:present,absent,leave,holiday'],
-            'employees.*.regular_hours' => ['required', 'numeric', 'min:0', 'max:24'],
-            'employees.*.overtime_hours' => ['nullable', 'numeric', 'min:0', 'max:24'],
-            'employees.*.notes' => ['nullable', 'string'],
-        ]);
-
-        $attendanceId = DB::transaction(function () use ($companyId, $data, $request) {
-            $project = DB::table('projects')->where('company_id', $companyId)->where('id', $data['project_id'])->first();
-            abort_if(! $project, 422, 'Project not found in your company.');
-            foreach ($data['employees'] as $employee) {
-                abort_if(! DB::table('employees')->where('company_id', $companyId)->where('id', $employee['employee_id'])->where('status', 'active')->exists(), 422, 'An attendance employee is inactive or belongs to another company.');
-                if (! empty($employee['work_activity_id'])) {
-                    abort_if(! DB::table('work_activities')->where('project_id', $project->id)->where('id', $employee['work_activity_id'])->exists(), 422, 'An attendance activity does not belong to the selected project.');
-                }
-            }
-
-            $now = now();
-            $attendanceId = DB::table('attendance')->insertGetId([
-                'company_id' => $companyId,
-                'project_id' => $project->id,
-                'attendance_date' => $data['attendance_date'],
-                'status' => 'draft',
-                'recorded_by' => $request->user()->id,
-                'notes' => $data['notes'] ?? null,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-            foreach ($data['employees'] as $employee) {
-                DB::table('attendance_details')->insert([
-                    'attendance_id' => $attendanceId,
-                    'employee_id' => $employee['employee_id'],
-                    'work_activity_id' => $employee['work_activity_id'] ?? null,
-                    'status' => $employee['status'],
-                    'regular_hours' => $employee['regular_hours'],
-                    'overtime_hours' => $employee['overtime_hours'] ?? 0,
-                    'notes' => $employee['notes'] ?? null,
-                    'created_at' => $now,
-                    'updated_at' => $now,
-                ]);
-            }
-            $this->audit($companyId, $request, 'created', 'attendance', $attendanceId, [], ['project_id' => $project->id, 'attendance_date' => $data['attendance_date']]);
-
-            return $attendanceId;
-        });
-
-        return $this->createdResponse(DB::table('attendance')->where('id', $attendanceId)->first(), 'Attendance recorded as draft. Approval is required before payroll generation.');
     }
 
     public function recordActivityProgress(Request $request, int $activityId)
@@ -1246,78 +1123,6 @@ class ConstructionWorkflowController extends BaseController
         return $this->successResponse($project, 'Project status updated.');
     }
 
-    public function generatePayroll(Request $request, int $periodId)
-    {
-        $companyId = $this->authorizeCompany($request, 'create payroll');
-
-        $created = DB::transaction(function () use ($companyId, $periodId, $request) {
-            $period = DB::table('payroll_periods')->where('company_id', $companyId)->where('id', $periodId)->lockForUpdate()->first();
-            abort_if(! $period, 404, 'Payroll period not found.');
-            abort_unless($period->status === 'draft', 409, 'Payroll can only be generated for a draft period.');
-
-            $attendance = DB::table('attendance_details')
-                ->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
-                ->where('attendance.company_id', $companyId)
-                ->where('attendance.status', 'approved')
-                ->whereBetween('attendance.attendance_date', [$period->start_date, $period->end_date])
-                ->select('attendance_details.employee_id')
-                ->selectRaw('SUM(CASE WHEN attendance_details.status = ? THEN attendance_details.regular_hours ELSE 0 END) AS regular_hours', ['present'])
-                ->selectRaw('SUM(CASE WHEN attendance_details.status = ? THEN attendance_details.overtime_hours ELSE 0 END) AS overtime_hours', ['present'])
-                ->selectRaw('COUNT(DISTINCT CASE WHEN attendance_details.status = ? THEN attendance.attendance_date END) AS present_days', ['present'])
-                ->selectRaw('COUNT(DISTINCT attendance.project_id) AS project_count')
-                ->selectRaw('MAX(attendance.project_id) AS project_id')
-                ->groupBy('attendance_details.employee_id')
-                ->get();
-            abort_if($attendance->isEmpty(), 422, 'No approved attendance exists in this payroll period.');
-
-            $createdIds = [];
-            foreach ($attendance as $row) {
-                $employee = DB::table('employees')->where('company_id', $companyId)->where('id', $row->employee_id)->where('status', 'active')->first();
-                if (! $employee) {
-                    continue;
-                }
-                $wage = DB::table('employee_wages')->where('employee_id', $employee->id)
-                    ->where('effective_from', '<=', $period->end_date)
-                    ->where(function ($query) use ($period) {
-                        $query->whereNull('effective_to')->orWhere('effective_to', '>=', $period->start_date);
-                    })->orderByDesc('effective_from')->first();
-                abort_if(! $wage, 422, "No effective wage is configured for employee {$employee->employee_no}.");
-
-                $regularHours = (float) $row->regular_hours;
-                $overtimeHours = (float) $row->overtime_hours;
-                $basic = match ($wage->wage_type) {
-                    'hourly' => round($regularHours * (float) $wage->rate, 2),
-                    'daily' => round((int) $row->present_days * (float) $wage->rate, 2),
-                    'monthly' => (float) $wage->rate,
-                    default => throw ValidationException::withMessages(['wage' => ["Unsupported wage type {$wage->wage_type}."]]),
-                };
-                $overtime = round($overtimeHours * (float) $wage->rate * (float) $wage->overtime_multiplier, 2);
-                $recordId = DB::table('payroll_records')->insertGetId([
-                    'payroll_period_id' => $periodId,
-                    'employee_id' => $employee->id,
-                    'project_id' => (int) $row->project_count === 1 ? $row->project_id : null,
-                    'regular_hours' => $regularHours,
-                    'overtime_hours' => $overtimeHours,
-                    'basic_amount' => $basic,
-                    'allowances' => $overtime,
-                    'deductions' => 0,
-                    'net_amount' => round($basic + $overtime, 2),
-                    'status' => 'draft',
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-                $createdIds[] = $recordId;
-            }
-
-            abort_if($createdIds === [], 422, 'No active employee with approved attendance and an effective wage was found.');
-            $this->audit($companyId, $request, 'generated', 'payroll_periods', $periodId, [], ['record_ids' => $createdIds]);
-
-            return $createdIds;
-        });
-
-        return $this->createdResponse(['created' => count($created), 'payroll_record_ids' => $created], 'Payroll records generated from approved attendance.');
-    }
-
     public function approvePayroll(Request $request, int $periodId)
     {
         $companyId = $this->authorizeCompany($request, 'approve payroll');
@@ -1345,17 +1150,9 @@ class ConstructionWorkflowController extends BaseController
     public function payPayrollRecord(Request $request, int $recordId)
     {
         $companyId = $this->authorizeCompany($request, 'pay payroll');
-        $data = $request->validate([
-            'payment_no' => ['required', 'string', 'max:60'],
-            'payment_date' => ['required', 'date'],
-            'payment_method' => ['required', 'in:cash,bank,cheque,mobile'],
-            'cash_account_id' => ['nullable', 'integer'],
-            'bank_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:120'],
-        ]);
-        abort_unless(((bool) ($data['cash_account_id'] ?? null)) !== ((bool) ($data['bank_account_id'] ?? null)), 422, 'Select exactly one cash or bank account.');
+        [$data, $method] = $this->paymentFields($request, $companyId);
 
-        $paymentId = DB::transaction(function () use ($companyId, $recordId, $data, $request) {
+        $paymentId = DB::transaction(function () use ($companyId, $recordId, $data, $method, $request) {
             $record = DB::table('payroll_records')
                 ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
                 ->where('payroll_periods.company_id', $companyId)
@@ -1365,23 +1162,14 @@ class ConstructionWorkflowController extends BaseController
             abort_if(! $record, 404, 'Payroll record not found.');
             abort_unless($record->status === 'approved' && $record->period_status === 'approved', 409, 'Only approved payroll records can be paid.');
 
-            if (! empty($data['cash_account_id'])) {
-                abort_unless($data['payment_method'] === 'cash', 422, 'Cash payments must use a cash account.');
-                abort_if(! DB::table('cash_accounts')->where('company_id', $companyId)->where('id', $data['cash_account_id'])->where('is_active', true)->exists(), 422, 'Cash account is inactive or belongs to another company.');
-            } else {
-                abort_unless($data['payment_method'] !== 'cash', 422, 'Select a cash account when the payment method is cash.');
-                abort_if(! DB::table('bank_accounts')->where('company_id', $companyId)->where('id', $data['bank_account_id'])->where('is_active', true)->exists(), 422, 'Bank account is inactive or belongs to another company.');
-            }
-
             $now = now();
             $paymentId = DB::table('payments')->insertGetId([
                 'company_id' => $companyId,
-                'cash_account_id' => $data['cash_account_id'] ?? null,
-                'bank_account_id' => $data['bank_account_id'] ?? null,
-                'payment_no' => $data['payment_no'],
+                'payment_method_id' => $method->id,
+                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
                 'payment_date' => $data['payment_date'],
                 'amount' => $record->net_amount,
-                'payment_method' => $data['payment_method'],
+                'payment_method' => $method->method_type,
                 'reference' => $data['reference'] ?? null,
                 'status' => 'posted',
                 'created_by' => $request->user()->id,
@@ -1434,7 +1222,10 @@ class ConstructionWorkflowController extends BaseController
             )
             ->orderByDesc('payroll_records.id');
 
-        return response()->json($query->paginate((int) $request->input('per_page', 100)));
+        $page = $query->paginate((int) $request->input('per_page', 100));
+        $this->attachWho($companyId, 'payroll_records', $page->getCollection());
+
+        return response()->json($page);
     }
 
     public function recordPayroll(Request $request, int $periodId)
@@ -1532,7 +1323,7 @@ class ConstructionWorkflowController extends BaseController
                         'updated_at' => $now,
                     ]);
                 } else {
-                    DB::table('payroll_records')->insert([
+                    $recordId = DB::table('payroll_records')->insertGetId([
                         'payroll_period_id' => $periodId,
                         'employee_id' => $entry['employee_id'],
                         'project_id' => $entry['project_id'],
@@ -1547,6 +1338,7 @@ class ConstructionWorkflowController extends BaseController
                         'updated_at' => $now,
                     ]);
                 }
+                $this->audit($companyId, $request, $existing ? 'updated' : 'created', 'payroll_records', $existing->id ?? $recordId, (array) $existing, $entry + ['net_amount' => $net]);
                 $saved++;
             }
 
@@ -1561,27 +1353,11 @@ class ConstructionWorkflowController extends BaseController
     public function payAllPayrollRecords(Request $request, int $periodId)
     {
         $companyId = $this->authorizeCompany($request, 'pay payroll');
-        $data = $request->validate([
-            'payment_no' => ['required', 'string', 'max:60'],
-            'payment_date' => ['required', 'date'],
-            'payment_method' => ['required', 'in:cash,bank,cheque,mobile'],
-            'cash_account_id' => ['nullable', 'integer'],
-            'bank_account_id' => ['nullable', 'integer'],
-            'reference' => ['nullable', 'string', 'max:120'],
-        ]);
-        abort_unless(((bool) ($data['cash_account_id'] ?? null)) !== ((bool) ($data['bank_account_id'] ?? null)), 422, 'Select exactly one cash or bank account.');
+        [$data, $method] = $this->paymentFields($request, $companyId);
 
-        $result = DB::transaction(function () use ($companyId, $periodId, $data, $request) {
+        $result = DB::transaction(function () use ($companyId, $periodId, $data, $method, $request) {
             $period = DB::table('payroll_periods')->where('company_id', $companyId)->where('id', $periodId)->lockForUpdate()->first();
             abort_if(! $period, 404, 'Payroll period not found.');
-
-            if (! empty($data['cash_account_id'])) {
-                abort_unless($data['payment_method'] === 'cash', 422, 'Cash payments must use a cash account.');
-                abort_if(! DB::table('cash_accounts')->where('company_id', $companyId)->where('id', $data['cash_account_id'])->where('is_active', true)->exists(), 422, 'Cash account is inactive or belongs to another company.');
-            } else {
-                abort_unless($data['payment_method'] !== 'cash', 422, 'Select a cash account when the payment method is cash.');
-                abort_if(! DB::table('bank_accounts')->where('company_id', $companyId)->where('id', $data['bank_account_id'])->where('is_active', true)->exists(), 422, 'Bank account is inactive or belongs to another company.');
-            }
 
             $records = DB::table('payroll_records')
                 ->where('payroll_period_id', $periodId)
@@ -1595,12 +1371,11 @@ class ConstructionWorkflowController extends BaseController
             $totalAmount = round((float) $records->sum('net_amount'), 2);
             $paymentId = DB::table('payments')->insertGetId([
                 'company_id' => $companyId,
-                'cash_account_id' => $data['cash_account_id'] ?? null,
-                'bank_account_id' => $data['bank_account_id'] ?? null,
-                'payment_no' => $data['payment_no'],
+                'payment_method_id' => $method->id,
+                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
                 'payment_date' => $data['payment_date'],
                 'amount' => $totalAmount,
-                'payment_method' => $data['payment_method'],
+                'payment_method' => $method->method_type,
                 'reference' => $data['reference'] ?? null,
                 'status' => 'posted',
                 'created_by' => $request->user()->id,
@@ -1630,6 +1405,7 @@ class ConstructionWorkflowController extends BaseController
                     'updated_at' => $now,
                 ]);
                 DB::table('payroll_records')->where('id', $record->id)->update(['status' => 'paid', 'updated_at' => $now]);
+                $this->audit($companyId, $request, 'paid', 'payroll_records', $record->id, ['status' => $record->status], ['status' => 'paid', 'payment_id' => $paymentId]);
             }
 
             DB::table('payroll_periods')->where('id', $periodId)->update([
@@ -1647,11 +1423,25 @@ class ConstructionWorkflowController extends BaseController
         return $this->createdResponse($result, "Paid {$result['paid_count']} employee salary record(s).");
     }
 
+    /** The checked form of a payment and the payment method it goes through. */
+    private function paymentFields(Request $request, int $companyId, array $rules = []): array
+    {
+        $data = $request->validate([
+            'payment_date' => ['required', 'date'],
+            'payment_method_id' => [
+                'required', 'integer',
+                Rule::exists('payment_methods', 'id')->where('company_id', $companyId)->where('is_active', true)->whereNull('deleted_at'),
+            ],
+            'reference' => ['nullable', 'string', 'max:120'],
+        ] + $rules, ['payment_method_id.exists' => 'This payment method is not active. Choose another one.']);
+
+        return [$data, DB::table('payment_methods')->find($data['payment_method_id'])];
+    }
+
     public function postJournalEntry(Request $request)
     {
         $companyId = $this->authorizeCompany($request, 'post journal entries');
         $data = $request->validate([
-            'entry_no' => ['required', 'string', 'max:60'],
             'entry_date' => ['required', 'date'],
             'description' => ['required', 'string', 'max:255'],
             'fiscal_period_id' => ['required', 'integer'],
@@ -1688,7 +1478,7 @@ class ConstructionWorkflowController extends BaseController
             $entryId = DB::table('journal_entries')->insertGetId([
                 'company_id' => $companyId,
                 'fiscal_period_id' => $period->id,
-                'entry_no' => $data['entry_no'],
+                'entry_no' => $this->nextCode($companyId, 'journal_entries', 'entry_no', 'JE'),
                 'entry_date' => $data['entry_date'],
                 'description' => $data['description'],
                 'status' => 'posted',

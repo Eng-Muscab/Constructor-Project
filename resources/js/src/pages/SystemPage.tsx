@@ -2,7 +2,7 @@ import { KeyboardEvent, useCallback, useEffect, useMemo, useRef, useState } from
 import { toast } from "sonner";
 import { useLocation } from "react-router-dom";
 import DataTable, { Column } from "../components/DataTable";
-import DatePicker from "../components/DatePicker";
+import TableFilters, { type FilterOption, type FilterValues, useRowFilters } from "../components/TableFilters";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
 import PageHead from "../components/PageHead";
@@ -87,14 +87,23 @@ const areEqualValues = (a: unknown, b: unknown): boolean => {
 
 const fullEntries = (values: Record<string, unknown>) => Object.entries(values || {});
 
+const TRASH_FILTERS = {
+    selects: [
+        { key: "module", all: "All types", value: (row: TrashRow) => row.module },
+        { key: "who", all: "Who: everyone", value: (row: TrashRow) => row.user },
+    ],
+    dateLabel: "Deleted on",
+    date: (row: TrashRow) => row.date,
+};
+
 export default function SystemPage() {
     const { pathname } = useLocation();
     const isTrash = pathname === "/trash";
     const [activityRows, setActivityRows] = useState<ActivityRow[]>([]);
     const [trashRows, setTrashRows] = useState<TrashRow[]>([]);
-    const [eventFilter, setEventFilter] = useState("");
-    const [from, setFrom] = useState("");
-    const [to, setTo] = useState("");
+    const shownTrash = useRowFilters(trashRows, TRASH_FILTERS);
+    const [filters, setFilters] = useState<FilterValues>({});
+    const [filterLists, setFilterLists] = useState<{ events: string[]; modules: FilterOption[]; users: FilterOption[] }>({ events: [], modules: [], users: [] });
     const [loading, setLoading] = useState(true);
     const [busyId, setBusyId] = useState<string | null>(null);
     const [error, setError] = useState("");
@@ -118,12 +127,15 @@ export default function SystemPage() {
                 const response = await axiosInstance.get("/system/activity", {
                     params: {
                         per_page: 100,
-                        event: eventFilter || undefined,
-                        from: from || undefined,
-                        to: to || undefined,
+                        event: filters.event || undefined,
+                        module: filters.module || undefined,
+                        user_id: filters.user_id || undefined,
+                        from: filters.date_from || undefined,
+                        to: filters.date_to || undefined,
                     },
                 });
                 setActivityRows(response.data?.data || []);
+                if (response.data?.filters) setFilterLists(response.data.filters);
             }
         } catch (requestError) {
             const message = apiError(requestError);
@@ -132,7 +144,7 @@ export default function SystemPage() {
         } finally {
             setLoading(false);
         }
-    }, [eventFilter, from, isTrash, to]);
+    }, [filters, isTrash]);
 
     useEffect(() => {
         void load();
@@ -155,7 +167,7 @@ export default function SystemPage() {
 
     const activityColumns = useMemo<Column<ActivityRow>[]>(() => [
         { key: "date", header: "Date & Time", value: row => row.date, render: row => displayDate(row.date) },
-        { key: "user", header: "User" },
+        { key: "user", header: "Who" },
         { key: "event", header: "Action", value: row => row.event.replace(/_/g, " ") },
         { key: "module", header: "Module" },
         { key: "record_id", header: "Record ID" },
@@ -164,16 +176,11 @@ export default function SystemPage() {
         { key: "ip_address", header: "IP Address", value: row => row.ip_address || "—" },
     ], []);
 
-    const eventOptions = useMemo(
-        () => [...new Set(activityRows.map(row => row.event))].sort(),
-        [activityRows]
-    );
-
     const trashColumns = useMemo<Column<TrashRow>[]>(() => [
         { key: "record_id", header: "Record ID" },
         { key: "record_name", header: "Deleted Record" },
         { key: "module", header: "Type" },
-        { key: "user", header: "Deleted By" },
+        { key: "user", header: "Who" },
         { key: "date", header: "Deleted On", value: row => row.date, render: row => displayDate(row.date) },
     ], []);
 
@@ -280,7 +287,8 @@ export default function SystemPage() {
             {isTrash ? (
                 <DataTable
                     title="Trash"
-                    rows={trashRows}
+                    rows={shownTrash.rows}
+                    filters={shownTrash.filters}
                     columns={trashColumns}
                     selectable={false}
                     loading={loading}
@@ -319,22 +327,11 @@ export default function SystemPage() {
                             <Icon name="eye" size={15} />
                         </button>
                     )}
-                    filters={
-                        <>
-                            <select aria-label="Filter by action" value={eventFilter} onChange={event => setEventFilter(event.target.value)}>
-                                <option value="">All actions</option>
-                                {eventOptions.map(event => (
-                                    <option key={event} value={event}>{event.replace(/_/g, " ")}</option>
-                                ))}
-                            </select>
-                            <div className="system-date-filter">
-                                <DatePicker value={from} max={to || undefined} onChange={setFrom} placeholder="From date" ariaLabel="From date" />
-                            </div>
-                            <div className="system-date-filter">
-                                <DatePicker value={to} min={from || undefined} onChange={setTo} placeholder="To date" ariaLabel="To date" />
-                            </div>
-                        </>
-                    }
+                    filters={<TableFilters dateLabel="Date" values={filters} onChange={setFilters} selects={[
+                        { key: "event", all: "All actions", options: filterLists.events.map(event => ({ value: event, label: event.replace(/_/g, " ") })) },
+                        { key: "module", all: "All modules", options: filterLists.modules },
+                        { key: "user_id", all: "Who: everyone", options: filterLists.users.map(({ value, label }) => ({ value: String(value), label })) },
+                    ]}/>}
                 />
             )}
 

@@ -2,16 +2,17 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ReadsRecordImages;
+use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 
 class ConstructionRecordDetailsController extends Controller
 {
-    use ApiResponseTrait;
+    use ApiResponseTrait, ReadsRecordImages, ResolvesWho;
 
     private const RESOURCES = ['employees', 'customers', 'suppliers', 'materials', 'projects'];
 
@@ -37,51 +38,11 @@ class ConstructionRecordDetailsController extends Controller
         abort_if(! $record, 404, 'Record not found.');
 
         return $this->successResponse([
-            'images' => $this->images($resource, $record),
+            'images' => $this->recordImages($resource, $record)->each(fn ($image) => $image->url = $image->image_url),
             'invoices' => $this->invoices($resource, $id, $companyId),
             'payments' => $this->payments($resource, $id, $companyId),
             'attendance' => $resource === 'employees' ? $this->attendance($id, $companyId) : [],
         ]);
-    }
-
-    private function images(string $resource, object $record): array
-    {
-        if ($resource === 'employees' && ! empty($record->user_id)) {
-            $path = DB::table('users')
-                ->where('id', $record->user_id)
-                ->where('company_id', $record->company_id)
-                ->value('profile_image');
-
-            if (is_string($path) && $path !== '') {
-                return [['id' => "employee-{$record->id}", 'title' => 'Employee photo', 'url' => $this->publicUrl($path)]];
-            }
-        }
-
-        if ($resource !== 'projects') {
-            return [];
-        }
-
-        return DB::table('project_documents')
-            ->where('project_id', $record->id)
-            ->where(function ($query) {
-                $query->where('mime_type', 'like', 'image/%')
-                    ->orWhere('file_path', 'like', '%.jpg')
-                    ->orWhere('file_path', 'like', '%.jpeg')
-                    ->orWhere('file_path', 'like', '%.png')
-                    ->orWhere('file_path', 'like', '%.gif')
-                    ->orWhere('file_path', 'like', '%.webp');
-            })
-            ->orderByDesc('created_at')
-            ->limit(100)
-            ->get(['id', 'title', 'file_path', 'mime_type', 'created_at'])
-            ->map(fn ($image) => [
-                'id' => $image->id,
-                'title' => $image->title,
-                'url' => $this->publicUrl($image->file_path),
-                'mime_type' => $image->mime_type,
-                'created_at' => $image->created_at,
-            ])
-            ->all();
     }
 
     private function invoices(string $resource, int $id, int $companyId): array
@@ -114,7 +75,7 @@ class ConstructionRecordDetailsController extends Controller
             });
         }
 
-        return $query
+        $invoices = $query
             ->orderByDesc('invoices.invoice_date')
             ->limit(100)
             ->get([
@@ -127,17 +88,30 @@ class ConstructionRecordDetailsController extends Controller
                 'invoices.total_amount',
                 'invoices.currency_code',
                 'invoices.status',
-            ])
-            ->all();
+            ]);
+
+        return $this->attachWho($companyId, 'supplier_invoices', $invoices)->all();
     }
 
     private function payments(string $resource, int $id, int $companyId): array
     {
         if ($resource === 'employees') {
+            $weekly = DB::table('weekly_salary_payments')
+                ->join('payments', 'payments.id', '=', 'weekly_salary_payments.payment_id')
+                ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
+                ->leftJoin('users', 'users.id', '=', 'weekly_salary_payments.paid_by')
+                ->where('weekly_salary_payments.company_id', $companyId)->where('weekly_salary_payments.employee_id', $id)
+                ->orderByDesc('payments.payment_date')->limit(100)
+                ->selectRaw("CONCAT('week-', weekly_salary_payments.id) as id")
+                ->addSelect('payments.payment_no', 'payments.payment_date', 'weekly_salary_payments.amount', 'payment_methods.name as payment_method', 'payments.reference', 'payments.status', 'users.name as who')
+                ->get();
+
             return DB::table('payroll_payments')
                 ->join('payroll_records', 'payroll_records.id', '=', 'payroll_payments.payroll_record_id')
                 ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
                 ->leftJoin('payments', 'payments.id', '=', 'payroll_payments.payment_id')
+                ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
+                ->leftJoin('users', 'users.id', '=', 'payroll_payments.paid_by')
                 ->where('payroll_periods.company_id', $companyId)
                 ->where('payroll_records.employee_id', $id)
                 ->orderByDesc('payroll_payments.paid_at')
@@ -147,10 +121,12 @@ class ConstructionRecordDetailsController extends Controller
                     'payments.payment_no',
                     'payroll_payments.paid_at as payment_date',
                     'payroll_payments.amount',
-                    'payments.payment_method',
+                    DB::raw('COALESCE(payment_methods.name, payments.payment_method) as payment_method'),
                     'payroll_payments.reference',
                     'payments.status',
+                    'users.name as who',
                 ])
+                ->concat($weekly)->sortByDesc('payment_date')->values()
                 ->all();
         }
 
@@ -158,7 +134,7 @@ class ConstructionRecordDetailsController extends Controller
             return [];
         }
 
-        $query = DB::table('payments')->where('payments.company_id', $companyId);
+        $query = DB::table('payments')->leftJoin('users', 'users.id', '=', 'payments.created_by')->where('payments.company_id', $companyId);
 
         if ($resource === 'suppliers') {
             $query->where('payments.supplier_id', $id);
@@ -220,17 +196,9 @@ class ConstructionRecordDetailsController extends Controller
                 'payments.payment_method',
                 'payments.reference',
                 'payments.status',
+                'users.name as who',
             ])
             ->all();
-    }
-
-    private function publicUrl(string $path): string
-    {
-        if (preg_match('#^(https?://|data:|/)#i', $path)) {
-            return $path;
-        }
-
-        return Storage::disk('public')->url($path);
     }
 
     private function attendance(int $employeeId, int $companyId): array
@@ -238,6 +206,7 @@ class ConstructionRecordDetailsController extends Controller
         return DB::table('attendance_details')
             ->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
             ->join('projects', 'projects.id', '=', 'attendance.project_id')
+            ->leftJoin('users', 'users.id', '=', 'attendance.recorded_by')
             ->where('attendance.company_id', $companyId)
             ->where('projects.company_id', $companyId)
             ->where('attendance_details.employee_id', $employeeId)
@@ -246,12 +215,9 @@ class ConstructionRecordDetailsController extends Controller
             ->get([
                 'attendance.id',
                 'attendance.attendance_date',
-                'attendance.status as approval_status',
                 'attendance_details.status',
-                'attendance_details.regular_hours',
-                'attendance_details.overtime_hours',
-                'attendance_details.notes',
                 'projects.name as project_name',
+                'users.name as who',
             ])
             ->all();
     }

@@ -18,7 +18,7 @@
     --warning: #9A5B00;
     --danger: #C62828;
     --info: #1E63C8;
-    --chart-1: #1E63C8;
+    --chart-1: var(--primary);
     --chart-2: #F2B705;
     --chart-3: #1B7F4B;
     --chart-4: #7A4FD0;
@@ -50,7 +50,7 @@
     --warning: #FFB020;
     --danger: #FF6B6B;
     --info: #7FB2FF;
-    --chart-1: #4D94F5;
+    --chart-1: var(--primary);
     --chart-2: #FFC93C;
     --chart-3: #4CC38A;
     --chart-4: #B79BFF;
@@ -83,7 +83,7 @@
         --warning: #FFB020;
         --danger: #FF6B6B;
         --info: #7FB2FF;
-        --chart-1: #4D94F5;
+        --chart-1: var(--primary);
         --chart-2: #FFC93C;
         --chart-3: #4CC38A;
         --chart-4: #B79BFF;
@@ -187,7 +187,7 @@ html:has(.login-screen) #app {
     min-height: 100%;
     overflow: hidden;
     padding: clamp(28px, 4vh, 42px) clamp(24px, 3vw, 40px);
-    background: linear-gradient(160deg, #0A2540 0%, #0D3566 55%, #164C96 100%);
+    background: linear-gradient(160deg, color-mix(in srgb, var(--secondary) 65%, #000) 0%, var(--secondary) 60%, color-mix(in srgb, var(--secondary) 55%, var(--primary)) 100%);
 }
 
 .login-art-copy {
@@ -296,9 +296,11 @@ html:has(.login-screen) #app {
 }
 
 .login-brand-image {
-    width: clamp(36px, 5vh, 48px);
-    height: clamp(36px, 5vh, 48px);
+    width: auto;
+    max-width: 160px;
+    height: clamp(56px, 9vh, 80px);
     flex: 0 0 auto;
+    border-radius: 6px;
     object-fit: contain;
 }
 

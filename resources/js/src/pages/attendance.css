@@ -1,0 +1,45 @@
+/* Attendance, weekly salaries and transactions */
+.attendance-count{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0;font-size:13.5px;color:var(--dp-body)}
+.attendance-page .is-present,.transactions-page .table tr td.is-in{color:#1b7f3b!important}
+.attendance-page .is-absent,.transactions-page .table tr td.is-out,.is-due{color:#c62828!important}
+.attendance-tick{width:44px;text-align:center}
+.attendance-tick input{width:18px;height:18px;margin:0;vertical-align:middle;accent-color:var(--primary);cursor:pointer}
+.attendance-tick input:disabled{cursor:default;opacity:.45}
+.attendance-status{font-weight:600;font-size:13px;white-space:nowrap}
+.attendance-status.is-none,.attendance-status.is-elsewhere{color:var(--dp-body);font-weight:500}
+.attendance-empty{padding:34px 16px!important;text-align:center;color:var(--dp-body)}
+.attendance-note{margin:0 0 14px;padding:10px 14px;border-left:3px solid #d99000;background:var(--surface);color:var(--dp-body);font-size:13.5px}
+.week-pick{display:flex;align-items:center;gap:10px;height:38px}
+.week-pick b{min-width:160px;font-size:13.5px;text-align:center;color:var(--dp-title)}
+.week-pick button{width:38px;height:38px;border:1px solid var(--dp-border);border-radius:5px;background:var(--surface);color:var(--dp-title);font-size:18px;line-height:1;cursor:pointer}
+.week-pick button:disabled{opacity:.4;cursor:default}
+.attendance-table th,.attendance-table td,.week-table th,.week-table td{padding-left:7px!important;padding-right:7px!important}
+.week-table .week-action{position:sticky;right:0;z-index:1;background:var(--surface);text-align:center}
+.week-table small{display:block;font-size:11.5px;font-weight:400;color:var(--dp-body)}
+.week-day,.week-count{text-align:center!important}
+.week-money{text-align:right!important;white-space:nowrap;font-variant-numeric:tabular-nums}
+.week-mark{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:color-mix(in srgb,currentColor 13%,transparent)}
+.week-none{color:var(--dp-body)}
+.week-pay{min-height:30px;padding:4px 14px}
+.attendance-page tfoot td,.transactions-page tfoot td{font-weight:700;color:var(--dp-title);border-top:2px solid var(--dp-border)}
+.pay-list{max-height:220px;margin:0;padding:0;overflow:auto;list-style:none;border:1px solid var(--dp-border);border-radius:5px}
+.pay-list li{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;color:var(--dp-title)}
+.pay-list li+li{border-top:1px solid var(--dp-border)}
+.transactions-page .data-table th,.transactions-page .data-table td{padding-left:9px!important;padding-right:9px!important}
+.transactions-page .nowrap{white-space:nowrap}
+.transaction-details{max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+html[data-theme="dark"] .attendance-page .is-present,html[data-theme="dark"] .transactions-page .table tr td.is-in{color:#6fd08c!important}
+html[data-theme="dark"] .attendance-page .is-absent,html[data-theme="dark"] .transactions-page .table tr td.is-out,html[data-theme="dark"] .attendance-page .is-due{color:#ff8a80!important}
+.attendance-check{max-height:340px;padding:0;overflow:auto;border:1px solid var(--dp-border);border-radius:5px}
+.attendance-check label{display:flex;align-items:center;gap:12px;margin:0;padding:9px 12px;color:var(--dp-title);cursor:pointer}
+.attendance-check label+label{border-top:1px solid var(--dp-border)}
+.attendance-check label input[type=checkbox]{flex:none;width:18px!important;min-width:18px;height:18px!important;min-height:18px;margin:0;padding:0!important}
+.attendance-check label input[type=checkbox]:checked{background:var(--primary)!important;border-color:var(--primary)!important}
+.attendance-check span{flex:1;min-width:0}
+.attendance-check small{display:block;font-size:12px;color:var(--dp-body)}
+.attendance-check em{font-style:normal}
+.attendance-check .attendance-all{position:sticky;top:0;z-index:1;background:var(--surface);font-weight:600}
+@media(max-width:760px){
+    .week-pick{width:100%}
+    .week-pick b{flex:1}
+}

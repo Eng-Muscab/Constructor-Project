@@ -35,9 +35,13 @@ export interface IPopulate {
 }
 
 export interface IQueryParams {
+    role_id?: string;
+    date_from?: string;
+    date_to?: string;
     page?: number;
     per_page?: number;
     filter?: Record<string, any>;
+    search?: string;
     search_term?: string;
     search_fields?: string | string[];
     sort_by?: string;

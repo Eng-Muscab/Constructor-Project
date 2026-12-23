@@ -78,6 +78,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'email_verification_expires_at' => 'datetime',
             'last_login_at' => 'datetime',
+            'last_seen' => 'datetime',
             'preferences' => 'array',
             'password' => 'hashed',
             'lock_pin' => 'hashed',

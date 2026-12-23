@@ -46,8 +46,11 @@ class ConstructionSeeder extends Seeder
             'view chart of accounts', 'create chart of accounts', 'edit chart of accounts', 'delete chart of accounts',
             'view cash accounts', 'create cash accounts', 'edit cash accounts', 'delete cash accounts',
             'view bank accounts', 'create bank accounts', 'edit bank accounts', 'delete bank accounts',
+            'view payment methods', 'create payment methods', 'edit payment methods', 'delete payment methods',
+            'view waafi settings', 'edit waafi settings', 'view transactions',
             'view expense categories', 'create expense categories', 'edit expense categories', 'delete expense categories',
             'view construction expenses', 'create construction expenses', 'edit construction expenses', 'delete construction expenses',
+            'view revenues', 'create revenues', 'edit revenues', 'delete revenues',
             'view fiscal periods', 'create fiscal periods', 'edit fiscal periods', 'delete fiscal periods',
             'view payroll periods', 'create payroll periods', 'edit payroll periods', 'delete payroll periods',
             'create material requests', 'approve material requests',
@@ -57,7 +60,7 @@ class ConstructionSeeder extends Seeder
             'approve construction expenses', 'pay construction expenses',
             'issue materials', 'transfer materials',
             'return materials', 'adjust inventory',
-            'create attendance', 'approve attendance',
+            'view attendance', 'create attendance',
             'create payroll', 'approve payroll', 'pay payroll',
             'post journal entries', 'manage project status',
         ];
@@ -78,6 +81,10 @@ class ConstructionSeeder extends Seeder
                 ['company_id' => $companyId, 'code' => $category['code']],
                 $category + ['company_id' => $companyId, 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]
             );
+        }
+
+        if (! DB::table('payment_methods')->where('company_id', $companyId)->exists()) {
+            DB::table('payment_methods')->insert(['company_id' => $companyId, 'code' => 'PMT-0001', 'name' => 'Waafi', 'method_type' => 'mobile', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         }
 
         app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();

@@ -1,6 +1,9 @@
+import { currencySign } from "../lib/constructionFigures";
 import React, { useEffect, useMemo, useState } from "react";
 import Icon, { type IconName } from "../components/Icon";
-import axiosInstance from "../utils/axios";
+import PageHead from "../components/PageHead";
+import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
+import { loadAllRecords } from "../services/constructionOverview";
 
 type ReportTab = "projects" | "expenses" | "inventory" | "workforce";
 
@@ -10,40 +13,39 @@ const REPORT_TABS: { key: ReportTab; label: string; icon: IconName; endpoint: st
         label: "Projects Report",
         icon: "building",
         endpoint: "/construction/projects",
-        columns: ["reference", "name", "client_name", "status", "contract_amount", "planned_start_date"],
+        columns: ["reference", "name", "client_name", "status", "contract_amount", "planned_start_date", "who"],
     },
     {
         key: "expenses",
         label: "Expenses Report",
         icon: "receipt",
         endpoint: "/construction/construction-expenses",
-        columns: ["expense_no", "description", "project_id", "amount", "currency_code", "expense_date", "status"],
+        columns: ["expense_no", "description", "project_id", "amount", "currency_code", "expense_date", "status", "who"],
     },
     {
         key: "inventory",
         label: "Materials & Inventory",
         icon: "store",
         endpoint: "/construction/materials",
-        columns: ["code", "name", "unit", "reorder_level", "default_unit_cost", "is_active"],
+        columns: ["code", "name", "unit", "reorder_level", "default_unit_cost", "is_active", "who"],
     },
     {
         key: "workforce",
         label: "Workforce Report",
         icon: "users",
         endpoint: "/construction/employees",
-        columns: ["employee_no", "first_name", "last_name", "phone", "hire_date", "status"],
+        columns: ["employee_no", "full_name", "phone", "hire_date", "status", "who"],
     },
 ];
 
-const extractRows = (payload: any): Record<string, any>[] => {
-    const body = payload?.data?.data ?? payload?.data;
-    if (Array.isArray(body)) return body;
-    if (Array.isArray(body?.data)) return body.data;
-    return [];
-};
-
 const formatHeader = (key: string) =>
-    key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    key.replace(/_id$/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+const cellText = (value: unknown, column: string): string => {
+    if (typeof value === "boolean" || column === "is_active") return Number(value) ? "Active" : "Inactive";
+    if (column === "currency_code") return currencySign(value) || "—";
+    return value == null || value === "" ? "—" : String(value);
+};
 
 const ConstructionReports: React.FC = () => {
     const [activeTab, setActiveTab] = useState<ReportTab>("projects");
@@ -58,10 +60,15 @@ const ConstructionReports: React.FC = () => {
     useEffect(() => {
         let active = true;
         setLoading(true);
-        axiosInstance
-            .get(current.endpoint, { params: { per_page: 100 } })
-            .then((res) => {
-                if (active) setRows(extractRows(res));
+        setRows([]);
+        Promise.all([
+            loadAllRecords(current.endpoint),
+            // Without access to projects the report still opens, with the project's number.
+            current.columns.includes("project_id") ? loadAllRecords("/construction/projects").catch(() => []) : [],
+        ])
+            .then(([records, projects]) => {
+                const names = new Map(projects.map((project) => [project.id, project.name]));
+                if (active) setRows(records.map((row) => ({ ...row, project_id: names.get(Number(row.project_id)) ?? row.project_id })));
             })
             .catch(() => {
                 if (active) setRows([]);
@@ -72,43 +79,24 @@ const ConstructionReports: React.FC = () => {
         return () => {
             active = false;
         };
-    }, [current.endpoint]);
+    }, [current]);
 
-    const handleExportCsv = () => {
-        const headers = current.columns.map(formatHeader);
-        const lines = [
-            headers.join(","),
-            ...rows.map((row) =>
-                current.columns
-                    .map((col) => {
-                        const raw = row[col] ?? "";
-                        const escaped = String(raw).replace(/"/g, '""');
-                        return `"${escaped}"`;
-                    })
-                    .join(",")
-            ),
-        ];
-        const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `construction-${current.key}-report.csv`;
-        link.click();
-        URL.revokeObjectURL(url);
+    /** Exports the table on screen; money and quantities stay numbers in Excel. */
+    const handleExport = (format: ExportFormat) => {
+        const isNumber = (column: string) => format === "xlsx" && /amount|cost|level/.test(column);
+        void exportSheet(format, current.label, {
+            headers: current.columns.map(formatHeader),
+            rows: rows.map((row) => current.columns.map((column) => isNumber(column) && row[column] != null ? Number(row[column]) : cellText(row[column], column))),
+        });
     };
 
     return (
         <section className="construction-page">
-            <header className="construction-page__header">
-                <div>
-                    <p className="construction-eyebrow">Construction ERP</p>
-                    <h1>Reports &amp; Analytics</h1>
-                    <p>Review live project, expense, inventory, and workforce reports across your company.</p>
-                </div>
-                <button className="btn btn-primary" type="button" onClick={handleExportCsv}>
-                    Export CSV
-                </button>
-            </header>
+            <PageHead
+                title="Reports"
+                description="Review live project, expense, inventory, and workforce reports across your company."
+                onExport={handleExport}
+            />
 
             <div className="module-tabs" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
                 {REPORT_TABS.map((tab) => (
@@ -155,11 +143,7 @@ const ConstructionReports: React.FC = () => {
                                 <tr key={row.id ?? idx}>
                                     {current.columns.map((col) => (
                                         <td key={col} style={{ padding: "0.65rem 0.75rem" }}>
-                                            {typeof row[col] === "boolean"
-                                                ? row[col]
-                                                    ? "Active"
-                                                    : "Inactive"
-                                                : row[col] ?? "—"}
+                                            {cellText(row[col], col)}
                                         </td>
                                     ))}
                                 </tr>

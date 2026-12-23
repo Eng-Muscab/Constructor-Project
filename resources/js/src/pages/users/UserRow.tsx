@@ -1,6 +1,8 @@
 import Icon from "../../components/Icon";
+import { WhoCell } from "../../components/whoColumn";
 import { rowCheckProps } from "../../lib/selectAll";
 import { IUser } from "../../types";
+import { formatLastSeen, lastSeenDate } from "./lastSeen";
 
 type Props = {
     user: IUser;
@@ -33,7 +35,9 @@ export default function UserRow({ user, index, accessStatus, canEdit, canDelete,
         <td>{user.email || "—"}</td>
         <td>{user.roles?.[0]?.name || "No Role"}</td>
         <td><span className={`user-mode-pill ${isOnline ? "online" : "offline"}`} title={isOnline ? "Active within the last 5 minutes" : "No activity in the last 5 minutes"}><i/> {isOnline ? "Online" : "Offline"}</span></td>
+        <td title={lastSeenDate(user.last_seen)}>{formatLastSeen(user.last_seen)}</td>
         <td><span className={`status-pill ${statusClass}`}><i/> {statusLabel}</span></td>
+        <td><WhoCell who={user.who} who_action={user.who_action}/></td>
         <td>
             <div className="row-actions">
                 <button type="button" onClick={() => onView(user)} title="View" aria-label={`View ${user.name}`}><Icon name="eye" size={15}/></button>

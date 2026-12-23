@@ -4,7 +4,7 @@
 .control-menu { position: absolute; right: 0; top: 43px; width: 165px; padding: 7px; border: 1px solid #e1e5e9; border-radius: 7px; background: #fff; box-shadow: 0 12px 32px rgba(15, 23, 42, .13); z-index: 60; }
 .control-menu strong { display: block; padding: 7px 9px; color: #111827; font-size: 11px; }
 .control-menu button { width: 100%; min-height: 36px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: #263241; display: grid; grid-template-columns: 24px 1fr auto; align-items: center; text-align: left; font: 12px Inter; cursor: pointer; }
-.control-menu button:hover, .control-menu button.active { background: #fff4e8; color: #e6882f; }
+.control-menu button:hover, .control-menu button.active { background: color-mix(in srgb,var(--primary) 12%,transparent); color: #e6882f; }
 .control-menu button span { font-size: 17px; }
 .fullscreen-glyph { width: 15px; height: 15px; display: block; position: relative; background: linear-gradient(#52606d,#52606d) left top/5px 1.5px no-repeat,linear-gradient(#52606d,#52606d) left top/1.5px 5px no-repeat,linear-gradient(#52606d,#52606d) right top/5px 1.5px no-repeat,linear-gradient(#52606d,#52606d) right top/1.5px 5px no-repeat,linear-gradient(#52606d,#52606d) left bottom/5px 1.5px no-repeat,linear-gradient(#52606d,#52606d) left bottom/1.5px 5px no-repeat,linear-gradient(#52606d,#52606d) right bottom/5px 1.5px no-repeat,linear-gradient(#52606d,#52606d) right bottom/1.5px 5px no-repeat; }
 .btn-delete-confirm { color: #fff; background: #e31c25; border-color: #e31c25; }

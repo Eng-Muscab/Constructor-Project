@@ -11,19 +11,19 @@
     --border: #dce2ea;
     --text: #0f172a;
     --text-muted: #5b677a;
-    --primary: #fe9f43;
+    --primary: #2f87c7;
     --on-primary: #0f172a;
-    --primary-hover: #e88b2e;
-    --secondary: #172033;
+    --primary-hover: #2977af;
+    --secondary: #0f4b6d;
     --on-secondary: #ffffff;
     --sidebar-bg: #ffffff;
     --sidebar-border: #dce2ea;
     --sidebar-text: #1e293b;
     --sidebar-text-muted: #475569;
     --sidebar-hover-bg: #f1f5f9;
-    --sidebar-active-bg: #fff0e6;
-    --sidebar-active-text: #b45309;
-    --focus-ring: rgba(254, 159, 67, 0.35);
+    --sidebar-active-bg: #e6f1f9;
+    --sidebar-active-text: #0f4b6d;
+    --focus-ring: color-mix(in srgb,var(--primary) 35%,transparent);
     --danger: #dc2626;
     --success: #16a34a;
     --warning: #d97706;
@@ -268,14 +268,13 @@ html[data-theme="dark"] .brand-slot-body b {
 
 .clean-form .field > span,
 .set-grid .field > span,
-.organization-brand-color > span,
-.organization-brand-display legend {
+.organization-brand-color > span {
     color: var(--text) !important;
     font-size: 13px;
     font-weight: 500;
 }
 
-/* Consistent form vertical rhythm & unclipped radio group */
+/* Consistent form vertical rhythm  */
 .set-card-body {
     display: grid;
     gap: 16px;
@@ -300,40 +299,6 @@ html[data-theme="dark"] .brand-slot-body b {
 .organization-social-row .field,
 .set-grid .field {
     gap: 6px;
-}
-
-.organization-brand-display {
-    min-width: 0;
-    margin: 0;
-    padding: 0;
-    border: 0;
-    overflow: visible;
-}
-
-.organization-brand-display legend {
-    display: block;
-    margin-bottom: 6px;
-    padding: 0;
-    line-height: 1.3;
-}
-
-.organization-brand-display-options {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-}
-
-.organization-brand-display-option {
-    min-height: 40px;
-    padding: 0 8px;
-    background: var(--surface-2);
-    border: 1px solid var(--border) !important;
-    border-radius: 6px;
-}
-
-.organization-brand-display-option span {
-    color: var(--text) !important;
-    font-size: 11px;
 }
 
 .brand-color-warning {
@@ -874,4 +839,10 @@ html[data-theme="dark"] .construction-table-actions li button {
 
 html[data-theme="dark"] .construction-page__search input {
     color: var(--text) !important;
+}
+
+/* The selected menu item has a light background, so it keeps its own dark text in the dark theme. */
+html[data-theme="dark"] body .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent, .brand-mark),
+html[data-theme="dark"] body .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent, .brand-mark) * {
+    color: var(--sidebar-active-text) !important;
 }

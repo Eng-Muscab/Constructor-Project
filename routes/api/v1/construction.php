@@ -1,14 +1,37 @@
 <?php
 
+use App\Http\Controllers\Api\AttendanceController;
 use App\Http\Controllers\Api\ConstructionResourceController;
 use App\Http\Controllers\Api\ConstructionRecordDetailsController;
 use App\Http\Controllers\Api\ConstructionCompanyController;
 use App\Http\Controllers\Api\ConstructionWorkflowController;
+use App\Http\Controllers\Api\ProjectBreakdownController;
+use App\Http\Controllers\Api\ProjectEngineerController;
+use App\Http\Controllers\Api\RecordImageController;
+use App\Http\Controllers\Api\TransactionController;
+use App\Http\Controllers\Api\WaafiSettingsController;
+use App\Http\Controllers\Api\WeeklySalaryController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(function () {
     Route::get('/company', [ConstructionCompanyController::class, 'show']);
     Route::patch('/company', [ConstructionCompanyController::class, 'update']);
+
+    Route::get('/waafi-settings', [WaafiSettingsController::class, 'show']);
+    Route::put('/waafi-settings', [WaafiSettingsController::class, 'update']);
+    Route::post('/waafi-settings/test', [WaafiSettingsController::class, 'test'])->middleware('throttle:10,1');
+    Route::get('/waafi-transactions', [WaafiSettingsController::class, 'transactions']);
+
+    Route::get('/transactions', [TransactionController::class, 'index']);
+    // What can be picked in a payment form, for people who may record payments but not manage the methods.
+    Route::get('/payment-method-options', function (Request $request) {
+        abort_unless($request->user()->canAny(['pay payroll', 'pay construction expenses', 'pay supplier invoices', 'create revenues', 'edit revenues', 'view payment methods']), 403);
+
+        return response()->json(['data' => DB::table('payment_methods')->where('company_id', $request->user()->company_id)->where('is_active', true)
+            ->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'method_type', 'account_number'])]);
+    });
 
     Route::post('/material-requests', [ConstructionWorkflowController::class, 'createMaterialRequest']);
     Route::post('/material-requests/{materialRequestId}/approve', [ConstructionWorkflowController::class, 'approveMaterialRequest']);
@@ -33,19 +56,38 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/inventory/transfers', [ConstructionWorkflowController::class, 'transferMaterials']);
     Route::post('/inventory/returns', [ConstructionWorkflowController::class, 'returnMaterials']);
     Route::post('/inventory/adjustments', [ConstructionWorkflowController::class, 'adjustStock']);
-    Route::post('/attendance', [ConstructionWorkflowController::class, 'recordAttendance']);
-    Route::post('/attendance/{attendanceId}/approve', [ConstructionWorkflowController::class, 'approveAttendance']);
+    Route::get('/attendance', [AttendanceController::class, 'index']);
+    Route::post('/attendance', [AttendanceController::class, 'store']);
+    Route::get('/weekly-salaries', [WeeklySalaryController::class, 'index']);
+    Route::post('/weekly-salaries/payments', [WeeklySalaryController::class, 'pay']);
     Route::get('/payroll-records', [ConstructionWorkflowController::class, 'listPayrollRecords']);
     Route::post('/payroll-periods/{periodId}/records', [ConstructionWorkflowController::class, 'recordPayroll']);
-    Route::post('/payroll-periods/{periodId}/generate', [ConstructionWorkflowController::class, 'generatePayroll']);
     Route::post('/payroll-periods/{periodId}/approve', [ConstructionWorkflowController::class, 'approvePayroll']);
     Route::post('/payroll-periods/{periodId}/pay-all', [ConstructionWorkflowController::class, 'payAllPayrollRecords']);
     Route::post('/payroll-records/{recordId}/payments', [ConstructionWorkflowController::class, 'payPayrollRecord']);
     Route::post('/journal-entries', [ConstructionWorkflowController::class, 'postJournalEntry']);
 
+    Route::get('/projects/{projectId}/breakdown', [ProjectBreakdownController::class, 'show'])->whereNumber('projectId');
+    Route::put('/projects/{projectId}/sections', [ProjectBreakdownController::class, 'updateSections'])->whereNumber('projectId');
+    Route::post('/projects/{projectId}/items', [ProjectBreakdownController::class, 'storeItem'])->whereNumber('projectId');
+    Route::patch('/project-items/{itemId}', [ProjectBreakdownController::class, 'updateItem'])->whereNumber('itemId');
+    Route::delete('/project-items/{itemId}', [ProjectBreakdownController::class, 'destroyItem'])->whereNumber('itemId');
+
+    Route::get('/districts', fn () => response()->json(['data' => collect(config('construction.districts'))->map(fn ($flag, $name) => ['name' => $name, 'flag' => $flag])->values()]));
+    Route::get('/projects/{projectId}/engineers', [ProjectEngineerController::class, 'index'])->whereNumber('projectId');
+    Route::post('/projects/{projectId}/engineers', [ProjectEngineerController::class, 'store'])->whereNumber('projectId');
+    Route::patch('/project-engineers/{id}', [ProjectEngineerController::class, 'update'])->whereNumber('id');
+    Route::delete('/project-engineers/{id}', [ProjectEngineerController::class, 'destroy'])->whereNumber('id');
+
+    Route::where(['resource' => 'projects|employees|customers|suppliers|materials', 'id' => '[0-9]+', 'imageId' => '[0-9]+'])->group(function () {
+        Route::get('/{resource}/{id}/images', [RecordImageController::class, 'index']);
+        Route::post('/{resource}/{id}/images', [RecordImageController::class, 'store']);
+        Route::delete('/{resource}/{id}/images/{imageId}', [RecordImageController::class, 'destroy']);
+    });
+
     Route::get('/{resource}/{id}/details', [ConstructionRecordDetailsController::class, 'show'])->whereNumber('id');
-    Route::post('/{resource}/{id}/image', [ConstructionResourceController::class, 'uploadImage'])->whereNumber('id');
-    Route::delete('/{resource}/{id}/image', [ConstructionResourceController::class, 'removeImage'])->whereNumber('id');
+    Route::post('/{resource}/{id}/image', [ConstructionResourceController::class, 'uploadImage'])->where(['resource' => 'projects', 'id' => '[0-9]+']);
+    Route::delete('/{resource}/{id}/image', [ConstructionResourceController::class, 'removeImage'])->where(['resource' => 'projects', 'id' => '[0-9]+']);
     Route::get('/{resource}', [ConstructionResourceController::class, 'index']);
     Route::post('/{resource}', [ConstructionResourceController::class, 'store']);
     Route::get('/{resource}/{id}', [ConstructionResourceController::class, 'show'])->whereNumber('id');

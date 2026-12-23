@@ -2,15 +2,20 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Models\User;
+use App\Support\TableSearch;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Arr;
 
 class UserController extends BaseController
 {
+    use ResolvesWho;
+
     private const ONLINE_WINDOW_MINUTES = 5;
 
     protected $model = User::class;
@@ -52,7 +57,16 @@ class UserController extends BaseController
     {
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
-        $query = User::query()->where('company_id', $companyId);
+        $filters = $request->validate(['search' => ['nullable', 'string', 'max:100'], 'role_id' => ['nullable', 'integer'], 'date_from' => ['nullable', 'date'], 'date_to' => ['nullable', 'date']]);
+        $query = User::query()->where('company_id', $companyId)
+            ->when($filters['role_id'] ?? null, fn ($users, $role) => $users->whereHas('roles', fn ($roles) => $roles->whereKey($role)))
+            ->when($filters['date_from'] ?? null, fn ($users, $date) => $users->whereDate('created_at', '>=', $date))
+            ->when($filters['date_to'] ?? null, fn ($users, $date) => $users->whereDate('created_at', '<=', $date))
+            ->tap(fn ($users) => TableSearch::apply($users, $filters['search'] ?? null, [
+                'text' => ['users.name', 'users.email', 'users.username', 'users.phone', TableSearch::who('users', $companyId),
+                    "(SELECT GROUP_CONCAT(roles.name SEPARATOR ' ') FROM model_has_roles held JOIN roles ON roles.id = held.role_id WHERE held.model_id = users.id AND held.model_type = " . DB::getPdo()->quote(User::class) . ')'],
+                'words' => ['users.status'],
+            ]));
 
         $onlineSince = now()->subMinutes(self::ONLINE_WINDOW_MINUTES);
         $now = now();
@@ -64,7 +78,11 @@ class UserController extends BaseController
                     ->whereNull('expires_at')
                     ->orWhere('expires_at', '>', $now))]);
 
-        return $this->paginateResponse($query, $request);
+        $response = $this->paginateResponse($query, $request);
+        $page = $response->getOriginalContent();
+        $this->attachWho($companyId, 'users', $page->getCollection());
+
+        return $response->setData($page);
     }
 
     public function uploadPhoto(Request $request)
@@ -117,6 +135,8 @@ class UserController extends BaseController
         if (!empty($this->relationships)) {
             $user->load($this->relationships);
         }
+
+        $this->auditUser($request, 'created', $user, $userData);
 
         return $this->createdResponse($user);
     }
@@ -185,6 +205,8 @@ class UserController extends BaseController
             $user->load($this->relationships);
         }
 
+        $this->auditUser($request, 'updated', $user, $userData);
+
         return $this->successResponse($user, 'User updated successfully');
     }
 
@@ -211,7 +233,26 @@ class UserController extends BaseController
         $user->delete();
         $this->logActivity('User was deleted', $user, ['old' => $user->getOriginal()], 'deleted');
 
+        $this->auditUser($request, 'deleted', $user, []);
+
         return $this->noContentResponse('User archived.');
+    }
+
+    /** Feeds the "Who" column and Activity Logs. Passwords are never logged. */
+    private function auditUser(Request $request, string $event, User $user, array $values): void
+    {
+        $values = Arr::except($values, ['password']);
+        DB::table('audit_logs')->insert([
+            'company_id' => $user->company_id,
+            'user_id' => $request->user()->id,
+            'event' => $event,
+            'auditable_type' => 'users',
+            'auditable_id' => $user->id,
+            'new_values' => $values ? json_encode($values, JSON_THROW_ON_ERROR) : null,
+            'ip_address' => $request->ip(),
+            'request_id' => $request->header('X-Request-Id'),
+            'created_at' => now(),
+        ]);
     }
 
 }

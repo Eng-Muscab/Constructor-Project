@@ -12,9 +12,8 @@ import {
 
 export interface Organization {
     id?: number;
-    name: string;
+    name: string | null;
     tagline?: string | null;
-    brand_display_mode?: 'logo' | 'name' | 'both' | null;
     founded_date?: string;
     logo_url?: string | null;
     logo_dark_url?: string | null;
@@ -48,10 +47,10 @@ interface OrganizationContextType {
 const OrganizationContext = createContext<OrganizationContextType | undefined>(undefined);
 const BRAND_CACHE_KEY = 'construction-brand-profile:v1';
 const DEFAULT_BRAND = {
-    primary: '#fe9f43',
-    secondary: '#172033',
-    sidebarActiveBg: '#fff0e6',
-    sidebarActiveText: '#ff8a61',
+    primary: '#2F87C7',
+    secondary: '#0F4B6D',
+    sidebarActiveBg: '#E6F1F9',
+    sidebarActiveText: '#0F4B6D',
 };
 const validColor = (value: string | undefined, fallback: string) => (isValidHex(value) ? value.trim().toUpperCase() : fallback);
 const assetUrl = (url: string) => /^https?:\/\//i.test(url) || url.startsWith('/') ? url : `/${url}`;

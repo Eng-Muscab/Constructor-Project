@@ -20,18 +20,22 @@ type SearchItem = {
 
 const LOOKING_FOR: SearchItem[] = [
     { label: "Projects", path: "/construction/projects", icon: "building" },
-    { label: "Work Categories", path: "/construction/work-categories", icon: "filter" },
+    { label: "Departments", path: "/construction/work-categories", icon: "filter" },
     { label: "Employees", path: "/construction/employees", icon: "users" },
     { label: "Customers", path: "/construction/customers", icon: "users" },
     { label: "Suppliers", path: "/construction/suppliers", icon: "store" },
     { label: "Materials", path: "/construction/materials", icon: "store" },
-    { label: "Finance", path: "/construction/chart-of-accounts", icon: "wallet" },
+    { label: "Attendance", path: "/construction/attendance", icon: "calendar" },
+    { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet" },
+    { label: "Transactions", path: "/construction/transactions", icon: "receipt" },
+    { label: "Payment Methods", path: "/construction/payment-methods", icon: "wallet" },
     { label: "Reports", path: "/construction/reports", icon: "chart" },
 ];
 
 const QUICK_ACTIONS: SearchItem[] = [
     { label: "Projects Register", path: "/construction/projects", icon: "plus" },
-    { label: "Work Categories", path: "/construction/work-categories", icon: "plus" },
+    { label: "Departments", path: "/construction/work-categories", icon: "plus" },
+    { label: "Revenue", path: "/construction/revenues", icon: "plus" },
     { label: "Project Expenses", path: "/construction/construction-expenses", icon: "plus" },
     { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "plus" },
     { label: "Warehouses", path: "/construction/warehouses", icon: "building" },

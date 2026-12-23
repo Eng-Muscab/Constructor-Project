@@ -1,549 +1,178 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import {
-    Building2,
-    FolderKanban,
-    HardHat,
-    Package,
-    Plus,
-    Receipt,
-    RefreshCw,
-    Truck,
-    Users,
-    Warehouse,
-    Wrench,
-    type LucideIcon,
+    Building2, CalendarClock, ChartColumn, CircleCheck, Clock3, FolderKanban, HardHat, Handshake,
+    Package, Receipt, TrendingDown, TrendingUp, Truck, UserRoundCheck, Users, Wallet, Warehouse, Wrench, type LucideIcon,
 } from "lucide-react";
-import {
-    Bar,
-    BarChart,
-    CartesianGrid,
-    Legend,
-    ResponsiveContainer,
-    Tooltip,
-    XAxis,
-    YAxis,
-} from "recharts";
-import {
-    ConstructionOverview,
-    ConstructionRecord,
-    ConstructionResourceKey,
-    loadConstructionOverview,
-} from "../services/constructionOverview";
-import "../styles/construction-overview.css";
+import { isoDate } from "../components/DatePicker";
+import DateTimeNow from "../components/DateTimeNow";
+import { MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
+import { APPROVAL_SERIES, BarRows, CountStrip, CurrencySelect, DonutChart, EmptyNote, Figure, FigurePanel, MonthlyChart, OverviewCard, OverviewErrors, OverviewLoading, PROJECT_STATUSES } from "../components/OverviewParts";
+import PageHead from "../components/PageHead";
+import StatusBadge from "../components/StatusBadge";
+import { useConstructionOverview } from "../hooks/useConstructionOverview";
+import { counted, currencyOf, expenseGroup, amountOf, money, monthlyFigures, percent, periodTotals, PeriodTotals, projectFigures, shortDate, statusLabel, sumAmounts } from "../lib/constructionFigures";
+import { useT } from "../lib/i18n";
+import { ConstructionRecord, ConstructionResourceKey } from "../services/constructionOverview";
+import type { IRootState } from "../store";
 
-type KpiDef = {
-    key: ConstructionResourceKey;
-    label: string;
-    href: string;
-    Icon: LucideIcon;
+const COUNTS: { key: ConstructionResourceKey; label: string; to: string; icon: LucideIcon; tone: "primary" | "teal" | "orange" | "secondary" }[] = [
+    { key: "projects", label: "Projects", to: "/construction/projects", icon: FolderKanban, tone: "primary" },
+    { key: "employees", label: "Employees", to: "/construction/employees", icon: Users, tone: "teal" },
+    { key: "customers", label: "Customers", to: "/construction/customers", icon: Handshake, tone: "orange" },
+    { key: "suppliers", label: "Suppliers", to: "/construction/suppliers", icon: Truck, tone: "secondary" },
+    { key: "materials", label: "Materials", to: "/construction/materials", icon: Package, tone: "primary" },
+    { key: "warehouses", label: "Warehouses", to: "/construction/warehouses", icon: Warehouse, tone: "teal" },
+    { key: "equipment", label: "Equipment", to: "/construction/equipment", icon: Wrench, tone: "orange" },
+    { key: "subcontractors", label: "Subcontractors", to: "/construction/subcontractors", icon: HardHat, tone: "secondary" },
+];
+
+const newest = (rows: ConstructionRecord[]) => [...rows].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 5);
+const daysUntil = (date: string, today: string) => Math.round((Date.parse(date.slice(0, 10)) - Date.parse(today)) / 86_400_000);
+const deadlineText = (days: number) => {
+    const count = Math.abs(days);
+    if (!days) return "Due today";
+    return `${counted(count, "day")} ${days < 0 ? "overdue" : "left"}`;
 };
 
-const KPI_CARDS: KpiDef[] = [
-    { key: "projects", label: "Projects", href: "/construction/projects", Icon: FolderKanban },
-    { key: "employees", label: "Employees", href: "/construction/employees", Icon: Users },
-    { key: "materials", label: "Materials", href: "/construction/materials", Icon: Package },
-    { key: "warehouses", label: "Warehouses", href: "/construction/warehouses", Icon: Warehouse },
-    { key: "suppliers", label: "Suppliers", href: "/construction/suppliers", Icon: Truck },
-    { key: "expenses", label: "Expenses", href: "/construction/construction-expenses", Icon: Receipt },
-    { key: "equipment", label: "Equipment", href: "/construction/equipment", Icon: Wrench },
-    { key: "subcontractors", label: "Subcontractors", href: "/construction/subcontractors", Icon: HardHat },
-];
+const ProjectThumb = ({ project }: { project: ConstructionRecord }) => <RecordThumbnail src={project.image_url} fallbackSrc={MODULE_VISUALS.projects.src} alt="" />;
 
-const CHART_COLORS = [
-    "var(--chart-1)",
-    "var(--chart-2)",
-    "var(--chart-3)",
-    "var(--chart-4)",
-    "var(--chart-5)",
-];
+export default function ConstructionDashboard() {
+    const { tr } = useT();
+    const user = useSelector((state: IRootState) => state.auth.user);
+    const { loading, refresh, resource, projects, expenses, revenues, errors, currencies, currency, setCurrency } = useConstructionOverview();
+    const today = isoDate(new Date());
 
-function formatStatus(status?: string | null): string {
-    if (!status) return "Unspecified";
-    return status.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-}
+    const figures = useMemo(() => {
+        const [year, month] = today.split("-").map(Number);
+        const inCurrency = expenses.filter((row) => currencyOf(row) === currency);
+        const accepted = inCurrency.filter((row) => expenseGroup(row) !== "rejected");
+        const contracts = projects.filter((row) => currencyOf(row) === currency && row.status !== "cancelled");
+        const approved = accepted.filter((row) => expenseGroup(row) === "approved");
+        const pending = accepted.filter((row) => expenseGroup(row) === "pending");
+        return {
+            contracts, approved, pending,
+            revenue: periodTotals(revenues.filter((row) => currencyOf(row) === currency), "revenue_date"),
+            expense: periodTotals(accepted, "expense_date"),
+            months: monthlyFigures(inCurrency, [], isoDate(new Date(year, month - 6, 1)), today),
+            spending: projectFigures(projects, expenses, currency)
+                .filter((row) => row.approved + row.pending > 0)
+                .sort((a, b) => (b.used ?? 0) - (a.used ?? 0) || b.approved - a.approved)
+                .slice(0, 5),
+        };
+    }, [projects, expenses, revenues, currency, today]);
 
-function badgeTone(status?: string | null): "success" | "warning" | "danger" | "info" {
-    const s = (status || "").toLowerCase();
-    if (["active", "approved", "paid", "completed"].includes(s)) return "success";
-    if (["cancelled", "rejected", "terminated", "inactive"].includes(s)) return "danger";
-    if (["planning", "draft", "submitted"].includes(s)) return "info";
-    return "warning";
-}
+    const deadlines = useMemo(() => projects
+        .filter((row) => row.planned_end_date && !["completed", "cancelled"].includes(String(row.status)))
+        .sort((a, b) => String(a.planned_end_date).localeCompare(String(b.planned_end_date)))
+        .slice(0, 5), [projects]);
 
-function displayDate(value?: string | null): string {
-    return value ? value.slice(0, 10) : "—";
-}
+    const statuses = PROJECT_STATUSES
+        .map((status) => ({ ...status, label: statusLabel(status.key), value: projects.filter((row) => row.status === status.key).length }))
+        .filter((status) => status.value > 0);
 
-function displayAmount(value?: number | string | null, currency?: string | null): string {
-    const amount = Number(value);
-    if (!Number.isFinite(amount)) return "—";
-    return `${currency || "USD"} ${amount.toLocaleString(undefined, {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2,
-    })}`;
-}
+    const staff = resource("employees");
+    const staffStatuses = [...new Set(staff.rows.map((row) => String(row.status || "unspecified")))]
+        .map((status) => ({ status, count: staff.rows.filter((row) => String(row.status || "unspecified") === status).length }))
+        .sort((a, b) => b.count - a.count);
 
-function computeHint(key: ConstructionResourceKey, rows: ConstructionRecord[], total: number): string {
-    if (total === 0) return "No records yet";
-    if (key === "projects" || key === "employees") {
-        const activeCount = rows.filter((r) => String(r.status || "").toLowerCase() === "active").length;
-        return `${activeCount} active`;
-    }
-    if (key === "materials" || key === "warehouses" || key === "equipment") {
-        const activeCount = rows.filter((r) => Boolean(r.is_active ?? r.status === "available")).length;
-        return `${activeCount} active`;
-    }
-    if (key === "expenses") {
-        const thisMonth = new Date().toISOString().slice(0, 7);
-        const monthCount = rows.filter((r) => String(r.expense_date || "").startsWith(thisMonth)).length;
-        return `+${monthCount} this month`;
-    }
-    return `${total} in register`;
-}
-
-function buildStatusSegments(rows: ConstructionRecord[], orderedKeys?: string[]) {
-    const counts = new Map<string, number>();
-    if (orderedKeys) {
-        orderedKeys.forEach((k) => counts.set(k, 0));
-    }
-    rows.forEach((row) => {
-        const label = formatStatus(typeof row.status === "string" ? row.status : null);
-        counts.set(label, (counts.get(label) || 0) + 1);
-    });
-    return [...counts.entries()].filter(([, c]) => c > 0 || orderedKeys);
-}
-
-function StatusStackedCard({
-    title,
-    subtitle,
-    page,
-    loading,
-    orderedKeys,
-    emptyIcon: EmptyIcon,
-    emptyText,
-    emptyActionLabel,
-    emptyActionHref,
-}: {
-    title: string;
-    subtitle: string;
-    page: ConstructionOverview["resources"][ConstructionResourceKey] | undefined;
-    loading: boolean;
-    orderedKeys?: string[];
-    emptyIcon: LucideIcon;
-    emptyText: string;
-    emptyActionLabel: string;
-    emptyActionHref: string;
-}) {
-    const rows = page?.rows || [];
-    const total = rows.length;
-    const segments = buildStatusSegments(rows, orderedKeys);
+    const show = (key: ConstructionResourceKey) => resource(key).allowed && !resource(key).error;
+    const showProjects = show("projects");
+    const showExpenses = show("expenses");
+    const periods = (totals: PeriodTotals): Figure[] => [
+        { label: "Today", value: money(totals.today, currency), note: `${tr("Yesterday")}: ${money(totals.yesterday, currency)}` },
+        { label: "This week", value: money(totals.week, currency), note: `${tr("Last week")}: ${money(totals.lastWeek, currency)}` },
+        { label: "This month", value: money(totals.month, currency), note: `${tr("Last month")}: ${money(totals.lastMonth, currency)}` },
+    ];
+    const totals: Figure[] = [
+        ...(showProjects ? [{ tone: "primary" as const, icon: Wallet, label: "Contract Value", value: money(sumAmounts(figures.contracts, "contract_amount"), currency), note: counted(figures.contracts.length, "project") }] : []),
+        ...(showExpenses ? [
+            { tone: "teal" as const, icon: CircleCheck, label: "Approved Expenses", value: money(sumAmounts(figures.approved), currency), note: counted(figures.approved.length, "expense") },
+            { tone: "orange" as const, icon: Clock3, label: "Waiting for Approval", value: money(sumAmounts(figures.pending), currency), note: counted(figures.pending.length, "expense") },
+        ] : []),
+    ];
+    const waiting = expenses.filter((row) => expenseGroup(row) === "pending").length;
 
     return (
-        <article className="ce-card" aria-busy={loading}>
-            <div className="ce-card__head">
-                <div>
-                    <h2 className="ce-card__title">{title}</h2>
-                    <p className="ce-card__subtitle">{subtitle}</p>
-                </div>
-            </div>
+        <div className="ov-page ov-page--color">
+            <PageHead
+                title={`${tr("Welcome")}, ${user?.name || ""}`}
+                description={showExpenses && waiting ? `${waiting} ${waiting === 1 ? "expense is" : "expenses are"} waiting for approval` : "Here is what is happening across your projects"}
+                onRefresh={() => void refresh()}
+                beforeTools={<DateTimeNow />}
+            >
+                <CurrencySelect currencies={currencies} value={currency} onChange={setCurrency} />
+            </PageHead>
+            <OverviewErrors errors={errors} onRetry={() => void refresh()} />
 
-            {loading ? (
-                <>
-                    <div className="ce-skeleton ce-skeleton--bar" />
-                    <div className="ce-skeleton ce-skeleton--line" />
-                </>
-            ) : page?.error ? (
-                <div className="ce-empty">
-                    <p>Data unavailable for your account.</p>
+            {loading ? <OverviewLoading /> : <>
+                <CountStrip counts={COUNTS.filter(({ key }) => show(key)).map((item) => ({ ...item, value: resource(item.key).total.toLocaleString("en-US") }))} />
+                <div className="ov-panels">
+                    {show("revenues") && <FigurePanel tone="teal" icon={TrendingUp} title="Revenue" figures={periods(figures.revenue)} />}
+                    {showExpenses && <FigurePanel tone="orange" icon={TrendingDown} title="Expenses" figures={periods(figures.expense)} />}
                 </div>
-            ) : total === 0 ? (
-                <div className="ce-empty">
-                    <span className="ce-icon-tile">
-                        <EmptyIcon size={20} strokeWidth={1.75} />
-                    </span>
-                    <p>{emptyText}</p>
-                    <Link className="ce-btn ce-btn--secondary" to={emptyActionHref}>
-                        <Plus size={18} strokeWidth={1.75} /> {emptyActionLabel}
-                    </Link>
-                </div>
-            ) : (
-                <>
-                    <div className="ce-stacked-bar" role="img" aria-label={`${title} distribution`}>
-                        {segments
-                            .filter(([, count]) => count > 0)
-                            .map(([label, count], idx) => (
-                                <span
-                                    key={label}
-                                    className="ce-stacked-bar__seg"
-                                    style={{
-                                        width: `${(count / total) * 100}%`,
-                                        background: CHART_COLORS[idx % CHART_COLORS.length],
-                                    }}
-                                    title={`${label}: ${count}`}
-                                />
-                            ))}
-                    </div>
-                    <div className="ce-legend-list">
-                        {segments.map(([label, count], idx) => {
-                            const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-                            return (
-                                <div className="ce-legend-item" key={label}>
-                                    <span className="ce-legend-item__left">
-                                        <span
-                                            className="ce-legend-dot"
-                                            style={{ background: CHART_COLORS[idx % CHART_COLORS.length] }}
-                                        />
-                                        <span className="ce-legend-item__name">{label}</span>
-                                    </span>
-                                    <span className="ce-legend-item__val">
-                                        {count} ({pct}%)
-                                    </span>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </>
-            )}
-        </article>
-    );
-}
+                <FigurePanel figures={totals} />
 
-const BudgetTooltip = ({ active, payload, label }: any) => {
-    if (!active || !payload?.length) return null;
-    return (
-        <div className="ce-tooltip">
-            <strong>{label}</strong>
-            {payload.map((entry: any) => (
-                <div key={entry.dataKey}>
-                    {entry.name}: {Number(entry.value || 0).toLocaleString()}
+                <div className="ov-grid">
+                    {showExpenses && <OverviewCard className="ov-span-8" icon={ChartColumn} title="Expenses in the Last 6 Months" link={{ to: "/dashboard/analysis", label: "Open analysis" }}>
+                        <MonthlyChart data={figures.months} currency={currency} series={APPROVAL_SERIES} look="area" />
+                    </OverviewCard>}
+
+                    {showProjects && <OverviewCard className="ov-span-4" icon={Building2} title="Project Status">
+                        {!statuses.length ? <EmptyNote>No projects yet.</EmptyNote> : <DonutChart slices={statuses} total={String(projects.length)} caption="Projects" />}
+                    </OverviewCard>}
+
+                    {showProjects && <OverviewCard className="ov-span-4" icon={FolderKanban} title="Recent Projects" link={{ to: "/construction/projects" }}>
+                        {!projects.length ? <EmptyNote>No projects yet.</EmptyNote> : <ul className="ov-list">
+                            {newest(projects).map((project) => <li key={project.id}>
+                                <ProjectThumb project={project} />
+                                <div><Link to={`/construction/projects/${project.id}`}>{project.name}</Link><small>{money(amountOf(project.contract_amount), currencyOf(project))}</small></div>
+                                <StatusBadge value={statusLabel(project.status)} />
+                            </li>)}
+                        </ul>}
+                    </OverviewCard>}
+
+                    {showProjects && <OverviewCard className="ov-span-4" icon={CalendarClock} title="Next Deadlines" link={{ to: "/construction/projects" }}>
+                        {!deadlines.length ? <EmptyNote>No open project has an end date.</EmptyNote> : <ul className="ov-list">
+                            {deadlines.map((project) => {
+                                const days = daysUntil(String(project.planned_end_date), today);
+                                return <li key={project.id}>
+                                    <ProjectThumb project={project} />
+                                    <div><Link to={`/construction/projects/${project.id}`}>{project.name}</Link><small>{shortDate(project.planned_end_date)}</small></div>
+                                    <span className={`ov-days ${days < 0 ? "is-late" : days <= 30 ? "is-soon" : ""}`}>{deadlineText(days)}</span>
+                                </li>;
+                            })}
+                        </ul>}
+                    </OverviewCard>}
+
+                    {showExpenses && <OverviewCard className="ov-span-4" icon={Receipt} title="Recent Expenses" link={{ to: "/construction/construction-expenses" }}>
+                        {!expenses.length ? <EmptyNote>No expenses yet.</EmptyNote> : <ul className="ov-list">
+                            {newest(expenses).map((expense) => <li key={expense.id}>
+                                <div><b>{expense.description || expense.expense_no}</b><small>{shortDate(expense.expense_date)}</small></div>
+                                <div className="is-end"><b>{money(amountOf(expense.amount), currencyOf(expense))}</b><StatusBadge value={statusLabel(expense.status)} /></div>
+                            </li>)}
+                        </ul>}
+                    </OverviewCard>}
+
+                    {showProjects && showExpenses && <OverviewCard className="ov-span-8" icon={Wallet} title="Contract Used by Project" link={{ to: "/dashboard/analysis", label: "All projects" }}>
+                        {!figures.spending.length ? <EmptyNote>No project has expenses yet.</EmptyNote> : <BarRows items={figures.spending.map((row) => ({
+                            key: String(row.project.id),
+                            label: String(row.project.name),
+                            value: percent(row.used),
+                            share: row.used ?? 0,
+                            danger: (row.used ?? 0) > 100,
+                            note: `${money(row.approved, currency)} approved of ${money(row.contract, currency)}`,
+                        }))} />}
+                    </OverviewCard>}
+
+                    {show("employees") && <OverviewCard className="ov-span-4" icon={UserRoundCheck} title="Employees by Status" link={{ to: "/construction/employees" }}>
+                        {!staffStatuses.length ? <EmptyNote>No employees yet.</EmptyNote> : <BarRows items={staffStatuses.map(({ status, count }) => ({
+                            key: status, label: statusLabel(status), value: String(count), share: (count / staff.rows.length) * 100,
+                        }))} />}
+                    </OverviewCard>}
                 </div>
-            ))}
+            </>}
         </div>
     );
-};
-
-const ConstructionDashboard: React.FC = () => {
-    const [overview, setOverview] = useState<ConstructionOverview | null>(null);
-    const [loading, setLoading] = useState(true);
-
-    const fetchOverview = useCallback(async () => {
-        setLoading(true);
-        try {
-            const data = await loadConstructionOverview();
-            setOverview(data);
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        void fetchOverview();
-    }, [fetchOverview]);
-
-    const resource = (key: ConstructionResourceKey) => overview?.resources[key];
-    const projects = resource("projects");
-    const employees = resource("employees");
-    const expenses = resource("expenses");
-    const failures = overview?.errors || [];
-
-    const budgetVsSpent = useMemo(() => {
-        const projRows = projects?.rows || [];
-        const expRows = expenses?.rows || [];
-        const spentByProject = new Map<number, number>();
-        expRows.forEach((e) => {
-            const pid = Number(e.project_id);
-            const amt = Number(e.amount);
-            if (Number.isFinite(pid) && Number.isFinite(amt)) {
-                spentByProject.set(pid, (spentByProject.get(pid) || 0) + amt);
-            }
-        });
-        return projRows
-            .filter((p) => Number(p.contract_amount || 0) > 0 || (p.id && spentByProject.has(p.id)))
-            .slice(0, 6)
-            .map((p) => ({
-                name: String(p.reference || p.name || `#${p.id}`),
-                Budget: Number(p.contract_amount || 0),
-                Spent: p.id ? spentByProject.get(p.id) || 0 : 0,
-            }));
-    }, [projects?.rows, expenses?.rows]);
-
-    return (
-        <section className="ce-page">
-            <header className="ce-header">
-                <div className="ce-header__copy">
-                    <p className="ce-eyebrow">CONSTRUCTION ERP</p>
-                    <h1 className="ce-title">Dashboard</h1>
-                    <p className="ce-subtitle">
-                        Live totals and recent activity across projects, workforce, inventory and finance.
-                    </p>
-                </div>
-                <div className="ce-header__actions">
-                    <Link className="ce-btn ce-btn--secondary" to="/construction/construction-expenses">
-                        <Plus size={20} strokeWidth={1.75} /> New expense
-                    </Link>
-                    <Link className="ce-btn ce-btn--primary" to="/construction/projects">
-                        <Plus size={20} strokeWidth={1.75} /> Open projects
-                    </Link>
-                </div>
-            </header>
-
-            {failures.length > 0 && (
-                <div className="ce-banner-warn" role="status">
-                    <span>
-                        Some figures could not be loaded: {failures.join(", ")}. Check the related module permissions.
-                    </span>
-                    <button type="button" className="ce-btn ce-btn--secondary" onClick={() => void fetchOverview()}>
-                        <RefreshCw size={18} strokeWidth={1.75} /> Retry
-                    </button>
-                </div>
-            )}
-
-            {/* 4x2 KPI Strip */}
-            <div className="ce-kpi-grid" aria-busy={loading}>
-                {KPI_CARDS.map(({ key, label, href, Icon }) => {
-                    const page = resource(key);
-                    const total = page?.total || 0;
-                    const isZero = !loading && !page?.error && total === 0;
-                    return (
-                        <Link className="ce-kpi-card" to={href} key={key}>
-                            <div className="ce-kpi-card__head">
-                                <span className="ce-icon-tile">
-                                    <Icon size={20} strokeWidth={1.75} />
-                                </span>
-                                <span className="ce-kpi-card__label" title={label}>
-                                    {label}
-                                </span>
-                            </div>
-
-                            {loading ? (
-                                <div className="ce-skeleton ce-skeleton--num" />
-                            ) : (
-                                <strong className={`ce-kpi-card__value ${isZero ? "ce-kpi-card__value--zero" : ""}`}>
-                                    {page?.error ? "—" : total.toLocaleString()}
-                                </strong>
-                            )}
-
-                            <div className="ce-kpi-card__foot">
-                                {loading ? (
-                                    <div className="ce-skeleton ce-skeleton--line" />
-                                ) : isZero ? (
-                                    <>
-                                        <span className="ce-kpi-card__hint">No records yet</span>
-                                        <span className="ce-kpi-card__action">Add first record →</span>
-                                    </>
-                                ) : (
-                                    <span className="ce-kpi-card__hint">
-                                        {page?.error ? "Permission required" : computeHint(key, page?.rows || [], total)}
-                                    </span>
-                                )}
-                            </div>
-                        </Link>
-                    );
-                })}
-            </div>
-
-            {/* Row 2: 7 / 5 split */}
-            <div className="ce-grid-12">
-                <div className="ce-col-7">
-                    <StatusStackedCard
-                        title="Project status"
-                        subtitle="Distribution from the latest 100 project records"
-                        page={projects}
-                        loading={loading}
-                        orderedKeys={["Planning", "Active", "On Hold", "Completed"]}
-                        emptyIcon={Building2}
-                        emptyText="No projects yet"
-                        emptyActionLabel="Add project"
-                        emptyActionHref="/construction/projects"
-                    />
-                </div>
-                <div className="ce-col-5">
-                    <StatusStackedCard
-                        title="Workforce status"
-                        subtitle="Distribution from the latest 100 employee records"
-                        page={employees}
-                        loading={loading}
-                        emptyIcon={Users}
-                        emptyText="No employees yet"
-                        emptyActionLabel="Add employee"
-                        emptyActionHref="/construction/employees"
-                    />
-                </div>
-            </div>
-
-            {/* Row 3: Recent projects & Recent expenses */}
-            <div className="ce-grid-12">
-                <article className="ce-card ce-col-6" aria-busy={loading}>
-                    <div className="ce-card__head">
-                        <div>
-                            <h2 className="ce-card__title">Recent projects</h2>
-                            <p className="ce-card__subtitle">Latest projects by record ID</p>
-                        </div>
-                        <Link className="ce-link" to="/construction/projects">
-                            View all
-                        </Link>
-                    </div>
-
-                    {loading ? (
-                        <div className="ce-skeleton ce-skeleton--chart" />
-                    ) : projects?.error ? (
-                        <div className="ce-empty">
-                            <p>Project data unavailable.</p>
-                        </div>
-                    ) : !(projects?.rows || []).length ? (
-                        <div className="ce-empty">
-                            <span className="ce-icon-tile">
-                                <FolderKanban size={20} strokeWidth={1.75} />
-                            </span>
-                            <p>No projects available yet.</p>
-                            <Link className="ce-btn ce-btn--secondary" to="/construction/projects">
-                                <Plus size={18} strokeWidth={1.75} /> Add project
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="ce-table-scroll">
-                            <table className="ce-table">
-                                <thead>
-                                    <tr>
-                                        <th>Project</th>
-                                        <th>Client</th>
-                                        <th>Status</th>
-                                        <th className="is-right">Contract</th>
-                                        <th>End date</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {(projects?.rows || []).slice(0, 5).map((project) => (
-                                        <tr key={project.id}>
-                                            <td>
-                                                <span className="ce-cell-main">
-                                                    {project.name || project.reference || `Project ${project.id || ""}`}
-                                                </span>
-                                                <span className="ce-cell-sub">{project.reference || "—"}</span>
-                                            </td>
-                                            <td>{project.client_name || "—"}</td>
-                                            <td>
-                                                <span className={`ce-badge ce-badge--${badgeTone(project.status)}`}>
-                                                    {formatStatus(project.status)}
-                                                </span>
-                                            </td>
-                                            <td className="is-right">
-                                                {displayAmount(project.contract_amount, project.currency_code)}
-                                            </td>
-                                            <td>{displayDate(project.planned_end_date)}</td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </article>
-
-                <article className="ce-card ce-col-6" aria-busy={loading}>
-                    <div className="ce-card__head">
-                        <div>
-                            <h2 className="ce-card__title">Recent expenses</h2>
-                            <p className="ce-card__subtitle">Latest recorded expense vouchers</p>
-                        </div>
-                        <Link className="ce-link" to="/construction/construction-expenses">
-                            View all
-                        </Link>
-                    </div>
-
-                    {loading ? (
-                        <div className="ce-skeleton ce-skeleton--chart" />
-                    ) : expenses?.error ? (
-                        <div className="ce-empty">
-                            <p>Expense data unavailable.</p>
-                        </div>
-                    ) : !(expenses?.rows || []).length ? (
-                        <div className="ce-empty">
-                            <span className="ce-icon-tile">
-                                <Receipt size={20} strokeWidth={1.75} />
-                            </span>
-                            <p>No expenses available yet.</p>
-                            <Link className="ce-btn ce-btn--secondary" to="/construction/construction-expenses">
-                                <Plus size={18} strokeWidth={1.75} /> New expense
-                            </Link>
-                        </div>
-                    ) : (
-                        <div className="ce-table-scroll">
-                            <table className="ce-table">
-                                <thead>
-                                    <tr>
-                                        <th>Expense</th>
-                                        <th className="is-right">Amount</th>
-                                        <th>Date</th>
-                                        <th>Status</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {(expenses?.rows || []).slice(0, 5).map((expense) => (
-                                        <tr key={expense.id}>
-                                            <td>
-                                                <span className="ce-cell-main">
-                                                    {expense.description || expense.expense_no || `Expense ${expense.id || ""}`}
-                                                </span>
-                                                <span className="ce-cell-sub">{expense.expense_no || "—"}</span>
-                                            </td>
-                                            <td className="is-right">
-                                                {displayAmount(expense.amount, expense.currency_code)}
-                                            </td>
-                                            <td>{displayDate(expense.expense_date)}</td>
-                                            <td>
-                                                <span className={`ce-badge ce-badge--${badgeTone(expense.status)}`}>
-                                                    {formatStatus(expense.status)}
-                                                </span>
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
-                    )}
-                </article>
-            </div>
-
-            {/* Row 4: Budget vs Spent per project */}
-            <article className="ce-card ce-card--chart" aria-busy={loading}>
-                <div className="ce-card__head">
-                    <div>
-                        <h2 className="ce-card__title">Budget vs spent</h2>
-                        <p className="ce-card__subtitle">Contract allocation compared to recorded expenses per project</p>
-                    </div>
-                    <Link className="ce-link" to="/dashboard/analysis">
-                        Open analysis
-                    </Link>
-                </div>
-
-                {loading ? (
-                    <div className="ce-skeleton ce-skeleton--chart" />
-                ) : budgetVsSpent.length === 0 ? (
-                    <div className="ce-empty">
-                        <span className="ce-icon-tile">
-                            <Building2 size={20} strokeWidth={1.75} />
-                        </span>
-                        <p>Add a project contract amount or expense to compare budget vs spent.</p>
-                    </div>
-                ) : (
-                    <div className="ce-chart-wrap">
-                        <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={budgetVsSpent} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-                                <CartesianGrid stroke="var(--border)" strokeDasharray="3 3" vertical={false} />
-                                <XAxis dataKey="name" tick={{ fill: "var(--text-muted)", fontSize: 12 }} stroke="var(--border)" />
-                                <YAxis tick={{ fill: "var(--text-muted)", fontSize: 12 }} stroke="var(--border)" />
-                                <Tooltip content={<BudgetTooltip />} />
-                                <Legend wrapperStyle={{ fontSize: 12, color: "var(--text-muted)" }} />
-                                <Bar dataKey="Budget" name="Contract / Budget" fill="var(--chart-1)" radius={[6, 6, 0, 0]} />
-                                <Bar dataKey="Spent" name="Spent" fill="var(--chart-2)" radius={[6, 6, 0, 0]} />
-                            </BarChart>
-                        </ResponsiveContainer>
-                    </div>
-                )}
-            </article>
-        </section>
-    );
-};
-
-export default ConstructionDashboard;
+}

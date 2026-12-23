@@ -1,15 +1,26 @@
-import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
-import { useSelector } from "react-redux";
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { toast } from "sonner";
 import axiosInstance from "../utils/axios";
-import type { IRootState } from "../store";
 import Avatar from "../components/Avatar";
-import DatePicker from "../components/DatePicker";
+import DatePicker, { isoDate } from "../components/DatePicker";
 import Icon, { type IconName } from "../components/Icon";
 import Modal from "../components/Modal";
-import { ImageUploadField, ImageUploadValue, MODULE_VISUALS, RecordThumbnail, resolveResourceVisualKey } from "../components/ModuleVisual";
+import ModuleTabs, { ACCOUNTS_TABS, type ModuleTab } from "../components/ModuleTabs";
+import { MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
+import PayModal, { type PaymentFields } from "../components/PayModal";
 import SearchSelect from "../components/SearchSelect";
+import TableEntries from "../components/TableEntries";
+import TableFilters, { ACTIVE_OPTIONS, type FilterOption, type FilterSelect, type FilterValues } from "../components/TableFilters";
+import { WhoCell } from "../components/whoColumn";
+import { usePaymentMethods } from "../hooks/usePaymentMethods";
 import { usePermission } from "../hooks/usePermission";
+import { currencySign, money } from "../lib/constructionFigures";
+import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
+import { loadAllRecords } from "../services/constructionOverview";
+import { currencyChoices } from "../utils/currencies";
+import { METHOD_TYPES, methodTypeLabel } from "../utils/paymentMethods";
+import { SALARY_TYPES, salaryTypeLabel } from "../utils/salaries";
 import "./construction-resource-people.css";
 
 type Field = {
@@ -18,37 +29,37 @@ type Field = {
     type?: "text" | "number" | "date" | "email" | "checkbox" | "select";
     required?: boolean;
     placeholder?: string;
-    options?: { label: string; value: string }[];
+    options?: { label: string; value: string; image?: string }[];
+    /** New records start with today's date. */
+    defaultToday?: boolean;
+    /** Keep a long text field to one column so two fit on a row. */
+    half?: boolean;
+};
+
+const dateText = (value: unknown): string => {
+    const date = value ? new Date(String(value)) : null;
+    return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "";
 };
 
 const placeholderForField = (field: Field): string => {
     if (field.placeholder) return field.placeholder;
     const k = field.key.toLowerCase();
     const l = field.label.toLowerCase();
-    if (k === "employee_no") return "e.g. EMP-001";
-    if (k === "first_name") return "e.g. Ahmed";
-    if (k === "last_name") return "e.g. Hassan";
-    if (k === "supplier_code") return "e.g. SUP-001";
-    if (k === "customer_code") return "e.g. CUS-001";
-    if (k === "asset_no") return "e.g. EQP-001";
-    if (k === "expense_no") return "e.g. EXP-001";
-    if (k === "reference") return "e.g. PRJ-001";
-    if (k === "code") return "e.g. CODE-001";
-    if (k === "currency_code") return "e.g. USD";
+    if (k === "full_name") return "e.g. Ahmed Hassan Ali";
     if (k === "unit") return "e.g. Bag, Ton, Piece";
     if (k === "account_type") return "asset, liability, equity, revenue, or expense";
     if (k === "normal_balance") return "debit or credit";
     if (k === "bank_name") return "e.g. Premier Bank";
     if (k === "account_name") return "e.g. Main Operating Account";
     if (k === "account_number") return "e.g. 0012345678";
-    if (k === "tax_number" || k === "registration_no") return "e.g. REG-10293";
+    if (k === "registration_no") return "e.g. REG-10293";
     if (k === "serial_no") return "e.g. SN-88412";
     if (k === "location") return "e.g. Mogadishu — Hodan";
     if (k === "contact_name") return "e.g. Mohamed Ali";
     if (k === "category") return "e.g. Heavy Machinery";
     if (k === "title") return "e.g. Site Engineer";
     if (field.type === "email" || k === "email") return "e.g. name@company.com";
-    if (k === "phone") return "e.g. +252 61 234 5678";
+    if (k === "phone" || k === "contact_phone") return "e.g. +252 61 234 5678";
     if (field.type === "date") return `Select ${l}`;
     if (k.endsWith("_id")) return `Enter ${l}`;
     if (field.type === "number") return "e.g. 0.00";
@@ -63,65 +74,84 @@ type ResourceDefinition = {
     archive?: boolean;
 };
 
+const EMPLOYEE_COLUMNS = ["employee_no", "first_name", "position_id", "phone", "department_id", "hire_date", "salary_amount", "status"];
+const DEPARTMENT_COLUMNS = ["name", "head", "members", "total_members", "created_at", "is_active"];
+// Everything else gets its code, reference or number from the server.
+const WITHOUT_CODE = ["positions", "fiscal-periods", "payroll-periods"];
+
+const CUSTOMER_TYPES = [{ label: "Company", value: "company" }, { label: "Person", value: "person" }];
+
 const RESOURCES: Record<string, ResourceDefinition> = {
-    departments: { title: "Departments", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["name", "code", "is_active", "created_at"] },
-    projects: { title: "Projects", fields: [{ key: "reference", label: "Project reference", required: true }, { key: "name", label: "Project name", required: true }, { key: "client_name", label: "Client" }, { key: "location", label: "Location" }, { key: "planned_start_date", label: "Planned start", type: "date" }, { key: "planned_end_date", label: "Planned end", type: "date" }, { key: "contract_amount", label: "Contract amount", type: "number" }, { key: "currency_code", label: "Currency" }, { key: "manager_user_id", label: "Manager user ID", type: "number" }, { key: "description", label: "Description" }], columns: ["reference", "name", "client_name", "status", "planned_start_date"], archive: true },
-    "work-categories": { title: "Work categories", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
-    "material-categories": { title: "Material categories", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }], columns: ["code", "name"] },
-    materials: { title: "Materials", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "unit", label: "Unit", required: true }, { key: "material_category_id", label: "Category", type: "select" }, { key: "reorder_level", label: "Reorder level", type: "number" }, { key: "default_unit_cost", label: "Default unit cost", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "unit", "reorder_level", "is_active"], archive: true },
-    positions: { title: "Positions", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department", type: "select" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
-    employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "employee_no", label: "Employee number", required: true }, { key: "first_name", label: "First name", required: true }, { key: "last_name", label: "Last name", required: true }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "department_id", label: "Department", type: "select" }, { key: "position_id", label: "Designation", type: "select" }, { key: "hire_date", label: "Hire date", type: "date" }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"], archive: true },
-    suppliers: { title: "Suppliers", fields: [{ key: "supplier_code", label: "Supplier code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "tax_number", label: "Tax number" }, { key: "address", label: "Address" }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
-    customers: { title: "Customers", fields: [{ key: "customer_code", label: "Customer code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "tax_number", label: "Tax number" }, { key: "address", label: "Address" }], columns: ["customer_code", "name", "contact_name", "phone", "status"], archive: true },
-    warehouses: { title: "Warehouses", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
-    equipment: { title: "Equipment", fields: [{ key: "asset_no", label: "Asset number", required: true }, { key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "status"], archive: true },
-    subcontractors: { title: "Subcontractors", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "registration_no", label: "Registration number" }], columns: ["code", "name", "contact_name", "phone", "status"] },
-    "chart-of-accounts": { title: "Chart of accounts", fields: [{ key: "code", label: "Account code", required: true }, { key: "name", label: "Name", required: true }, { key: "account_type", label: "Type", required: true }, { key: "normal_balance", label: "Normal balance" }, { key: "is_control_account", label: "Control account", type: "checkbox" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "account_type", "normal_balance"] },
-    "cash-accounts": { title: "Cash accounts", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "currency_code", label: "Currency" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "currency_code", "opening_balance", "is_active"] },
-    "bank-accounts": { title: "Bank accounts", fields: [{ key: "code", label: "Code", required: true }, { key: "bank_name", label: "Bank", required: true }, { key: "account_name", label: "Account name", required: true }, { key: "account_number", label: "Account number" }, { key: "currency_code", label: "Currency" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "bank_name", "account_name", "account_number"] },
-    "expense-categories": { title: "Expense categories", fields: [{ key: "code", label: "Code", required: true }, { key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
-    "construction-expenses": { title: "Project expenses", fields: [{ key: "expense_no", label: "Expense number", required: true }, { key: "description", label: "Description", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency" }, { key: "expense_date", label: "Expense date", type: "date", required: true }], columns: ["expense_no", "description", "project_id", "amount", "expense_date", "status"] },
+    departments: { title: "Departments", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["name", "code", "is_active", "created_at"] },
+    projects: { title: "Projects", fields: [{ key: "name", label: "Project name", required: true }, { key: "location", label: "Location" }, { key: "planned_start_date", label: "Planned start", type: "date" }, { key: "planned_end_date", label: "Planned end", type: "date" }, { key: "contract_amount", label: "Contract amount", type: "number" }, { key: "currency_code", label: "Currency", type: "select" }, { key: "manager_user_id", label: "Manager user ID", type: "number" }, { key: "description", label: "Description" }], columns: ["reference", "name", "client_name", "status", "planned_start_date"], archive: true },
+    "work-categories": { title: "Work categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
+    "material-categories": { title: "Material categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }], columns: ["code", "name"] },
+    materials: { title: "Materials", fields: [{ key: "name", label: "Name", required: true }, { key: "unit", label: "Unit", required: true }, { key: "material_category_id", label: "Category", type: "select" }, { key: "reorder_level", label: "Reorder level", type: "number" }, { key: "default_unit_cost", label: "Default unit cost", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "unit", "reorder_level", "is_active"], archive: true },
+    positions: { title: "Titles", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department", type: "select" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
+    employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "full_name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "department_id", label: "Department", type: "select", required: true }, { key: "position_id", label: "Title", type: "select" }, { key: "hire_date", label: "Hire date", type: "date", required: true, defaultToday: true }, { key: "salary_type", label: "Salary type", type: "select", required: true, options: [{ label: "Select salary type", value: "" }, ...SALARY_TYPES] }, { key: "salary_amount", label: "Salary ($)", type: "number", required: true, placeholder: "e.g. 300" }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: EMPLOYEE_COLUMNS, archive: true },
+    suppliers: { title: "Suppliers", fields: [{ key: "name", label: "Name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "address", label: "Address", half: true }, { key: "notes", label: "Notes", half: true }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
+    customers: { title: "Customers", fields: [{ key: "customer_type", label: "Customer type", type: "select", required: true, options: CUSTOMER_TYPES }, { key: "name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact name", required: true }, { key: "contact_phone", label: "Contact phone", required: true }, { key: "register_date", label: "Register date", type: "date", required: true, defaultToday: true }], columns: ["customer_code", "name", "customer_type", "phone", "contact_name", "contact_phone", "register_date"], archive: true },
+    warehouses: { title: "Warehouses", fields: [{ key: "name", label: "Name", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
+    equipment: { title: "Equipment", fields: [{ key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "status"], archive: true },
+    subcontractors: { title: "Subcontractors", fields: [{ key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "registration_no", label: "Registration number" }], columns: ["code", "name", "contact_name", "phone", "status"] },
+    "payment-methods": { title: "Payment Methods", description: "The ways your company pays and gets paid", fields: [{ key: "name", label: "Name", required: true, placeholder: "e.g. EVC Plus" }, { key: "method_type", label: "Type", type: "select", required: true, options: METHOD_TYPES }, { key: "account_number", label: "Account or phone number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "method_type", "account_number", "is_active"], archive: true },
+    "chart-of-accounts": { title: "Chart of accounts", fields: [{ key: "name", label: "Name", required: true }, { key: "account_type", label: "Type", required: true }, { key: "normal_balance", label: "Normal balance" }, { key: "is_control_account", label: "Control account", type: "checkbox" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "account_type", "normal_balance"] },
+    "cash-accounts": { title: "Cash accounts", fields: [{ key: "name", label: "Name", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "currency_code", "opening_balance", "is_active"] },
+    "bank-accounts": { title: "Bank accounts", fields: [{ key: "bank_name", label: "Bank", required: true }, { key: "account_name", label: "Account name", required: true }, { key: "account_number", label: "Account number" }, { key: "currency_code", label: "Currency", type: "select" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "bank_name", "account_name", "account_number"] },
+    "expense-categories": { title: "Expense categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
+    "construction-expenses": { title: "Project expenses", fields: [{ key: "description", label: "Description", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "project_section_id", label: "Project section", type: "select" }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "expense_date", label: "Expense date", type: "date", required: true }], columns: ["expense_no", "description", "project_id", "amount", "expense_date", "status"] },
+    revenues: { title: "Revenues", description: "Money received from customers for their projects", fields: [{ key: "project_id", label: "Project", type: "select", required: true }, { key: "revenue_date", label: "Date received", type: "date", required: true, defaultToday: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "payment_method_id", label: "Payment method", type: "select", required: true }, { key: "notes", label: "Notes" }], columns: ["revenue_no", "project_id", "client_name", "amount", "payment_method", "revenue_date"], archive: true },
     "fiscal-periods": { title: "Fiscal periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }], columns: ["name", "start_date", "end_date", "status"] },
     "payroll-periods": { title: "Payroll periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }, { key: "payment_date", label: "Payment date", type: "date" }], columns: ["name", "start_date", "end_date", "status"] },
 };
 
-const ACCOUNTS_TABS: { label: string; path: string; icon: IconName }[] = [
-    { label: "Chart of Accounts", path: "/construction/chart-of-accounts", icon: "book" },
-    { label: "Cash Accounts", path: "/construction/cash-accounts", icon: "money" },
-    { label: "Bank Accounts", path: "/construction/bank-accounts", icon: "wallet" },
-    { label: "Fiscal Periods", path: "/construction/fiscal-periods", icon: "calendar" },
-];
+/** What the date filter goes by; other lists go by the day the record was added. */
+const DATE_LABELS: Record<string, string> = {
+    employees: "Hire date",
+    customers: "Register date",
+    equipment: "Purchase date",
+    "construction-expenses": "Expense date",
+    revenues: "Date received",
+    "fiscal-periods": "Start date",
+};
 
-const EXPENSE_TABS: { label: string; path: string; icon: IconName }[] = [
+const words = (...values: string[]): FilterOption[] => values.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ") }));
+const STATUSES: Record<string, FilterOption[]> = {
+    employees: words("active", "inactive", "on_leave", "terminated"),
+    suppliers: words("active", "inactive"),
+    subcontractors: words("active", "inactive"),
+    equipment: words("available", "in_use", "maintenance", "retired"),
+    "construction-expenses": words("pending", "approved", "rejected", "partially_paid", "paid"),
+    "fiscal-periods": words("open", "closed"),
+};
+
+const EXPENSE_TABS: ModuleTab[] = [
     { label: "Project Expenses", path: "/construction/construction-expenses", icon: "receipt" },
     { label: "Expense Categories", path: "/construction/expense-categories", icon: "filter" },
 ];
 
-const PAYROLL_TABS: { label: string; path: string; icon: IconName }[] = [
+const PAYROLL_TABS: ModuleTab[] = [
     { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "calendar" },
 ];
 
-const EMPLOYEE_TABS: { label: string; path: string; icon: IconName; permission?: string }[] = [
+const EMPLOYEE_TABS: ModuleTab[] = [
     { label: "Employees", path: "/construction/employees", icon: "users", permission: "view employees" },
     { label: "Departments", path: "/construction/departments", icon: "building", permission: "view departments" },
-    { label: "Positions", path: "/construction/positions", icon: "award", permission: "view positions" },
+    { label: "Titles", path: "/construction/positions", icon: "award", permission: "view positions" },
 ];
 
-const GROUP_TABS: Record<string, { label: string; path: string; icon: IconName; permission?: string }[]> = {
+const GROUP_TABS: Record<string, ModuleTab[]> = {
     employees: EMPLOYEE_TABS,
     departments: EMPLOYEE_TABS,
     positions: EMPLOYEE_TABS,
-    "chart-of-accounts": ACCOUNTS_TABS,
-    "cash-accounts": ACCOUNTS_TABS,
-    "bank-accounts": ACCOUNTS_TABS,
-    "fiscal-periods": ACCOUNTS_TABS,
+    "payment-methods": ACCOUNTS_TABS,
     "construction-expenses": EXPENSE_TABS,
     "expense-categories": EXPENSE_TABS,
     "payroll-periods": PAYROLL_TABS,
 };
 
 const emptyForm = (fields: Field[]): Record<string, string | boolean> =>
-    Object.fromEntries(fields.map((field) => [field.key, field.type === "checkbox" ? true : field.type === "select" ? field.options?.[0]?.value || "" : ""]));
+    Object.fromEntries(fields.map((field) => [field.key, field.type === "checkbox" ? true : field.defaultToday ? isoDate(new Date()) : field.type === "select" ? field.options?.[0]?.value || "" : ""]));
 
 const errorMessage = (error: unknown): string => {
     if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
@@ -139,7 +169,6 @@ const responseRows = (response: unknown): ResourceRow[] => {
 };
 
 const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) => {
-    const activeUser = useSelector((state: IRootState) => state.auth.user);
     const { hasPermission } = usePermission();
     const navigate = useNavigate();
     const definition = RESOURCES[resource];
@@ -162,9 +191,15 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [form, setForm] = useState<Record<string, string | boolean>>({});
     const [editingId, setEditingId] = useState<number | null>(null);
     const [search, setSearch] = useState("");
-    const [statusFilter, setStatusFilter] = useState("");
-    const [designationFilter, setDesignationFilter] = useState("");
+    const [picked, setPicked] = useState<FilterValues>({});
     const [page, setPage] = useState(1);
+    /** The customer filter lives in the address, so a refresh or the back button keeps it. Empty means all. */
+    const [searchParams, setSearchParams] = useSearchParams();
+    const isCustomers = resource === "customers";
+    const customerType = isCustomers ? CUSTOMER_TYPES.find((type) => type.value === searchParams.get("type"))?.value ?? "" : "";
+    const latestLoad = useRef(0);
+    /** Bumped after each change so the employee cards and dropdown lists stay current. */
+    const [changes, setChanges] = useState(0);
     const [perPage, setPerPage] = useState(10);
     const [totalRows, setTotalRows] = useState(0);
     const [selected, setSelected] = useState<Set<number>>(new Set());
@@ -174,19 +209,44 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
-    const [imageUpload, setImageUpload] = useState<ImageUploadValue>({ preview: "", file: null, removed: false });
     const [archiveTarget, setArchiveTarget] = useState<ResourceRow | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState("");
+    const [decision, setDecision] = useState<{ row: ResourceRow; value: "approved" | "rejected" } | null>(null);
+    const [decisionReason, setDecisionReason] = useState("");
+    const [decisionError, setDecisionError] = useState("");
+    const [deciding, setDeciding] = useState(false);
+
+    const [payTarget, setPayTarget] = useState<ResourceRow | null>(null);
+    const [payAmount, setPayAmount] = useState("");
+    const paymentMethods = usePaymentMethods(resource === "revenues");
+
+    const [projectSections, setProjectSections] = useState<ResourceRow[]>([]);
+    const expenseProjectId = resource === "construction-expenses" && formOpen ? String(form.project_id ?? "") : "";
 
     const endpoint = useMemo(() => `/construction/${resource}`, [resource]);
 
     useEffect(() => {
+        setProjectSections([]);
+        if (!expenseProjectId) return;
+        let current = true;
+        axiosInstance.get(`/construction/projects/${expenseProjectId}/breakdown`)
+            .then((res) => { if (current) setProjectSections(res.data?.data?.sections ?? []); })
+            .catch((err: unknown) => { if (current) setError(errorMessage(err)); });
+        return () => { current = false; };
+    }, [expenseProjectId]);
+
+    useEffect(() => {
         setRows([]);
         setPage(1);
+        setPicked({});
         setSelected(new Set());
         setDisplayMode("list");
     }, [resource]);
+    useEffect(() => {
+        setPage(1);
+        setSelected(new Set());
+    }, [customerType]);
 
     useEffect(() => {
         let current = true;
@@ -229,7 +289,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             void axiosInstance.get("/construction/material-categories", { params: { per_page: 100 } })
                 .then((res) => { if (current) setRelatedRows({ ...emptyState, materialCategories: responseRows(res) }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
-        } else if (resource === "warehouses") {
+        } else if (resource === "warehouses" || resource === "revenues") {
             void axiosInstance.get("/construction/projects", { params: { per_page: 100 } })
                 .then((res) => { if (current) setRelatedRows({ ...emptyState, projects: responseRows(res) }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
@@ -253,29 +313,36 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
 
         return () => { current = false; };
-    }, [resource]);
+    }, [resource, changes]);
+
+    const filters = useMemo(() => ({
+        search: search || undefined,
+        customer_type: customerType || undefined,
+        ...Object.fromEntries(Object.entries(picked).filter(([, value]) => value)),
+    }), [search, picked, customerType]);
 
     const loadRows = useCallback(async () => {
         if (!definition) return;
+        const load = ++latestLoad.current;
         setLoading(true);
         setError("");
         try {
-            const statusKey = resource === "departments" ? "is_active" : "status";
-            const response = await axiosInstance.get(endpoint, { params: { per_page: perPage, page, search: search || undefined, [statusKey]: statusFilter || undefined, position_id: resource === "employees" ? designationFilter || undefined : undefined } });
+            const response = await axiosInstance.get(endpoint, { params: { ...filters, per_page: perPage, page } });
             const resultRows = Array.isArray(response.data?.data) ? response.data.data : [];
+            if (load !== latestLoad.current) return; // a newer filter or search has taken over
             setRows(resultRows);
             setTotalRows(Number(response.data?.total ?? resultRows.length));
         } catch (requestError) {
-            setError(errorMessage(requestError));
+            if (load === latestLoad.current) setError(errorMessage(requestError));
         } finally {
-            setLoading(false);
+            if (load === latestLoad.current) setLoading(false);
         }
-    }, [definition, endpoint, search, page, perPage, resource, statusFilter, designationFilter]);
+    }, [definition, endpoint, filters, page, perPage]);
 
     useEffect(() => {
         void loadRows();
     }, [loadRows]);
-    useEffect(() => { setPage(1); }, [search, perPage, statusFilter, designationFilter]);
+    useEffect(() => { setPage(1); }, [search, perPage, picked]);
 
     if (!definition) return <section className="card"><h1>Unknown construction module</h1></section>;
 
@@ -284,14 +351,27 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         if ((resource === "employees" || resource === "positions") && field.key === "department_id") {
             return { ...field, options: [{ label: "Select department", value: "" }, ...relatedRows.departments.map((row) => ({ label: String(row.name ?? ""), value: String(row.id) }))] };
         }
+        if (resource === "customers" && field.key === "name") {
+            return form.customer_type === "person" ? field : { ...field, label: "Company name", placeholder: "e.g. Hodan Trading Company" };
+        }
         if (resource === "employees" && field.key === "position_id") {
-            return { ...field, options: [{ label: "Select designation", value: "" }, ...relatedRows.positions.map((row) => ({ label: String(row.title ?? ""), value: String(row.id) }))] };
+            return { ...field, options: [{ label: "Select title", value: "" }, ...relatedRows.positions.map((row) => ({ label: String(row.title ?? ""), value: String(row.id) }))] };
         }
         if (resource === "materials" && field.key === "material_category_id") {
             return { ...field, options: [{ label: "Select category", value: "" }, ...relatedRows.materialCategories.map((row) => ({ label: `${row.code ? `${row.code} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
         }
-        if ((resource === "warehouses" || resource === "construction-expenses") && field.key === "project_id") {
+        if (["warehouses", "construction-expenses", "revenues"].includes(resource) && field.key === "project_id") {
             return { ...field, options: [{ label: "Select project", value: "" }, ...relatedRows.projects.map((row) => ({ label: `${row.reference ? `${row.reference} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
+        }
+        if (resource === "revenues" && field.key === "payment_method_id") {
+            const kept = editingId !== null && form.payment_method_id && !paymentMethods.some((method) => method.value === form.payment_method_id);
+            return { ...field, options: [{ label: "Select payment method", value: "" }, ...paymentMethods, ...(kept ? [{ label: String(rows.find((row) => Number(row.id) === editingId)?.payment_method ?? "Inactive method"), value: String(form.payment_method_id) }] : [])] };
+        }
+        if (field.key === "currency_code") {
+            return { ...field, options: currencyChoices(form.currency_code) };
+        }
+        if (field.key === "project_section_id") {
+            return { ...field, options: [{ label: form.project_id ? "No section" : "Select a project first", value: "" }, ...projectSections.map((row) => ({ label: String(row.name ?? ""), value: String(row.id) }))] };
         }
         if (resource === "construction-expenses" && field.key === "expense_category_id") {
             return { ...field, options: [{ label: "Select expense category", value: "" }, ...relatedRows.expenseCategories.map((row) => ({ label: `${row.code ? `${row.code} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
@@ -299,14 +379,17 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         return field;
     });
 
-    const supportsImage = ["employees", "departments", "customers", "suppliers", "subcontractors", "equipment", "materials", "warehouses"].includes(resource);
-    const moduleVisualKey = resolveResourceVisualKey(resource);
-    const fallbackImageSrc = moduleVisualKey ? MODULE_VISUALS[moduleVisualKey].src : MODULE_VISUALS.projects.src;
+    // Mirrors the API: approval locks what was charged and where, but an empty section can still be filled in once.
+    const editingRow = editingId === null ? undefined : rows.find((row) => Number(row.id) === editingId);
+    const approvedExpense = resource === "construction-expenses" && ["approved", "partially_paid", "paid"].includes(String(editingRow?.status));
+    const isLocked = (key: string) => approvedExpense
+        && (["project_id", "amount", "currency_code"].includes(key) || (key === "project_section_id" && editingRow?.project_section_id != null));
+
+    const showCustomers = (type: string) => setSearchParams(type ? { type } : {}, { replace: true });
 
     const openCreate = () => {
         setEditingId(null);
-        setForm(emptyForm(formFields));
-        setImageUpload({ preview: "", file: null, removed: false });
+        setForm({ ...emptyForm(formFields), ...(isCustomers ? { customer_type: customerType || "company" } : {}) });
         setFormOpen(true);
         setError("");
     };
@@ -317,18 +400,18 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             const value = row[field.key];
             return [field.key, field.type === "checkbox" ? Boolean(value) : value == null ? "" : String(value)];
         })));
-        const existingPhoto = row.avatar_url ?? row.photo_url ?? row.image_url ?? row.profile_image ?? row.cover_image_url;
-        setImageUpload({
-            preview: typeof existingPhoto === "string" ? existingPhoto : "",
-            file: null,
-            removed: false,
-        });
         setFormOpen(true);
         setError("");
     };
 
     const save = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault();
+        // The date picker and dropdown are not native inputs, so the browser cannot enforce "required" on them.
+        const missing = formFields.find((field) => field.required && (field.type === "select" || field.type === "date") && !form[field.key]);
+        if (missing) {
+            setError(`${missing.label} is required.`);
+            return;
+        }
         setSaving(true);
         setError("");
         const payload: Record<string, unknown> = Object.fromEntries(Object.entries(form).map(([key, value]) => {
@@ -338,31 +421,19 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             }
             return [key, field?.type === "number" ? (value === "" ? null : Number(value)) : value === "" ? null : value];
         }));
-        if (resource === "employees" && editingId === null && activeUser?.id) {
-            payload.user_id = activeUser.id;
-        }
         try {
-            let savedId = editingId;
             if (editingId === null) {
-                const res = await axiosInstance.post(endpoint, payload);
-                const createdId = Number(res?.data?.data?.id);
-                if (Number.isFinite(createdId) && createdId > 0) savedId = createdId;
+                await axiosInstance.post(endpoint, payload);
             } else {
                 await axiosInstance.patch(`${endpoint}/${editingId}`, payload);
             }
-            if (supportsImage && savedId !== null) {
-                if (imageUpload.file) {
-                    const imgForm = new FormData();
-                    imgForm.append("image", imageUpload.file);
-                    await axiosInstance.post(`${endpoint}/${savedId}/image`, imgForm, {
-                        headers: { "Content-Type": "multipart/form-data" },
-                    });
-                } else if (imageUpload.removed) {
-                    await axiosInstance.delete(`${endpoint}/${savedId}/image`);
-                }
-            }
             setFormOpen(false);
-            await loadRows();
+            setChanges((count) => count + 1);
+            if (customerType && form.customer_type !== customerType) {
+                showCustomers(""); // the saved customer is outside the filter, so show all; that reloads the list
+            } else {
+                await loadRows();
+            }
         } catch (requestError) {
             setError(errorMessage(requestError));
         } finally {
@@ -377,6 +448,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         try {
             await axiosInstance.delete(`${endpoint}/${Number(archiveTarget.id)}`);
             setArchiveTarget(null);
+            setChanges((count) => count + 1);
             await loadRows();
         } catch (requestError) {
             setArchiveError(errorMessage(requestError));
@@ -385,12 +457,73 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
     };
 
+    const openDecision = (row: ResourceRow, value: "approved" | "rejected") => {
+        setDecision({ row, value });
+        setDecisionReason("");
+        setDecisionError("");
+    };
+
+    const decide = async () => {
+        if (!decision) return;
+        setDeciding(true);
+        setDecisionError("");
+        try {
+            await axiosInstance.post(`${endpoint}/${Number(decision.row.id)}/decision`, {
+                decision: decision.value,
+                reason: decisionReason.trim() || null,
+            });
+            toast.success(decision.value === "approved" ? "Expense approved." : "Expense rejected.");
+            setDecision(null);
+            setChanges((count) => count + 1);
+            await loadRows();
+        } catch (requestError) {
+            setDecisionError(errorMessage(requestError));
+        } finally {
+            setDeciding(false);
+        }
+    };
+
+    const openPayment = (row: ResourceRow) => {
+        setPayTarget(row);
+        setPayAmount(Number(row.balance).toFixed(2));
+    };
+    const payExpense = async (payment: PaymentFields) => {
+        if (!payTarget) return;
+        await axiosInstance.post(`${endpoint}/${Number(payTarget.id)}/payments`, { ...payment, amount: Number(payAmount) });
+        toast.success("Expense paid.");
+        setPayTarget(null);
+        await loadRows();
+    };
+
+    // The server leaves salaries out for everyone else.
+    const seesSalary = hasPermission("edit employees") || hasPermission("view payroll periods");
+    const choices = (list: ResourceRow[], name = "name"): FilterOption[] => list.map((row) => ({ value: String(row.id), label: String(row[name] ?? "") }));
+    const filterSelects: FilterSelect[] = [
+        ...(isCustomers ? [{ key: "customer_type", all: "All customers", options: CUSTOMER_TYPES }] : []),
+        ...(resource === "payment-methods" ? [{ key: "method_type", all: "All types", options: METHOD_TYPES }] : []),
+        ...(resource === "materials" ? [{ key: "material_category_id", all: "All categories", options: choices(relatedRows.materialCategories) }] : []),
+        ...(["warehouses", "construction-expenses", "revenues"].includes(resource) ? [{ key: "project_id", all: "All projects", options: choices(relatedRows.projects) }] : []),
+        ...(resource === "construction-expenses" ? [{ key: "expense_category_id", all: "All categories", options: choices(relatedRows.expenseCategories) }] : []),
+        ...(["employees", "positions"].includes(resource) ? [{ key: "department_id", all: "All departments", options: choices(relatedRows.departments) }] : []),
+        ...(resource === "revenues" ? [{ key: "payment_method_id", all: "All payment methods", options: paymentMethods }] : []),
+        ...(resource === "employees" && seesSalary ? [{ key: "salary_type", all: "All salary types", options: SALARY_TYPES }] : []),
+        ...(resource === "employees" ? [{ key: "position_id", all: "All titles", options: choices(relatedRows.positions, "title") }] : []),
+        ...(STATUSES[resource] ? [{ key: "status", all: "All statuses", options: STATUSES[resource] }] : []),
+        ...(definition.fields.some((field) => field.key === "is_active") ? [{ key: "is_active", all: "All statuses", options: ACTIVE_OPTIONS }] : []),
+    ];
+    const pickFilters = ({ customer_type = "", ...values }: FilterValues) => {
+        if (customer_type !== customerType) showCustomers(customer_type);
+        setPicked(values);
+    };
+
     const totalPages = Math.max(1, Math.ceil(totalRows / perPage));
     const visibleRows = rows;
     const deleteResource = resource === "construction-expenses"
         ? "construction expenses"
         : resource.replaceAll("-", " ");
     const canDelete = hasPermission(`delete ${deleteResource}`);
+    const canDecide = resource === "construction-expenses" && hasPermission("approve construction expenses");
+    const canPay = resource === "construction-expenses" && hasPermission("pay construction expenses");
     const isEmployees = resource === "employees";
     const isDepartments = resource === "departments";
     const rowPhoto = (row: ResourceRow): string | null => {
@@ -398,11 +531,11 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         return typeof candidate === "string" && candidate.trim() ? candidate : null;
     };
     const baseColumns = isEmployees
-        ? ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"]
+        ? EMPLOYEE_COLUMNS.filter((column) => column !== "salary_amount" || seesSalary)
         : isDepartments
-            ? ["name", "head", "members", "total_members", "created_at", "is_active"]
+            ? DEPARTMENT_COLUMNS
             : definition.columns;
-    const columns = supportsImage ? ["image_url", ...baseColumns] : baseColumns;
+    const columns = [...baseColumns, "who"];
     const positionNames = new Map(relatedRows.positions.map((row) => [Number(row.id), String(row.title ?? "")]));
     const departmentNames = new Map(relatedRows.departments.map((row) => [Number(row.id), String(row.name ?? "")]));
     const projectNames = new Map(relatedRows.projects.map((row) => [Number(row.id), String(row.name ?? "")]));
@@ -422,15 +555,17 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             return Number.isFinite(joined) && joined >= Date.now() - 30 * 24 * 60 * 60 * 1000;
         }).length,
     };
-    const employeeColumns = ["employee_no", "first_name", "position_id", "email", "phone", "department_id", "status"];
-    const departmentColumns = ["name", "head", "members", "total_members", "created_at", "is_active"];
     const columnLabel = (column: string) => ({
-        image_url: "Image",
+        customer_type: "Type",
+        method_type: "Type",
         employee_no: "ID",
+        salary_amount: "Salary",
         first_name: "Employee",
-        position_id: isEmployees ? "Designation" : "Position",
+        position_id: "Title",
         department_id: "Department",
         project_id: "Project",
+        client_name: "Customer",
+        revenue_date: "Date Received",
         head: "HOD",
         members: "Members",
         total_members: "Total Members",
@@ -450,45 +585,64 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         visibleRows.forEach(row => allSelected ? next.delete(Number(row.id)) : next.add(Number(row.id)));
         return next;
     });
-    const csvValue = (row: ResourceRow, column: string): string => {
+    /** What a table cell says, as plain text for the PDF, Excel and print versions. */
+    const cellText = (row: ResourceRow, column: string): string => {
+        if (column === "who") return String(row.who ?? "") || "System";
         if (isEmployees && column === "first_name") return employeeName(row);
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) ?? "";
-        if (isEmployees && column === "department_id") return departmentNames.get(Number(row.department_id)) ?? "";
+        if (column === "salary_amount") return row.salary_amount ? `${money(Number(row.salary_amount), "USD")} ${salaryTypeLabel(row.salary_type)}` : "";
+        if (column === "customer_type") return CUSTOMER_TYPES.find((type) => type.value === row[column])?.label ?? "";
+        if (column === "method_type") return methodTypeLabel(row[column]);
+        if (column === "department_id") return departmentNames.get(Number(row.department_id)) ?? "";
+        if (column === "project_id") return projectNames.get(Number(row.project_id)) ?? "";
+        if (column === "currency_code") return currencySign(row[column]);
+        if (["revenues", "construction-expenses"].includes(resource) && column === "amount") return money(Number(row.amount), String(row.currency_code));
         if (isDepartments && column === "head") {
             const head = departmentHead(row);
             return head ? employeeName(head) : "";
         }
         if (isDepartments && column === "members") return departmentMemberNames(row).join(", ");
         if (isDepartments && column === "total_members") return String(departmentEmployees(row).length);
+        if (column === "is_active") return isActiveValue(row[column]) ? "Active" : "Inactive";
+        if (column === "status") return String(row[column] ?? "").replaceAll("_", " ").replace(/^\w/, (letter) => letter.toUpperCase());
+        if (column === "created_at" || column.endsWith("_date")) return dateText(row[column]);
         return String(row[column] ?? "");
     };
-    const exportCsv = () => {
-        const exportColumns = isEmployees ? employeeColumns : isDepartments ? departmentColumns : definition.columns;
-        const csv = [exportColumns.map(columnLabel).join(","), ...rows.map(row => exportColumns.map(key => `"${csvValue(row, key).replaceAll('"', '""')}"`).join(","))].join("\r\n");
-        const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-        const anchor = document.createElement("a");
-        anchor.href = url;
-        anchor.download = `${resource}.csv`;
-        anchor.click();
-        URL.revokeObjectURL(url);
+    /** Exports the table only: the ticked rows, or else every record that matches the search and filters. */
+    const exportTable = async (format: ExportFormat) => {
+        try {
+            const all: ResourceRow[] = await loadAllRecords(endpoint, filters);
+            const ticked = all.filter((row) => selected.has(Number(row.id)));
+            const records = ticked.length ? ticked : all;
+            // Excel can only add up real numbers, so the currency moves to the heading when all rows share it.
+            const currencies = new Set(records.map((row) => row.currency_code));
+            const numeric = (column: string) => format === "xlsx" && definition.fields.some((field) => field.key === column && field.type === "number" && column !== "salary_amount")
+                && (!["revenues", "construction-expenses"].includes(resource) || currencies.size === 1);
+            await exportSheet(format, definition.title, {
+                headers: columns.map((column) => ["revenues", "construction-expenses"].includes(resource) && numeric(column) ? `${columnLabel(column)} (${currencySign(records[0].currency_code)})` : columnLabel(column)),
+                rows: records.map((row) => columns.map((column) => numeric(column) && row[column] != null && row[column] !== "" ? Number(row[column]) : cellText(row, column))),
+            });
+        } catch (exportError) {
+            toast.error(errorMessage(exportError));
+        }
     };
     const formatCell = (row: Record<string, unknown>, column: string) => {
-        if (column === "image_url") {
-            const label = isEmployees ? employeeName(row) : String(row.name ?? definition.title);
-            const isPerson = ["employees", "customers", "suppliers", "subcontractors"].includes(resource);
-            return isPerson
-                ? <Avatar name={label || "User"} photo={rowPhoto(row)} size="sm" />
-                : <RecordThumbnail src={rowPhoto(row)} fallbackSrc={fallbackImageSrc} alt={label} />;
-        }
+        if (column === "who") return <WhoCell who={row.who as string} who_action={row.who_action as string}/>;
         if (isEmployees && column === "first_name") {
             const name = employeeName(row);
-            return <div className="userimgname construction-person"><Avatar name={name} photo={rowPhoto(row)}/><b>{name || "—"}</b></div>;
+            return <b>{name || "—"}</b>;
         }
         if (isEmployees && column === "employee_no") return <span className="record-id">{String(row[column] ?? "—")}</span>;
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) || "—";
+        if (column === "salary_amount") return row.salary_amount ? <span>{money(Number(row.salary_amount), "USD")} <small>/ {salaryTypeLabel(row.salary_type)}</small></span> : "Not set";
+        if (column === "customer_type") return CUSTOMER_TYPES.find((type) => type.value === row[column])?.label ?? "—";
+        if (column === "method_type") return methodTypeLabel(row[column]) || "—";
         if (column === "department_id") return departmentNames.get(Number(row.department_id)) || "—";
         if (column === "project_id") return projectNames.get(Number(row.project_id)) || "—";
-        if ((resource === "customers" || resource === "suppliers" || resource === "subcontractors") && column === "name") {
+        if (column === "currency_code") return currencySign(row[column]) || "—";
+        if (["revenues", "construction-expenses"].includes(resource) && column === "amount") return <b>{money(Number(row.amount), String(row.currency_code))}</b>;
+        if (resource === "suppliers" && column === "name") return <b>{String(row[column] ?? "") || "—"}</b>;
+        if ((resource === "customers" || resource === "subcontractors") && column === "name") {
             const name = String(row[column] ?? "");
             return <div className="userimgname construction-person"><Avatar name={name || "Client"} photo={rowPhoto(row)}/><b>{name || "—"}</b></div>;
         }
@@ -516,20 +670,19 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
         if (isDepartments && column === "total_members") return String(departmentEmployees(row).length).padStart(2, "0");
         if (column === "status" || column === "is_active") {
-            const active = column === "is_active" ? isActiveValue(row[column]) : String(row[column]).toLowerCase() === "active";
+            const active = column === "is_active" ? isActiveValue(row[column]) : ["active", "approved", "paid"].includes(String(row[column]).toLowerCase());
             const label = column === "is_active" ? (active ? "Active" : "Inactive") : String(row[column] ?? "—").replaceAll("_", " ");
-            const statusClass = active ? "" : row.status === "on_leave" ? "pending" : "inactive";
+            const statusClass = active ? "" : ["on_leave", "pending", "partially_paid"].includes(String(row.status)) ? "pending" : "inactive";
             return <span className={`status-pill ${statusClass}`}><i/> {label}</span>;
         }
         if (column === "created_at" || column.endsWith("_date")) {
-            const date = row[column] ? new Date(String(row[column])) : null;
-            return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "—";
+            return dateText(row[column]) || "—";
         }
         return row[column] == null || row[column] === "" ? "—" : String(row[column]);
     };
 
     return (
-        <section className="construction-page construction-page--flat">
+        <section className={`construction-page construction-page--flat${isEmployees ? " employees-list" : ""}`}>
             <header className="construction-page__header">
                 <div>
                     <h1>{definition.title}</h1>
@@ -541,8 +694,9 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                         <button type="button" className={`construction-tool-button ${displayMode === "grid" ? "active" : ""}`} title="Grid view" aria-label="Grid view" onClick={() => setDisplayMode("grid")}><Icon name="dashboard" size={16}/></button>
                     </div>}
                     <ul className="table-top-head construction-table-actions">
-                        <li><button type="button" title="Print or save as PDF" aria-label="Print or save as PDF" onClick={() => window.print()}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>
-                        <li><button type="button" title="Export CSV for Excel" aria-label="Export CSV for Excel" onClick={exportCsv}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>
+                        <li><button type="button" title="Download PDF" aria-label="Download PDF" onClick={() => void exportTable("pdf")}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>
+                        <li><button type="button" title="Download Excel" aria-label="Download Excel" onClick={() => void exportTable("xlsx")}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>
+                        <li><button type="button" title="Print" aria-label="Print" onClick={() => void exportTable("print")}><Icon name="printer" size={16}/></button></li>
                         <li><button type="button" title="Refresh records" aria-label="Refresh records" onClick={() => void loadRows()}><Icon name="refresh" size={16}/></button></li>
                     </ul>
                     <button type="button" className="btn btn-primary construction-add-button" onClick={openCreate}><Icon name="plus" size={16}/> Add {singularTitle}</button>
@@ -550,18 +704,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             </header>
 
             {GROUP_TABS[resource] && (
-                <nav className="module-tabs" aria-label="Module sections" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBottom: "1rem" }}>
-                    {GROUP_TABS[resource].filter(tab => !tab.permission || hasPermission(tab.permission)).map((tab) => (
-                        <NavLink
-                            key={tab.path}
-                            to={tab.path}
-                            className={({ isActive }) => (isActive ? "active" : "")}
-                        >
-                            <Icon name={tab.icon} size={15} />
-                            <span>{tab.label}</span>
-                        </NavLink>
-                    ))}
-                </nav>
+                <ModuleTabs tabs={GROUP_TABS[resource]} />
             )}
 
             {isEmployees && <div className="employee-summary">
@@ -574,9 +717,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             <div className="construction-data-card panel construction-table-panel data-table template-datatable">
             <div className="construction-page__toolbar dt-toolbar">
                 <label className="construction-page__search table-search"><input aria-label="Search records" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") void loadRows(); }} placeholder="Search"/>{search && <button type="button" className="dt-clear" onClick={() => setSearch("")} aria-label="Clear search"><Icon name="close" size={12}/></button>}</label>
-                <div className="construction-page__filters table-tools filter-inline">
-                    {isEmployees && <select aria-label="Filter by designation" value={designationFilter} onChange={event => setDesignationFilter(event.target.value)}><option value="">All designations</option>{relatedRows.positions.map(position => <option key={String(position.id)} value={String(position.id)}>{String(position.title ?? "")}</option>)}</select>}
-                    {(isEmployees || isDepartments) && <select aria-label={`Filter ${definition.title.toLowerCase()} by status`} value={statusFilter} onChange={event => setStatusFilter(event.target.value)}><option value="">All statuses</option>{isEmployees ? <><option value="active">Active</option><option value="inactive">Inactive</option><option value="on_leave">On leave</option><option value="terminated">Terminated</option></> : <><option value="1">Active</option><option value="0">Inactive</option></>}</select>}
+                <div className="table-tools">
+                    <TableFilters selects={filterSelects} dateLabel={DATE_LABELS[resource] ?? "Date added"} values={{ ...picked, customer_type: customerType }} onChange={pickFilters}/>
                 </div>
             </div>
 
@@ -637,6 +779,11 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
                                         {["employees", "customers", "suppliers", "materials"].includes(resource) && <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={15}/></button>}
+                                        {canDecide && row.status === "pending" && <>
+                                            <button type="button" title="Approve expense" aria-label={`Approve expense ${row.expense_no}`} onClick={() => openDecision(row, "approved")}><Icon name="check" size={15}/></button>
+                                            <button type="button" className="danger" title="Reject expense" aria-label={`Reject expense ${row.expense_no}`} onClick={() => openDecision(row, "rejected")}><Icon name="close" size={15}/></button>
+                                        </>}
+                                        {canPay && ["approved", "partially_paid"].includes(String(row.status)) && <button type="button" title="Pay expense" aria-label={`Pay expense ${row.expense_no}`} onClick={() => openPayment(row)}><Icon name="wallet" size={15}/></button>}
                                         <button type="button" title="Edit record" aria-label="Edit record" onClick={() => openEdit(row)}><Icon name="edit" size={15}/></button>
                                         {canDelete && <button type="button" className="danger" title="Delete record" aria-label="Delete record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
                                     </div></td>
@@ -647,12 +794,13 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     </table>
                 </div>
             )}
-            <footer className="construction-page__pagination datatable-footer"><div>Row Per Page <select aria-label="Rows per page" value={perPage} onChange={event => setPerPage(Number(event.target.value))}>{[10, 25, 50].map(size => <option key={size} value={size}>{size}</option>)}</select> Entries <span className="dt-range">{totalRows ? `${(page - 1) * perPage + 1}–${Math.min(page * perPage, totalRows)} / ${totalRows}` : "0 / 0"}</span></div><div className="construction-page__pages circle-pagination dt-pages"><button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>‹</button><b>{page}</b><button type="button" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>›</button></div></footer>
+            <footer className="construction-page__pagination datatable-footer"><TableEntries page={page} perPage={perPage} total={totalRows} onPerPage={setPerPage} /><div className="construction-page__pages circle-pagination dt-pages"><button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>‹</button><b>{page}</b><button type="button" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>›</button></div></footer>
             </div>
 
             <Modal
                 open={formOpen}
                 title={`${editingId === null ? "Add" : "Edit"} ${singularTitle}`}
+                subtitle={editingId === null && !WITHOUT_CODE.includes(resource) ? "The code is created automatically when you save." : undefined}
                 onClose={() => setFormOpen(false)}
                 size={formFields.length > 6 ? "wide" : "normal"}
                 footer={<>
@@ -661,26 +809,44 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 </>}
             >
                 <form id="construction-resource-form" className="clean-form form-grid construction-resource-form" onSubmit={save}>
-                    {supportsImage && (
-                        <ImageUploadField
-                            label={`${singularTitle} Image`}
-                            value={imageUpload}
-                            fallbackSrc={fallbackImageSrc}
-                            onChange={setImageUpload}
-                        />
+                    {isCustomers && (
+                        <div className="field full module-tabs customer-type-tabs" role="group" aria-label="Customer type">
+                            {CUSTOMER_TYPES.map((type) => (
+                                <button
+                                    key={type.value}
+                                    type="button"
+                                    className={form.customer_type === type.value ? "active" : ""}
+                                    aria-pressed={form.customer_type === type.value}
+                                    onClick={() => setForm((current) => ({ ...current, customer_type: type.value }))}
+                                >
+                                    <Icon name={type.value === "company" ? "building" : "user"} size={15} />
+                                    <span>{type.label}</span>
+                                </button>
+                            ))}
+                        </div>
                     )}
-                    {formFields.map((field) => {
+                    {approvedExpense && <p className="field full">This expense is approved, so its project, amount and currency are locked. {editingRow?.project_section_id == null ? "You can choose its section once." : "Its section is locked too."}</p>}
+                    {formFields.filter((field) => field.key !== "customer_type").map((field) => {
                         const isLongText = ["description", "notes", "address"].includes(field.key);
                         const placeholder = placeholderForField(field);
-                        return <label className={`field${isLongText ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`} key={field.key}>
+                        return <label className={`field${(isLongText && !field.half) || field.key === "register_date" ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`} key={field.key}>
                             <span>{field.label}{field.required && <i>*</i>}</span>
                             {field.type === "checkbox" ? (
                                 <input type="checkbox" checked={Boolean(form[field.key])} onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.checked }))} />
                             ) : field.type === "select" ? (
                                 <SearchSelect
+                                    disabled={isLocked(field.key)}
                                     value={String(form[field.key] ?? "")}
                                     choices={field.options || []}
-                                    onChange={(value) => setForm((current) => ({ ...current, [field.key]: value }))}
+                                    onChange={(value) => setForm((current) => ({
+                                        ...current,
+                                        [field.key]: value,
+                                        ...(field.key === "project_id" && "project_section_id" in current ? { project_section_id: "" } : {}),
+                                        ...(field.key === "project_id" && "currency_code" in current ? {
+                                            // An expense or revenue starts in its project's currency.
+                                            currency_code: String(relatedRows.projects.find((row) => String(row.id) === value)?.currency_code ?? current.currency_code),
+                                        } : {}),
+                                    }))}
                                     placeholder={`Select ${field.label.toLowerCase()}`}
                                 />
                             ) : field.type === "date" ? (
@@ -696,6 +862,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                 <input
                                     type={field.type || "text"}
                                     required={field.required}
+                                    disabled={isLocked(field.key)}
                                     step={field.type === "number" ? "any" : undefined}
                                     value={String(form[field.key] ?? "")}
                                     onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.value }))}
@@ -707,6 +874,27 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     {error && <div role="alert" className="alert alert-danger">{error}</div>}
                 </form>
             </Modal>
+            <Modal
+                open={!!decision}
+                title={decision?.value === "rejected" ? "Reject Expense" : "Approve Expense"}
+                subtitle={decision ? `${decision.row.expense_no} — ${decision.row.description} (${money(Number(decision.row.amount), String(decision.row.currency_code))})` : undefined}
+                onClose={() => { if (!deciding) setDecision(null); }}
+                footer={<>
+                    <button type="button" className="btn btn-cancel" onClick={() => setDecision(null)} disabled={deciding}>Cancel</button>
+                    <button type="button" className={`btn ${decision?.value === "rejected" ? "btn-danger" : "btn-primary"}`} onClick={() => void decide()} disabled={deciding}>{deciding ? "Saving…" : decision?.value === "rejected" ? "Reject" : "Approve"}</button>
+                </>}
+            >
+                <p>This cannot be changed afterwards.</p>
+                <label className="field"><span>Reason (optional)</span>
+                    <textarea rows={3} maxLength={2000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)}/>
+                </label>
+                {decisionError && <div role="alert" className="alert alert-danger">{decisionError}</div>}
+            </Modal>
+            <PayModal open={!!payTarget} title="Pay Expense" subtitle={payTarget ? `${payTarget.expense_no} — ${payTarget.description}` : undefined} submitLabel="Pay Expense" onPay={payExpense} onClose={() => setPayTarget(null)}>
+                <label className="field full"><span>Amount (balance {money(Number(payTarget?.balance ?? 0), String(payTarget?.currency_code ?? "USD"))})<i>*</i></span>
+                    <input type="number" required min="0.01" max={Number(payTarget?.balance ?? 0)} step="0.01" value={payAmount} onChange={(event) => setPayAmount(event.target.value)}/>
+                </label>
+            </PayModal>
             <Modal
                 open={!!archiveTarget}
                 title={`Delete ${singularTitle}`}

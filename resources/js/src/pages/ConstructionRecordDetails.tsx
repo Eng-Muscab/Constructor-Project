@@ -1,44 +1,50 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Icon from "../components/Icon";
+import ProjectBreakdown from "../components/ProjectBreakdown";
+import ProjectEngineers from "../components/ProjectEngineers";
+import RecordImages from "../components/RecordImages";
+import { WhoCell } from "../components/whoColumn";
+import { currencySign, money } from "../lib/constructionFigures";
 import axiosInstance from "../utils/axios";
 import "./construction-record-details.css";
 
 type DetailField = { key: string; label: string };
-type RelatedKind = "images" | "invoices" | "payments" | "attendance";
+type RelatedKind = "invoices" | "payments" | "attendance";
 type DetailTab = {
     label: string;
     icon: "building" | "users" | "file" | "calendar" | "store" | "wallet" | "image" | "receipt";
     fields?: DetailField[];
-    kind?: RelatedKind;
+    kind?: RelatedKind | "images" | "breakdown" | "engineers";
 };
 type DetailRow = Record<string, unknown>;
 type RelatedDetails = Record<RelatedKind, DetailRow[]>;
 
-const EMPTY_RELATED: RelatedDetails = { images: [], invoices: [], payments: [], attendance: [] };
+const EMPTY_RELATED: RelatedDetails = { invoices: [], payments: [], attendance: [] };
 
 const DETAIL_TABS: Record<string, DetailTab[]> = {
     employees: [
-        { label: "Overview", icon: "users", fields: [{ key: "employee_no", label: "Employee number" }, { key: "first_name", label: "First name" }, { key: "last_name", label: "Last name" }, { key: "status", label: "Status" }] },
-        { label: "Employment", icon: "building", fields: [{ key: "department_id", label: "Department ID" }, { key: "position_id", label: "Position ID" }, { key: "hire_date", label: "Hire date" }, { key: "user_id", label: "Linked user ID" }] },
-        { label: "Contact", icon: "file", fields: [{ key: "email", label: "Email" }, { key: "phone", label: "Phone" }, { key: "date_of_birth", label: "Date of birth" }] },
+        { label: "Overview", icon: "users", fields: [{ key: "employee_no", label: "Employee number" }, { key: "full_name", label: "Full name" }, { key: "status", label: "Status" }] },
+        { label: "Employment", icon: "building", fields: [{ key: "department_id", label: "Department ID" }, { key: "position_id", label: "Title ID" }, { key: "hire_date", label: "Hire date" }, { key: "salary_type", label: "Salary type" }, { key: "salary_amount", label: "Salary ($)" }, { key: "user_id", label: "Linked user ID" }] },
+        { label: "Contact", icon: "file", fields: [{ key: "phone", label: "Phone" }] },
     ],
     customers: [
-        { label: "Overview", icon: "users", fields: [{ key: "customer_code", label: "Customer code" }, { key: "name", label: "Customer name" }] },
-        { label: "Contact", icon: "file", fields: [{ key: "contact_name", label: "Contact person" }, { key: "email", label: "Email" }, { key: "phone", label: "Phone" }] },
-        { label: "Address & Tax", icon: "building", fields: [{ key: "address", label: "Address" }, { key: "tax_number", label: "Tax number" }] },
+        { label: "Overview", icon: "users", fields: [{ key: "customer_code", label: "Customer code" }, { key: "customer_type", label: "Customer type" }, { key: "name", label: "Name" }, { key: "phone", label: "Phone" }, { key: "register_date", label: "Register date" }] },
+        { label: "Contact", icon: "file", fields: [{ key: "contact_name", label: "Contact name" }, { key: "contact_phone", label: "Contact phone" }] },
     ],
     suppliers: [
         { label: "Overview", icon: "store", fields: [{ key: "supplier_code", label: "Supplier code" }, { key: "name", label: "Supplier name" }] },
         { label: "Contact", icon: "file", fields: [{ key: "contact_name", label: "Contact person" }, { key: "email", label: "Email" }, { key: "phone", label: "Phone" }] },
-        { label: "Address & Tax", icon: "building", fields: [{ key: "address", label: "Address" }, { key: "tax_number", label: "Tax number" }] },
+        { label: "Address & Notes", icon: "building", fields: [{ key: "address", label: "Address" }, { key: "notes", label: "Notes" }] },
     ],
     materials: [
         { label: "Overview", icon: "store", fields: [{ key: "code", label: "Material code" }, { key: "name", label: "Material name" }, { key: "unit", label: "Unit" }, { key: "material_category_id", label: "Category ID" }, { key: "is_active", label: "Status" }] },
         { label: "Stock & Pricing", icon: "wallet", fields: [{ key: "reorder_level", label: "Reorder level" }, { key: "default_unit_cost", label: "Default unit cost" }] },
     ],
     projects: [
-        { label: "Overview", icon: "building", fields: [{ key: "reference", label: "Project reference" }, { key: "name", label: "Project name" }, { key: "client_name", label: "Client" }, { key: "location", label: "Location" }, { key: "status", label: "Status" }] },
+        { label: "Overview", icon: "building", fields: [{ key: "reference", label: "Project reference" }, { key: "name", label: "Project name" }, { key: "client_name", label: "Customer" }, { key: "district", label: "District" }, { key: "location", label: "Site location" }, { key: "status", label: "Status" }] },
+        { label: "Breakdown", icon: "wallet", kind: "breakdown" },
+        { label: "Engineers", icon: "users", kind: "engineers" },
         { label: "Schedule", icon: "calendar", fields: [{ key: "planned_start_date", label: "Planned start" }, { key: "planned_end_date", label: "Planned end" }] },
         { label: "Contract & Team", icon: "file", fields: [{ key: "contract_amount", label: "Contract amount" }, { key: "currency_code", label: "Currency" }, { key: "manager_user_id", label: "Manager user ID" }, { key: "description", label: "Description" }] },
     ],
@@ -74,13 +80,12 @@ const relatedFromResponse = (response: unknown): RelatedDetails | null => {
     const data = asRecord(envelope?.data);
     if (!data) return null;
 
-    const images = rowsFrom(data.images);
     const invoices = rowsFrom(data.invoices);
     const payments = rowsFrom(data.payments);
     const attendance = rowsFrom(data.attendance);
-    if (!images || !invoices || !payments || !attendance) return null;
+    if (!invoices || !payments || !attendance) return null;
 
-    return { images, invoices, payments, attendance };
+    return { invoices, payments, attendance };
 };
 
 const errorMessage = (error: unknown, fallback: string): string => {
@@ -91,19 +96,19 @@ const errorMessage = (error: unknown, fallback: string): string => {
 const displayValue = (key: string, value: unknown): string => {
     if (value == null || value === "") return "—";
     if (key === "is_active") return value === true || value === 1 || value === "1" ? "Active" : "Inactive";
+    if (key === "currency_code") return currencySign(value);
     if (key.endsWith("_date") || key === "created_at" || key === "updated_at") {
         const date = new Date(String(value));
         return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
     }
-    if (key === "contract_amount" || key === "default_unit_cost") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
-    if (key === "status" || key === "approval_status") return String(value).replaceAll("_", " ");
+    if (["contract_amount", "salary_amount"].includes(key) || key === "default_unit_cost") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
+    if (["status", "approval_status", "salary_type"].includes(key)) return String(value).replaceAll("_", " ");
     return String(value);
 };
 
 const amountValue = (amount: unknown, currency: unknown): string => {
     const numericAmount = Number(amount);
-    const formatted = Number.isFinite(numericAmount) ? numericAmount.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(amount ?? "—");
-    return `${currency ?? "USD"} ${formatted}`;
+    return Number.isFinite(numericAmount) ? money(numericAmount, String(currency ?? "USD")) : "—";
 };
 
 const rowValue = (row: DetailRow, key: string): string => displayValue(key, row[key]);
@@ -136,7 +141,7 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
         setRelatedError("");
         setRecord(null);
         setRelated(EMPTY_RELATED);
-        setActiveTab(0);
+        setActiveTab(resource === "projects" ? 1 : 0); // projects open on their breakdown
 
         axiosInstance.get(`/construction/${resource}/${id}`)
             .then(response => {
@@ -171,25 +176,14 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
         if (relatedLoading) return <div className="construction-record-detail__state">Loading {tab.label.toLowerCase()}…</div>;
         if (relatedError) return <div role="alert" className="alert alert-danger">{relatedError}</div>;
 
-        if (tab.kind === "images") {
-            return related.images.length
-                ? <div className="construction-record-detail__image-grid">
-                    {related.images.map(image => <figure key={String(image.id)}>
-                        <img src={String(image.url ?? "")} alt={String(image.title ?? "Record image")} loading="lazy"/>
-                        <figcaption>{String(image.title ?? "Image")}</figcaption>
-                    </figure>)}
-                </div>
-                : <p className="construction-record-detail__empty">No images are attached to this record.</p>;
-        }
-
         if (tab.kind === "invoices") {
             return related.invoices.length
                 ? <div className="construction-record-detail__table-wrap"><table>
-                    <thead><tr><th>Invoice</th><th>Supplier invoice</th><th>Supplier</th><th>Date</th><th>Total</th><th>Status</th></tr></thead>
+                    <thead><tr><th>Invoice</th><th>Supplier invoice</th><th>Supplier</th><th>Date</th><th>Total</th><th>Status</th><th>Who</th></tr></thead>
                     <tbody>{related.invoices.map(invoice => <tr key={String(invoice.id)}>
                         <td>{rowValue(invoice, "invoice_no")}</td><td>{rowValue(invoice, "supplier_invoice_no")}</td>
                         <td>{rowValue(invoice, "supplier_name")}</td><td>{rowValue(invoice, "invoice_date")}</td>
-                        <td>{amountValue(invoice.total_amount, invoice.currency_code)}</td><td>{rowValue(invoice, "status")}</td>
+                        <td>{amountValue(invoice.total_amount, invoice.currency_code)}</td><td>{rowValue(invoice, "status")}</td><td><WhoCell who={invoice.who as string} who_action={invoice.who_action as string}/></td>
                     </tr>)}</tbody>
                 </table></div>
                 : <p className="construction-record-detail__empty">No invoices are linked to this record.</p>;
@@ -198,11 +192,11 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
         if (tab.kind === "payments") {
             return related.payments.length
                 ? <div className="construction-record-detail__table-wrap"><table>
-                    <thead><tr><th>Payment</th><th>Date</th><th>Amount</th><th>Method</th><th>Status</th><th>Reference</th></tr></thead>
+                    <thead><tr><th>Payment</th><th>Date</th><th>Amount</th><th>Method</th><th>Status</th><th>Reference</th><th>Who</th></tr></thead>
                     <tbody>{related.payments.map(payment => <tr key={String(payment.id)}>
                         <td>{rowValue(payment, "payment_no")}</td><td>{rowValue(payment, "payment_date")}</td>
                         <td>{amountValue(payment.amount, payment.currency_code)}</td><td>{rowValue(payment, "payment_method")}</td>
-                        <td>{rowValue(payment, "status")}</td><td>{rowValue(payment, "reference")}</td>
+                        <td>{rowValue(payment, "status")}</td><td>{rowValue(payment, "reference")}</td><td><WhoCell who={payment.who as string} who_action={payment.who_action as string}/></td>
                     </tr>)}</tbody>
                 </table></div>
                 : <p className="construction-record-detail__empty">No payments are linked to this record.</p>;
@@ -211,11 +205,11 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
         if (tab.kind === "attendance") {
             return related.attendance.length
                 ? <div className="construction-record-detail__table-wrap"><table>
-                    <thead><tr><th>Date</th><th>Project</th><th>Status</th><th>Regular hours</th><th>Overtime</th><th>Approval</th></tr></thead>
+                    <thead><tr><th>Date</th><th>Project</th><th>Status</th><th>Who</th></tr></thead>
                     <tbody>{related.attendance.map(attendance => <tr key={String(attendance.id)}>
                         <td>{rowValue(attendance, "attendance_date")}</td><td>{rowValue(attendance, "project_name")}</td>
-                        <td>{rowValue(attendance, "status")}</td><td>{rowValue(attendance, "regular_hours")}</td>
-                        <td>{rowValue(attendance, "overtime_hours")}</td><td>{rowValue(attendance, "approval_status")}</td>
+                        <td>{rowValue(attendance, "status")}</td>
+                        <td><WhoCell who={attendance.who as string} who_action={attendance.who_action as string}/></td>
                     </tr>)}</tbody>
                 </table></div>
                 : <p className="construction-record-detail__empty">No attendance records are available for this employee.</p>;
@@ -257,7 +251,7 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
 
                     <section className="construction-record-detail__card panel">
                         <h3><Icon name={activeDetailTab.icon} size={17}/>{activeDetailTab.label}</h3>
-                        {activeDetailTab.kind
+                        {activeDetailTab.kind === "breakdown" && id ? <ProjectBreakdown projectId={id}/> : activeDetailTab.kind === "engineers" && id ? <ProjectEngineers projectId={id}/> : activeDetailTab.kind === "images" && id ? <RecordImages key={`${resource}-${id}`} resource={resource} recordId={id}/> : activeDetailTab.kind
                             ? renderRelatedTab(activeDetailTab)
                             : <dl>
                                 {(activeDetailTab.fields ?? []).map(field => <div key={field.key}>

@@ -30,7 +30,7 @@ const parseIsoMonth = (value: string): { year: number; month: number } | undefin
     return { year, month: monthIndex };
 };
 
-const isoDate = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+export const isoDate = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 const isoMonth = (year: number, monthIndex: number) => `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
 const sameDay = (left: Date, right: Date) => isoDate(left) === isoDate(right);
 const displayDate = (value: string) => {

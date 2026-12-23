@@ -15,7 +15,6 @@ export type RowActionItem = {
 type ConstructionTableProps<T extends { id: string }> = {
     title: string;
     description?: string;
-    exportFileName?: string;
     rows: T[];
     columns: Column<T>[];
     loading?: boolean;
@@ -40,7 +39,6 @@ type MenuCoords = { top?: number; bottom?: number; right: number };
 export default function ConstructionTable<T extends { id: string }>({
     title,
     description,
-    exportFileName,
     rows,
     columns,
     loading = false,
@@ -101,8 +99,7 @@ export default function ConstructionTable<T extends { id: string }>({
     }, [openRowId]);
 
     const handleExport = (format: ExportFormat) => {
-        const list = viewRef.current.length ? viewRef.current : rows;
-        exportSheet(format, title, sheetFromColumns(columns, list));
+        void exportSheet(format, title, sheetFromColumns(columns, viewRef.current));
     };
 
     return (

@@ -122,7 +122,7 @@ body {
     padding: 0.625rem 1rem;
     border: 0;
     border-radius: 0.5rem;
-    background: #2563eb;
+    background: var(--primary);
     color: #fff;
     font: inherit;
     font-weight: 500;

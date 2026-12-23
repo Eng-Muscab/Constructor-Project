@@ -4,12 +4,15 @@ import { toast } from "sonner";
 import DeleteDialog from "../../components/DeleteDialog";
 import PageHead from "../../components/PageHead";
 import SystemTabs from "../../components/SystemTabs";
+import type { FilterValues } from "../../components/TableFilters";
 import axiosInstance from "../../utils/axios";
 import { userApi } from "../../services/user";
 import { roleApi } from "../../services/role";
 import { IUser } from "../../types";
+import { lastSeenDate } from "./lastSeen";
 import { usePermission } from "../../hooks/usePermission";
 import { ExportFormat, exportSheet } from "../../lib/spreadsheet";
+import { pretty } from "../roles/roleUtils";
 import { useUserForm } from "./useUserForm";
 import { useResetPassword } from "./useResetPassword";
 import UserDetails from "./UserDetails";
@@ -25,20 +28,22 @@ export default function Users() {
     const [perPage, setPerPage] = useState(10);
     const [search, setSearch] = useState("");
     const [query, setQuery] = useState("");
-    const [statusFilter, setStatusFilter] = useState("");
+    const [filters, setFilters] = useState<FilterValues>({});
     const [viewing, setViewing] = useState<IUser | null>(null);
     const [deleting, setDeleting] = useState<IUser | null>(null);
     const userForm = useUserForm();
     const reset = useResetPassword();
 
     const users = useQuery({
-        queryKey: ["users", page, perPage, query, statusFilter],
+        queryKey: ["users", page, perPage, query, filters],
         queryFn: () => userApi.getAll({
             page,
             per_page: perPage,
-            filter: statusFilter ? { status: statusFilter } : undefined,
-            search_term: query || undefined,
-            search_fields: "name,email,username",
+            filter: filters.status ? { status: filters.status } : undefined,
+            role_id: filters.role_id || undefined,
+            date_from: filters.date_from || undefined,
+            date_to: filters.date_to || undefined,
+            search: query.trim() || undefined,
             sort_by: "created_at",
             sort_direction: "desc",
         }),
@@ -68,14 +73,16 @@ export default function Users() {
 
     const handleExport = (format: ExportFormat) => {
         void exportSheet(format, "Users", {
-            headers: ["User Name", "Phone", "Email", "Role", "Mode", "Status"],
+            headers: ["User Name", "Phone", "Email", "Role", "Mode", "Last Seen", "Status", "Who"],
             rows: records.map(user => [
                 user.name,
                 user.phone || "",
                 user.email,
                 user.roles?.[0]?.name || "No Role",
                 Number(user.online_token_count || 0) > 0 ? "Online" : "Offline",
+                lastSeenDate(user.last_seen),
                 user.status || "active",
+                user.who || "System",
             ]),
         }, `${records.length} users`);
     };
@@ -100,11 +107,12 @@ export default function Users() {
             {hasPermission("create users") && <button type="button" className="btn btn-primary" onClick={userForm.openCreate}><Icon name="plus" size={16}/> Add User</button>}
         </PageHead>
         <UsersTable records={records} isLoading={users.isLoading} isError={users.isError}
-            page={page} lastPage={users.data?.last_page || 1}
+            page={page} lastPage={users.data?.last_page || 1} total={users.data?.total ?? records.length}
             perPage={perPage} onPerPage={value => { setPerPage(value); setPage(1); }}
-            statusFilter={statusFilter} onStatusChange={value => { setStatusFilter(value); setPage(1); }}
+            roles={(roles.data?.data || []).map(role => ({ value: String(role.id), label: pretty(role.name) }))}
+            filters={filters} onFilters={values => { setFilters(values); setPage(1); }}
             canEdit={hasPermission("edit users")} canDelete={hasPermission("delete users")}
-            search={search} onSearchChange={setSearch}
+            search={search} onSearchChange={value => { setSearch(value); setPage(1); setQuery(value); }}
             onSearch={value => { setPage(1); setQuery(value); }} onPage={setPage}
             onReset={reset.resetPassword} onToggleAccess={changeAccess.mutate} isChangingAccess={changeAccess.isPending}
             onView={setViewing} onEdit={userForm.openEdit} onDelete={setDeleting}/>

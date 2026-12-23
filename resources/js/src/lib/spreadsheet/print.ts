@@ -14,7 +14,7 @@ export const openPrint = (title: string, body: string, landscape = false) => {
     doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>${escapeHtml(title)}</title><style>
         @page{size:A4 ${landscape ? "landscape" : "portrait"};margin:0}
         *{box-sizing:border-box}body{font:11px/1.45 Inter,Segoe UI,Arial,sans-serif;color:#1b2850;margin:0;padding:14mm}
-        .print-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #fe9f43;padding-bottom:10px;margin-bottom:14px}
+        .print-head{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid ${getComputedStyle(document.documentElement).getPropertyValue("--primary") || "#2f87c7"};padding-bottom:10px;margin-bottom:14px}
         .print-head h1{font-size:18px;margin:0 0 3px}.print-head p{margin:0;color:#637381}
         .print-meta{text-align:right;color:#637381;font-size:10px}
         table{width:100%;border-collapse:collapse;margin-bottom:14px}th{background:#f7f8f9;text-align:left;font-weight:600}
@@ -24,7 +24,14 @@ export const openPrint = (title: string, body: string, landscape = false) => {
         .page-break{page-break-after:always}
     </style></head><body>${body}</body></html>`);
     doc.close();
-    const run = () => { frame.contentWindow?.focus(); frame.contentWindow?.print(); setTimeout(() => frame.remove(), 1500); };
+    const run = () => {
+        // "Save as PDF" suggests the page's own title as the file name, so it carries the chosen name while printing.
+        const pageTitle = document.title;
+        document.title = title;
+        frame.contentWindow?.focus();
+        frame.contentWindow?.print();
+        setTimeout(() => { document.title = pageTitle; frame.remove(); }, 1500);
+    };
     if (doc.readyState === "complete") setTimeout(run, 150); else frame.onload = run;
 };
 

@@ -2,18 +2,27 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
+import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
-import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
+import { ACTIVE_OPTIONS, useRowFilters } from "../components/TableFilters";
+import { whoColumn } from "../components/whoColumn";
+import { usePermission } from "../hooks/usePermission";
 import axiosInstance from "../utils/axios";
 
 type WorkCategory = {
     id: string;
-    parent_id?: number | null;
     code: string;
     name: string;
     description?: string | null;
     is_active: boolean | number;
+    created_at?: string | null;
+};
+
+const FILTERS = {
+    selects: [{ key: "is_active", all: "All statuses", value: (row: WorkCategory) => Number(row.is_active), options: ACTIVE_OPTIONS }],
+    dateLabel: "Date added",
+    date: (row: WorkCategory) => row.created_at,
 };
 
 const extractList = (payload: any): WorkCategory[] => {
@@ -31,14 +40,14 @@ const getErrorMessage = (err: unknown): string => {
 };
 
 const emptyForm = () => ({
-    parent_id: "",
-    code: "",
     name: "",
     description: "",
     is_active: true,
 });
 
+/** Project departments. The API still calls them work categories. */
 const WorkCategoriesPage: React.FC = () => {
+    const { hasPermission } = usePermission();
     const [categories, setCategories] = useState<WorkCategory[]>([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -48,6 +57,7 @@ const WorkCategoriesPage: React.FC = () => {
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [form, setForm] = useState(emptyForm);
+    const [deleteTarget, setDeleteTarget] = useState<WorkCategory | null>(null);
 
     const loadCategories = useCallback(async () => {
         setLoading(true);
@@ -66,18 +76,7 @@ const WorkCategoriesPage: React.FC = () => {
         void loadCategories();
     }, [loadCategories]);
 
-    const categoryMap = useMemo(() => new Map(categories.map((c) => [Number(c.id), c])), [categories]);
-
-    const parentChoices = useMemo(
-        () => [
-            { value: "", label: "None (Top-level division)" },
-            ...categories
-                .filter((c) => c.id !== editingId)
-                .map((c) => ({ value: c.id, label: `${c.code} — ${c.name}` })),
-        ],
-        [categories, editingId]
-    );
-
+    const { rows: shownCategories, filters } = useRowFilters(categories, FILTERS);
     const columns: Column<WorkCategory>[] = useMemo(
         () => [
             {
@@ -88,18 +87,9 @@ const WorkCategoriesPage: React.FC = () => {
             },
             {
                 key: "name",
-                header: "Category Name",
+                header: "Department Name",
                 sortable: true,
                 render: (row) => <span className="fw-bold">{row.name}</span>,
-            },
-            {
-                key: "parent_id",
-                header: "Parent Division",
-                sortable: true,
-                value: (row) => {
-                    const parent = row.parent_id ? categoryMap.get(Number(row.parent_id)) : undefined;
-                    return parent ? `${parent.code} — ${parent.name}` : "Top Level";
-                },
             },
             {
                 key: "description",
@@ -114,8 +104,9 @@ const WorkCategoriesPage: React.FC = () => {
                 value: (row) => (row.is_active ? "Active" : "Inactive"),
                 render: (row) => <StatusBadge value={row.is_active ? "Active" : "Inactive"} />,
             },
+            whoColumn<WorkCategory>(),
         ],
-        [categoryMap]
+        []
     );
 
     const openCreate = () => {
@@ -129,8 +120,6 @@ const WorkCategoriesPage: React.FC = () => {
     const openEdit = (cat: WorkCategory) => {
         setEditingId(cat.id);
         setForm({
-            parent_id: cat.parent_id != null ? String(cat.parent_id) : "",
-            code: cat.code || "",
             name: cat.name || "",
             description: cat.description || "",
             is_active: Boolean(cat.is_active),
@@ -142,8 +131,7 @@ const WorkCategoriesPage: React.FC = () => {
 
     const handleSave = async () => {
         const nextErrs: Record<string, string> = {};
-        if (!form.code.trim()) nextErrs.code = "Code is required.";
-        if (!form.name.trim()) nextErrs.name = "Category name is required.";
+        if (!form.name.trim()) nextErrs.name = "Department name is required.";
         if (Object.keys(nextErrs).length) {
             setFieldErrors(nextErrs);
             return;
@@ -152,8 +140,6 @@ const WorkCategoriesPage: React.FC = () => {
         setError("");
         setFieldErrors({});
         const payload = {
-            parent_id: form.parent_id === "" ? null : Number(form.parent_id),
-            code: form.code.trim().toUpperCase(),
             name: form.name.trim(),
             description: form.description.trim() || null,
             is_active: form.is_active,
@@ -161,10 +147,10 @@ const WorkCategoriesPage: React.FC = () => {
         try {
             if (editingId === null) {
                 await axiosInstance.post("/construction/work-categories", payload);
-                toast.success("Work category saved successfully.");
+                toast.success("Department saved successfully.");
             } else {
                 await axiosInstance.patch(`/construction/work-categories/${editingId}`, payload);
-                toast.success("Work category updated successfully.");
+                toast.success("Department updated successfully.");
             }
             setFormOpen(false);
             await loadCategories();
@@ -177,76 +163,87 @@ const WorkCategoriesPage: React.FC = () => {
         }
     };
 
+    const handleDelete = async (reason: string) => {
+        if (!deleteTarget) return;
+        setSaving(true);
+        try {
+            await axiosInstance.delete(`/construction/work-categories/${deleteTarget.id}`, { data: { reason } });
+            toast.success("Department deleted successfully.");
+            setDeleteTarget(null);
+            await loadCategories();
+        } catch (err) {
+            toast.error(getErrorMessage(err));
+        } finally {
+            setSaving(false);
+        }
+    };
+
     return (
         <>
             <ConstructionTable
-                title="Work Categories"
-                description="Organize construction scopes into top-level divisions and sub-categories."
-                exportFileName="work-categories"
-                rows={categories}
+                title="Departments"
+                description="Organize construction work into departments."
+                rowActionsDisplay="inline"
+                rows={shownCategories}
+                filters={filters}
                 columns={columns}
                 loading={loading}
                 error={!formOpen ? error : ""}
-                onAddNew={openCreate}
+                onAddNew={hasPermission("create work categories") ? openCreate : undefined}
                 onRefresh={() => void loadCategories()}
-                rowActions={(row) => [{ label: "Edit", icon: "edit", onClick: () => openEdit(row) }]}
+                rowActions={(row) => [
+                    ...(hasPermission("edit work categories") ? [{ label: "Edit", icon: "edit" as const, onClick: () => openEdit(row) }] : []),
+                    ...(hasPermission("delete work categories") ? [{ label: "Delete", icon: "delete" as const, danger: true, onClick: () => setDeleteTarget(row) }] : []),
+                ]}
             />
 
             <Modal
                 open={formOpen}
                 size="wide"
-                title={editingId === null ? "Add Work Category" : "Edit Work Category"}
-                subtitle="Assign a code, name, and optional parent division."
+                title={editingId === null ? "Add Department" : "Edit Department"}
+                subtitle={editingId === null ? "The code is created automatically when you save." : "Update the department details."}
                 onClose={() => setFormOpen(false)}
                 footer={
                     <>
                         <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
                         <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave()}>
-                            {saving ? "Saving…" : "Save Category"}
+                            {saving ? "Saving…" : "Save Department"}
                         </button>
                     </>
                 }
             >
                 <div className="form-grid">
                     <label className="field full">
-                        <span>Parent Division</span>
-                        <SearchSelect value={form.parent_id} choices={parentChoices} onChange={(val) => setForm({ ...form, parent_id: val })} placeholder="Select parent division" />
-                    </label>
-                    <label className="field">
-                        <span>Code *</span>
-                        <input
-                            value={form.code}
-                            onChange={(e) => {
-                                setForm({ ...form, code: e.target.value.toUpperCase() });
-                                if (fieldErrors.code) setFieldErrors((p) => ({ ...p, code: "" }));
-                            }}
-                            placeholder="e.g. STR"
-                        />
-                        {fieldErrors.code && <small className="field-error">{fieldErrors.code}</small>}
-                    </label>
-                    <label className="field">
-                        <span>Category Name *</span>
+                        <span>Department Name *</span>
                         <input
                             value={form.name}
                             onChange={(e) => {
                                 setForm({ ...form, name: e.target.value });
                                 if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: "" }));
                             }}
-                            placeholder="Enter category name"
+                            placeholder="Enter department name"
                         />
                         {fieldErrors.name && <small className="field-error">{fieldErrors.name}</small>}
                     </label>
                     <label className="field full">
                         <span>Description</span>
-                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter scope description" />
+                        <textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Enter description" />
                     </label>
-                    <label className="field full" style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+                    <label className="field full checkbox-field">
                         <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
-                        <span>Active category</span>
+                        <span>Active department</span>
                     </label>
                 </div>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
+            <DeleteDialog
+                open={!!deleteTarget}
+                title="Delete Department"
+                message={`Are you sure you want to delete ${deleteTarget?.name || ""}?`}
+                pending={saving}
+                onClose={() => setDeleteTarget(null)}
+                onDelete={(reason) => void handleDelete(reason)}
+            />
         </>
     );
 };

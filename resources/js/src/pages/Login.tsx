@@ -109,7 +109,7 @@ export default function Login() {
                                 <rect x="19" y="20.5" width="3.5" height="3" rx="0.6" fill="currentColor"/>
                             </svg>
                         </span>}
-                    <div><b>{organization?.name || tr("Construction ERP")}</b><small>{organization?.tagline?.trim() || tr("Project Management")}</small></div>
+                    <div>{(organization?.name || !logo || logoError) && <b>{organization?.name || tr("Construction ERP")}</b>}<small>{organization?.tagline?.trim() || tr("Project Management")}</small></div>
                 </div>
                 <header className="login-heading">
                     <h1 id="login-title">{tr("Welcome back")}</h1>

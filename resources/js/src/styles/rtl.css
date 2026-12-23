@@ -101,7 +101,7 @@ html[dir="rtl"] .finance-info { border-left: 1px solid #e0e7ee; border-right: 3p
 html[dir="rtl"] .finance-secondary { border-left: 1px solid #e0e7ee; border-right: 3px solid #7d72dc; }
 html[dir="rtl"] .attendance-total.present { border-left: 0; border-right: 4px solid #63b87c; }
 html[dir="rtl"] .attendance-total.absent { border-left: 0; border-right: 4px solid #e96767; }
-html[dir="rtl"] .expense-total { border-left: 0 !important; border-right: 4px solid #eca74b !important; }
+html[dir="rtl"] .expense-total { border-left: 0 !important; border-right: 4px solid var(--primary) !important; }
 
 html[dir="rtl"] .overview-stat {
     border-left: 0;

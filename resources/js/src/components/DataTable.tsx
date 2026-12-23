@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useT } from "../lib/i18n";
+import { matchesSearch } from "../lib/search";
 import Icon from "./Icon";
 import { Cell, Sheet } from "../lib/spreadsheet";
+import TableEntries from "./TableEntries";
 
 export type Column<T> = {
     key: string;
@@ -73,8 +75,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
     const [selected, setSelected] = useState<Set<string>>(new Set());
 
     const filtered = useMemo(() => {
-        const query = search.trim().toLowerCase();
-        const matches = query ? rows.filter(row => columns.some(column => String(plain(column, row)).toLowerCase().includes(query))) : rows;
+        const matches = search.trim() ? rows.filter(row => matchesSearch(search, columns.map(column => plain(column, row)))) : rows;
         if (!sort) return matches;
         const column = columns.find(c => c.key === sort.key);
         if (!column) return matches;
@@ -101,9 +102,6 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
 
     // header export / print buttons use this: the selected rows if any, otherwise everything that matches
     useEffect(() => { if (viewRef) viewRef.current = selected.size ? filtered.filter(row => selected.has(row.id)) : filtered; });
-
-    const from = filtered.length ? (page - 1) * perPage + 1 : 0;
-    const to = Math.min(page * perPage, filtered.length);
 
     return <section className="panel construction-table-panel template-datatable data-table">
         <div className="panel-toolbar dt-toolbar">
@@ -164,7 +162,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
             </table>
         </div>
         <div className="datatable-footer">
-            <div>{tr("Row Per Page")} <select value={perPage} onChange={e => setPerPage(Number(e.target.value))}>{[10, 25, 50, 100].map(n => <option key={n} value={n}>{n}</option>)}</select> {tr("Entries")} <span className="dt-range">{from}–{to} / {filtered.length}</span></div>
+            <TableEntries page={page} perPage={perPage} total={filtered.length} onPerPage={setPerPage} sizes={[10, 25, 50, 100]} />
             <div className="circle-pagination dt-pages">
                 <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} aria-label="Previous page">‹</button>
                 {pageList(page, totalPages).map((p, i) => p === "…" ? <span key={`gap-${i}`} className="dt-gap">…</span> : p === page ? <b key={p}>{p}</b> : <button key={p} className="dt-page" onClick={() => setPage(p)}>{p}</button>)}

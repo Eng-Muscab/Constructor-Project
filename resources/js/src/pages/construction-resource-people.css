@@ -98,13 +98,13 @@
 }
 
 .construction-data-card .construction-page__pages button:hover:not(:disabled) {
-    border-color: var(--primary, #fe9f43);
-    background: var(--primary, #fe9f43);
+    border-color: var(--primary, var(--primary));
+    background: var(--primary, var(--primary));
     color: var(--on-primary, #fff);
 }
 
 .construction-data-card .construction-page__pages b {
-    background: var(--primary, #fe9f43);
+    background: var(--primary, var(--primary));
     color: var(--on-primary, #fff);
 }
 
@@ -165,13 +165,13 @@
 }
 
 .construction-view-toggle .construction-tool-button:hover {
-    border-color: var(--primary, #fe9f43);
+    border-color: var(--primary, var(--primary));
     color: var(--text, #1b2850);
 }
 
 .construction-view-toggle .construction-tool-button.active {
-    border-color: var(--primary, #fe9f43);
-    background: var(--primary, #fe9f43);
+    border-color: var(--primary, var(--primary));
+    background: var(--primary, var(--primary));
     color: var(--on-primary, #fff);
 }
 
@@ -208,9 +208,9 @@
 }
 
 .construction-table-actions li button:hover {
-    border-color: var(--primary, #fe9f43);
+    border-color: var(--primary, var(--primary));
     background: color-mix(in srgb, var(--primary) 12%, var(--surface-2));
-    color: var(--primary, #fe9f43);
+    color: var(--primary, var(--primary));
 }
 
 .employee-card-grid,
@@ -243,7 +243,7 @@
 .people-card-check input {
     width: 17px;
     height: 17px;
-    accent-color: #fe9f43;
+    accent-color: var(--primary);
 }
 
 .people-card-menu {
@@ -265,7 +265,7 @@
 }
 
 .people-card-menu summary::-webkit-details-marker { display: none; }
-.people-card-menu summary:hover { background: #fff6ee; color: #fe9f43; }
+.people-card-menu summary:hover { background: color-mix(in srgb,var(--primary) 10%,transparent); color: var(--primary); }
 
 .people-card-menu > div {
     position: absolute;
@@ -293,7 +293,7 @@
     cursor: pointer;
 }
 
-.people-card-menu button:hover { background: #fff6ee; color: #fe9f43; }
+.people-card-menu button:hover { background: color-mix(in srgb,var(--primary) 10%,transparent); color: var(--primary); }
 
 .employee-demo-card > .avatar {
     margin: 3px 0 8px;
@@ -421,7 +421,7 @@
     cursor: pointer;
 }
 
-.department-card-edit:hover { border-color: #fe9f43; color: #fe9f43; }
+.department-card-edit:hover { border-color: var(--primary); color: var(--primary); }
 .department-card-edit.danger { color: #c62828; }
 
 @media (max-width: 1100px) {
@@ -442,3 +442,11 @@
     .employee-card-grid,
     .department-card-grid { grid-template-columns: 1fr; }
 }
+
+.construction-resource-form input:disabled,.construction-resource-form .search-select-control:disabled{opacity:.55;cursor:not-allowed}
+
+.construction-resource-form .customer-type-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
+.construction-resource-form .customer-type-tabs button{justify-content:center}
+
+/* Salary made this the widest list; closer columns keep the actions in view. */
+@media(min-width:761px){.employees-list .table th,.employees-list .table td{padding-left:8px!important;padding-right:8px!important}}

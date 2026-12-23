@@ -1,9 +1,9 @@
 .direct-theme { font-size: 17px !important; }
-.direct-theme .sun-icon { color: #fe9f43; font-size: 18px; line-height: 1; }
-.direct-theme .moon-icon { color: #fe9f43; font-size: 20px; line-height: 1; transform: rotate(-18deg); }
-.monitor-icon { width: 15px; height: 11px; border: 1.6px solid #fe9f43; border-radius: 2px; position: relative; display: block; }
-.monitor-icon:before { content: ''; position: absolute; left: 5px; bottom: -4px; width: 4px; height: 3px; border-left: 1.5px solid #fe9f43; border-right: 1.5px solid #fe9f43; }
-.monitor-icon:after { content: ''; position: absolute; left: 3px; bottom: -5px; width: 7px; height: 1.5px; background: #fe9f43; }
+.direct-theme .sun-icon { color: var(--primary); font-size: 18px; line-height: 1; }
+.direct-theme .moon-icon { color: var(--primary); font-size: 20px; line-height: 1; transform: rotate(-18deg); }
+.monitor-icon { width: 15px; height: 11px; border: 1.6px solid var(--primary); border-radius: 2px; position: relative; display: block; }
+.monitor-icon:before { content: ''; position: absolute; left: 5px; bottom: -4px; width: 4px; height: 3px; border-left: 1.5px solid var(--primary); border-right: 1.5px solid var(--primary); }
+.monitor-icon:after { content: ''; position: absolute; left: 3px; bottom: -5px; width: 7px; height: 1.5px; background: var(--primary); }
 .header-profile { gap: 9px; padding: 0 4px 0 0; }
 .header-profile img { width: 35px; height: 35px; border-radius: 6px; object-fit: cover; }
 .header-profile .profile-copy b { color: #14213d; font-size: 13px; font-weight: 500; }
@@ -22,6 +22,6 @@ html[data-theme="dark"] .header-profile .profile-copy b { color: #fff; }
 .topbar .icon-button{border-radius:50%}
 .navbar-language-menu { width: 282px; display: grid; grid-template-columns: 1fr 1fr; padding: 10px 14px; top: 45px; }
 .navbar-language-menu button { grid-template-columns: 25px 1fr; min-height: 40px; }
-.navbar-language-menu button.active { color: #e78c34; background: #fff5ea; }
-html[data-theme="dark"] .navbar-language-menu button.active { background: #392d22; }
+.navbar-language-menu button.active { color: var(--primary-hover); background: color-mix(in srgb,var(--primary) 12%,transparent); }
+html[data-theme="dark"] .navbar-language-menu button.active { background: color-mix(in srgb,var(--primary) 18%,transparent); }
 html[data-theme="dark"] .nav-language-trigger { background: #242e3d; border-color: #3a4657; }
