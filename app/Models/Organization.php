@@ -24,6 +24,7 @@ class Organization extends Model
         'logo_url',
         'logo_dark_url',
         'icon_url',
+        'banner_url',
         'website_url',
         'email',
         'phone',

@@ -210,6 +210,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [saving, setSaving] = useState(false);
     const [formOpen, setFormOpen] = useState(false);
     const [archiveTarget, setArchiveTarget] = useState<ResourceRow | null>(null);
+    const [viewTarget, setViewTarget] = useState<ResourceRow | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState("");
     const [decision, setDecision] = useState<{ row: ResourceRow; value: "approved" | "rejected" } | null>(null);
@@ -778,7 +779,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     <td className="construction-check-column"><input type="checkbox" aria-label={`Select row ${row.id}`} checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))}/></td>
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
-                                        {["employees", "customers", "suppliers", "materials"].includes(resource) && <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => navigate(`/construction/${resource}/${row.id}`)}><Icon name="eye" size={15}/></button>}
+                                        <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => ["employees", "customers", "suppliers", "materials"].includes(resource) ? navigate(`/construction/${resource}/${row.id}`) : setViewTarget(row)}><Icon name="eye" size={15}/></button>
                                         {canDecide && row.status === "pending" && <>
                                             <button type="button" title="Approve expense" aria-label={`Approve expense ${row.expense_no}`} onClick={() => openDecision(row, "approved")}><Icon name="check" size={15}/></button>
                                             <button type="button" className="danger" title="Reject expense" aria-label={`Reject expense ${row.expense_no}`} onClick={() => openDecision(row, "rejected")}><Icon name="close" size={15}/></button>
@@ -895,6 +896,37 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     <input type="number" required min="0.01" max={Number(payTarget?.balance ?? 0)} step="0.01" value={payAmount} onChange={(event) => setPayAmount(event.target.value)}/>
                 </label>
             </PayModal>
+            <Modal
+                open={!!viewTarget}
+                title={`${singularTitle} Information`}
+                onClose={() => setViewTarget(null)}
+                size="wide"
+                footer={<>
+                    {["cash-accounts", "bank-accounts", "fiscal-periods", "chart-of-accounts"].includes(resource) && (
+                        <button type="button" className="btn btn-light" onClick={() => { setViewTarget(null); navigate("/construction/reports"); }}>
+                            <Icon name="file" size={14} /> Open Financial Reports
+                        </button>
+                    )}
+                    <button type="button" className="btn btn-primary" onClick={() => setViewTarget(null)}>Close</button>
+                </>}
+            >
+                {viewTarget && (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: "0.9rem" }}>
+                        {Object.entries(viewTarget)
+                            .filter(([key]) => !["company_id", "deleted_at", "image_url", "who_action"].includes(key))
+                            .map(([key, value]) => (
+                                <div key={key} style={{ padding: "0.75rem 0.9rem", borderRadius: "10px", border: "1px solid var(--line, #e2e8f0)", background: "var(--surface-2, #f8fafc)" }}>
+                                    <div style={{ fontSize: "11px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted, #64748b)", marginBottom: "0.25rem" }}>
+                                        {columnLabel(key)}
+                                    </div>
+                                    <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--ink, #0f172a)", wordBreak: "break-word" }}>
+                                        {formatCell(viewTarget, key) || String(value ?? "—")}
+                                    </div>
+                                </div>
+                            ))}
+                    </div>
+                )}
+            </Modal>
             <Modal
                 open={!!archiveTarget}
                 title={`Delete ${singularTitle}`}

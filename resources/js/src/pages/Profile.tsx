@@ -7,6 +7,7 @@ import { apiError } from "../utils/apiError";
 import { authService } from "../services/auth";
 import type { IRootState } from "../store";
 import { updateUser } from "../store/authSlice";
+import "./profile.css";
 
 export default function Profile() {
     const user = useSelector((state: IRootState) => state.auth.user);

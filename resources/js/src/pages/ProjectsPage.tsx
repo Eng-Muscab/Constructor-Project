@@ -374,6 +374,7 @@ const ProjectsPage: React.FC = () => {
                 rowActions={(row) => [
                     { label: "View", icon: "eye", onClick: () => navigate(`/construction/projects/${row.id}`) },
                     { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
+                    { label: "Archive", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
                     {
                         label: "Change Status",
                         icon: "refresh",
@@ -384,7 +385,6 @@ const ProjectsPage: React.FC = () => {
                             setError("");
                         },
                     },
-                    { label: "Archive", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
                 ]}
             />
 

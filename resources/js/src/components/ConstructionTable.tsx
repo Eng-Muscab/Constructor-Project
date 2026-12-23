@@ -138,9 +138,12 @@ export default function ConstructionTable<T extends { id: string }>({
                               const items = rowActions(row);
                               if (!items.length) return null;
                               if (rowActionsDisplay === "inline") {
+                                  const visibleItems = items.length > 3 ? items.slice(0, 3) : items;
+                                  const overflowItems = items.length > 3 ? items.slice(3) : [];
+                                  const isOpen = openRowId === row.id;
                                   return (
                                       <div className="row-actions construction-inline-actions">
-                                          {items.map((item) => (
+                                          {visibleItems.map((item) => (
                                               <button
                                                   key={item.label}
                                                   type="button"
@@ -152,6 +155,27 @@ export default function ConstructionTable<T extends { id: string }>({
                                                   {item.icon && <Icon name={item.icon} size={15} />}
                                               </button>
                                           ))}
+                                          {overflowItems.length > 0 && (
+                                              <button
+                                                  ref={isOpen ? triggerRef : undefined}
+                                                  type="button"
+                                                  title="More"
+                                                  aria-label="More"
+                                                  aria-expanded={isOpen}
+                                                  onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      if (isOpen) {
+                                                          setOpenRowId(null);
+                                                      } else {
+                                                          triggerRef.current = e.currentTarget;
+                                                          setOpenItems(overflowItems);
+                                                          setOpenRowId(row.id);
+                                                      }
+                                                  }}
+                                              >
+                                                  <Icon name="more" size={15} />
+                                              </button>
+                                          )}
                                       </div>
                                   );
                               }

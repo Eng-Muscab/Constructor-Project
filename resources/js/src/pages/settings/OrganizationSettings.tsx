@@ -1,5 +1,6 @@
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import DatePicker from "../../components/DatePicker";
 import Icon from "../../components/Icon";
 import { organizationApi, Organization as ApiOrganization } from "../../services/organization";
 import { useOptionalOrganization } from "../../contexts/OrganizationContext";
@@ -20,14 +21,14 @@ const normalizeBrandColors = (colors?: Partial<BrandColors> | null): BrandColors
 type Organization = {
     name: string; tagline: string; phone: string; email: string; founded: string; website: string; country: string;
     facebook: string; tiktok: string; instagram: string; city: string; address: string; postalCode: string;
-    lightLogo: Brand; darkLogo: Brand; icon: Brand;
+    lightLogo: Brand; darkLogo: Brand; icon: Brand; banner: Brand;
     brandColors: BrandColors;
 };
 
 const DEFAULTS: Organization = {
     name: "", tagline: "", phone: "", email: "", founded: "", website: "", country: "",
     facebook: "", tiktok: "", instagram: "", city: "", address: "", postalCode: "",
-    lightLogo: { src: "", file: "" }, darkLogo: { src: "", file: "" }, icon: { src: "", file: "" }, brandColors: DEFAULT_BRAND_COLORS,
+    lightLogo: { src: "", file: "" }, darkLogo: { src: "", file: "" }, icon: { src: "", file: "" }, banner: { src: "", file: "" }, brandColors: DEFAULT_BRAND_COLORS,
 };
 
 const FIELDS: { key: keyof Organization; label: string; type?: string; required?: boolean; placeholder?: string }[] = [
@@ -78,14 +79,14 @@ const fileName = (url?: string | null) => (url || "").split("/").pop() || "";
 const fromApi = (o: ApiOrganization & Record<string, any>): Organization => ({
     name: o.name || "", tagline: o.tagline || "", phone: o.phone || "", email: o.email || "", founded: (o.founded_date || "").slice(0, 10), website: o.website_url || "", country: o.country || "",
     facebook: o.facebook_url || "", tiktok: o.tiktok_url || "", instagram: o.instagram_url || "", city: o.city || "", address: o.address || "", postalCode: o.postal_code || "",
-    lightLogo: { src: o.logo_url || "", file: fileName(o.logo_url) }, darkLogo: { src: o.logo_dark_url || "", file: fileName(o.logo_dark_url) }, icon: { src: o.icon_url || "", file: fileName(o.icon_url) }, brandColors: normalizeBrandColors(o.brand_colors),
+    lightLogo: { src: o.logo_url || "", file: fileName(o.logo_url) }, darkLogo: { src: o.logo_dark_url || "", file: fileName(o.logo_dark_url) }, icon: { src: o.icon_url || "", file: fileName(o.icon_url) }, banner: { src: o.banner_url || "", file: fileName(o.banner_url) }, brandColors: normalizeBrandColors(o.brand_colors),
 });
 const toApi = (o: Organization, includeBrandColors: boolean) => ({
     name: o.name.trim() || null, tagline: o.tagline.trim() || null, phone: o.phone || null, email: o.email || null, founded_date: o.founded || null, website_url: o.website || null, country: o.country || null,
     facebook_url: o.facebook || null, tiktok_url: o.tiktok || null, instagram_url: o.instagram || null, city: o.city || null, address: o.address || null, postal_code: o.postalCode || null,
     ...(includeBrandColors ? { brand_colors: o.brandColors } : {}),
 });
-const comparable = (o: Organization) => JSON.stringify({ ...o, lightLogo: o.lightLogo.src, darkLogo: o.darkLogo.src, icon: o.icon.src });
+const comparable = (o: Organization) => JSON.stringify({ ...o, lightLogo: o.lightLogo.src, darkLogo: o.darkLogo.src, icon: o.icon.src, banner: o.banner.src });
 
 /** Settings → Organization: identity, brand images and contact details (saved in the database). */
 export default function OrganizationSettings() {
@@ -132,7 +133,16 @@ export default function OrganizationSettings() {
     const colorInput = (key: keyof BrandColors) => /^#[0-9A-F]{6}$/.test(draft.brandColors[key]) ? draft.brandColors[key] : DEFAULT_BRAND_COLORS[key];
     const renderField = (field: typeof FIELDS[number]) => <label className="field" key={field.key}>
         <span>{field.label}{field.required && <i> *</i>}</span>
-        <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
+        {field.type === "date" ? (
+            <DatePicker
+                value={draft[field.key] as string}
+                onChange={value => set(field.key, value as never)}
+                placeholder="Select founded date"
+                ariaLabel={field.label}
+            />
+        ) : (
+            <input type={field.type || "text"} required={field.required} placeholder={field.placeholder} value={draft[field.key] as string} onChange={e => set(field.key, e.target.value as never)}/>
+        )}
     </label>;
 
     const apply = (profile: ApiOrganization) => {
@@ -149,10 +159,11 @@ export default function OrganizationSettings() {
         try {
             await organizationApi.updateProfile(toApi(draft, colorsValid) as Partial<ApiOrganization>);
             // brand images: upload new ones, remove the ones taken away
-            const images: [keyof Pick<Organization, "lightLogo" | "darkLogo" | "icon">, (f: FormData) => Promise<unknown>, () => Promise<unknown>, string][] = [
+            const images: [keyof Pick<Organization, "lightLogo" | "darkLogo" | "icon" | "banner">, (f: FormData) => Promise<unknown>, () => Promise<unknown>, string][] = [
                 ["lightLogo", f => organizationApi.uploadLogo(f), () => organizationApi.removeLogo(), "logo"],
                 ["darkLogo", f => organizationApi.uploadDarkLogo(f), () => organizationApi.removeDarkLogo(), "logo"],
                 ["icon", f => organizationApi.uploadIcon(f), () => organizationApi.removeIcon(), "icon"],
+                ["banner", f => organizationApi.uploadBanner(f), () => organizationApi.removeBanner(), "banner"],
             ];
             for (const [key, upload, remove, field] of images) {
                 const brand = draft[key];
@@ -187,6 +198,7 @@ export default function OrganizationSettings() {
                     <BrandSlot label="Light Logo" value={draft.lightLogo} onChange={value => set("lightLogo", value)}/>
                     <BrandSlot label="Dark Logo" value={draft.darkLogo} dark onChange={value => set("darkLogo", value)}/>
                     <BrandSlot label="Icon / Favicon" value={draft.icon} placeholder="App icon" onChange={value => set("icon", value)}/>
+                    <BrandSlot label="Website Banner" value={draft.banner} placeholder="Hero banner" onChange={value => set("banner", value)}/>
                 </div>
                 <div className="organization-brand-row">
                     {FIELDS.slice(0, 2).map(field => <label className="field" key={field.key}>

@@ -10,6 +10,7 @@ export interface Organization {
     logo_url?: string | null;
     logo_dark_url?: string | null;
     icon_url?: string | null;
+    banner_url?: string | null;
     website_url?: string;
     email?: string;
     phone?: string;
@@ -99,6 +100,24 @@ export class OrganizationApi extends BaseApi<Organization> {
      */
     async removeIcon(): Promise<null> {
         const response = await axiosInstance.delete(`${this.endpoint}/icon`);
+        return response.data.data;
+    }
+
+    /**
+     * Upload organization website banner
+     */
+    async uploadBanner(formData: FormData): Promise<{ banner_url: string }> {
+        const response = await axiosInstance.post(`${this.endpoint}/banner`, formData, {
+            headers: { 'Content-Type': 'multipart/form-data' },
+        });
+        return response.data.data;
+    }
+
+    /**
+     * Remove organization website banner
+     */
+    async removeBanner(): Promise<null> {
+        const response = await axiosInstance.delete(`${this.endpoint}/banner`);
         return response.data.data;
     }
 }

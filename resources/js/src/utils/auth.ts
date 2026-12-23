@@ -96,8 +96,8 @@ export const authUtils = {
 
         const firstPath = sections.map(section => findFirstPath(section.items)).find((path): path is string => !!path);
 
-        // Return the first accessible path or dashboard as fallback
-        return firstPath || '/dashboard';
+        // Return the first accessible path or profile as safe fallback
+        return firstPath || '/profile';
     },
 
     /**
