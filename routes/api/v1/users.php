@@ -23,5 +23,5 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/upload-photo', [UserController::class, 'uploadPhoto']);
     Route::get('/{id}', [UserController::class, 'show'])->middleware('permission:view users');
     Route::patch('/{id}', [UserController::class, 'update'])->middleware('permission:edit users');
-    Route::delete('/{id}', [UserController::class, 'destroy'])->middleware('permission:delete users');
+    Route::delete('/{id}', [UserController::class, 'destroy'])->middleware(['permission:delete users', 'delete.reason']);
 });

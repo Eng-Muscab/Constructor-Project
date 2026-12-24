@@ -1,3 +1,4 @@
+import AppLoader from "../components/AppLoader";
 import { currencySign } from "../lib/constructionFigures";
 import React, { useEffect, useMemo, useState } from "react";
 import DatePicker from "../components/DatePicker";
@@ -303,6 +304,7 @@ const ConstructionReports: React.FC = () => {
 
     const renderCell = (row: Record<string, any>, col: string) => {
         const val = row[col];
+        if (["reference", "code", "expense_no", "employee_no"].includes(col) && val) return <span className="record-id">{String(val)}</span>;
         if (typeof val === "boolean" || col === "is_active" || col === "is_control_account") {
             const yes = val === true || val === 1 || val === "1";
             if (col === "is_active") {
@@ -321,7 +323,7 @@ const ConstructionReports: React.FC = () => {
         }
         if (col === "status" && val) {
             const s = String(val).toLowerCase();
-            const tone = ["approved", "completed", "active", "open"].includes(s) ? "is-good" : ["pending", "in_progress", "planning"].includes(s) ? "is-warn" : "is-bad";
+            const tone = ["approved", "completed", "active", "open"].includes(s) ? "is-good" : ["pending", "in_progress", "planning", "on_hold", "on_leave", "draft", "partially_paid"].includes(s) ? "is-warn" : "is-bad";
             return <span className={`cr-badge ${tone}`}>{String(val).replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())}</span>;
         }
         if ((col === "account_type" || col === "normal_balance" || col === "section") && val) {
@@ -331,7 +333,7 @@ const ConstructionReports: React.FC = () => {
     };
 
     return (
-        <section className="construction-page cr-page">
+        <section className="construction-page construction-page--flat cr-page">
             <PageHead
                 title="Reports & Financial Statements"
                 description="Review live project, account, expense, inventory, and workforce reports across your company."
@@ -500,7 +502,7 @@ const ConstructionReports: React.FC = () => {
                 ) : !loading && !error && filteredRows.length === 0 ? (
                     <p className="construction-muted" style={{ padding: "1.5rem" }}>No records available for this report and date range.</p>
                 ) : (
-                    <div className="table-wrap">
+                    loading && !filteredRows.length ? <AppLoader size="table"/> : <div className="table-wrap">
                         <table className="table">
                             <thead>
                                 <tr>

@@ -20,10 +20,11 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({
 }) => {
     const location = useLocation();
     const dispatch = useDispatch();
-    const [isInitialized, setIsInitialized] = useState(false);
     const { isAuthenticated } = useSelector(
         (state: IRootState) => state.auth
     );
+    // Already signed in when moving between pages: nothing to wait for.
+    const [isInitialized, setIsInitialized] = useState(isAuthenticated);
     const { hasAllPermissions } = usePermission();
 
     const { isLoading: isUserLoading } = useCurrentUser(

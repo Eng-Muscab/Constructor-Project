@@ -694,7 +694,6 @@ html[data-theme="dark"] .brand-slot-body b {
     padding: 0 !important;
 }
 
-.table-loading-center,
 .table-empty-center {
     display: flex;
     flex-direction: column;
@@ -708,38 +707,15 @@ html[data-theme="dark"] .brand-slot-body b {
     color: var(--text-muted);
 }
 
-.table-loading-center b,
 .table-empty-center b {
     color: var(--text);
     font-size: 14px;
     font-weight: 600;
 }
 
-.table-loading-center span:last-child,
 .table-empty-center span:last-child {
     font-size: 12px;
     color: var(--text-muted);
-}
-
-.table-loading-spinner {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    border: 3px solid color-mix(in srgb, var(--primary) 20%, var(--border));
-    border-top-color: var(--primary);
-    animation: tableSpin 0.75s linear infinite;
-}
-
-@keyframes tableSpin {
-    to {
-        transform: rotate(360deg);
-    }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .table-loading-spinner {
-        animation: none;
-    }
 }
 
 /* Employees / Resource pages dark & light parity */
@@ -841,8 +817,47 @@ html[data-theme="dark"] .construction-page__search input {
     color: var(--text) !important;
 }
 
-/* The selected menu item has a light background, so it keeps its own dark text in the dark theme. */
-html[data-theme="dark"] body .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent, .brand-mark),
-html[data-theme="dark"] body .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent, .brand-mark) * {
+/* The selected menu item: a soft tint of the brand colour instead of the light theme's bright box. */
+html[data-theme="dark"] body .admin-layout .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent) {
+    background: color-mix(in srgb, var(--primary) 34%, var(--sidebar-bg)) !important;
+    box-shadow: inset 3px 0 0 var(--primary);
+}
+
+html[data-theme="dark"] body .admin-layout .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent),
+html[data-theme="dark"] body .admin-layout .sidebar :is(.menu-link.active, .submenu a.active, .menu-group:has(.submenu .active) > .menu-parent) * {
+    color: #ffffff !important;
+}
+
+html[data-theme="dark"] body .sidebar .brand-mark,
+html[data-theme="dark"] body .sidebar .brand-mark * {
     color: var(--sidebar-active-text) !important;
+}
+
+/* Top bar in the dark theme: the same soft surface for the search box and every button. */
+html[data-theme="dark"] body .topbar :is(.top-search-trigger, .icon-button, .collapse-button) {
+    border-color: var(--border) !important;
+    background: var(--surface-2) !important;
+    color: var(--text) !important;
+}
+
+html[data-theme="dark"] body .topbar :is(.top-search-trigger, .icon-button, .collapse-button):hover {
+    border-color: var(--primary) !important;
+}
+
+html[data-theme="dark"] body .topbar .top-search-trigger > :is(span, .ui-icon) {
+    color: var(--text-muted) !important;
+}
+
+html[data-theme="dark"] body .topbar .top-search-trigger kbd {
+    border-color: var(--border) !important;
+    background: var(--bg) !important;
+    color: var(--text) !important;
+}
+
+html[data-theme="dark"] body .topbar .fullscreen-glyph {
+    filter: brightness(2.4);
+}
+
+html[data-theme="dark"] body .topbar .profile-menu .profile-summary {
+    background: var(--surface-2) !important;
 }

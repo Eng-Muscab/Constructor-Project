@@ -39,7 +39,10 @@ class RevenueTest extends TestCase
 
         $this->patchJson(self::API . "/{$row['id']}", ['amount' => 300])->assertOk()->assertJsonPath('data.currency_code', 'SOS')->assertJsonPath('data.revenue_no', 'REV-0001');
         $this->getJson(self::API)->assertOk()->assertJsonPath('total', 1);
-        $this->deleteJson(self::API . "/{$row['id']}")->assertNoContent();
+        // A delete must say why.
+        $this->deleteJson(self::API . "/{$row['id']}")->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->deleteJson(self::API . "/{$row['id']}", ['reason' => 'too short'])->assertUnprocessable();
+        $this->deleteJson(self::API . "/{$row['id']}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $this->getJson(self::API)->assertOk()->assertJsonPath('total', 0);
     }
 

@@ -3,9 +3,12 @@ import { toast } from "sonner";
 import ModuleTabs, { ACCOUNTS_TABS } from "../components/ModuleTabs";
 import PageHead from "../components/PageHead";
 import TableEntries from "../components/TableEntries";
+import TablePages from "../components/TablePages";
+import AppLoader from "../components/AppLoader";
 import TableFilters, { type FilterOption, type FilterValues } from "../components/TableFilters";
 import { currencySign, money } from "../lib/constructionFigures";
 import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
+import { useDebounced } from "../hooks/useDebounced";
 import axiosInstance from "../utils/axios";
 import "./attendance.css";
 
@@ -49,12 +52,13 @@ export default function TransactionsPage() {
     const [answer, setAnswer] = useState<Answer | null>(null);
     const [filters, setFilters] = useState<FilterValues>({});
     const [search, setSearch] = useState("");
+    const settledSearch = useDebounced(search);
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(10);
     const [state, setState] = useState<"loading" | "ready" | "error">("loading");
     const latest = useRef(0);
 
-    const params = useMemo(() => ({ ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), search: search.trim() || undefined }), [filters, search]);
+    const params = useMemo(() => ({ ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), search: settledSearch.trim() || undefined }), [filters, settledSearch]);
     const load = useCallback(async () => {
         const request = ++latest.current;
         setState("loading");
@@ -96,7 +100,7 @@ export default function TransactionsPage() {
     const rows = state === "ready" ? answer?.data ?? [] : [];
     const lastPage = answer?.last_page ?? 1;
 
-    return <section className="construction-page transactions-page">
+    return <section className="construction-page construction-page--flat transactions-page">
         <PageHead title="Transactions" description="All money in and out" onExport={(format) => void exportTable(format)} onRefresh={() => void load()}/>
         <ModuleTabs tabs={ACCOUNTS_TABS}/>
         <div className="panel construction-table-panel template-datatable data-table">
@@ -125,7 +129,7 @@ export default function TransactionsPage() {
                         <td className="week-money is-in">{row.direction === "in" ? money(Number(row.amount), row.currency_code) : "—"}</td>
                         <td className="week-money is-out">{row.direction === "out" ? money(Number(row.amount), row.currency_code) : "—"}</td>
                     </tr>)}
-                    {!rows.length && <tr><td colSpan={10} className="attendance-empty">{state === "loading" ? "Loading transactions…" : state === "error" ? "The transactions could not be loaded." : "No transactions found."}</td></tr>}
+                    {!rows.length && <tr><td colSpan={10} className="attendance-empty">{state === "loading" ? <AppLoader size="table"/> : state === "error" ? "The transactions could not be loaded." : "No transactions found."}</td></tr>}
                 </tbody>
                 {rows.length > 0 && <tfoot>{answer?.totals.map((total) => <tr key={total.currency_code}>
                     <td colSpan={8}>Total {currencySign(total.currency_code)}</td><td className="week-money is-in">{money(total.in, total.currency_code)}</td><td className="week-money is-out">{money(total.out, total.currency_code)}</td>
@@ -133,11 +137,7 @@ export default function TransactionsPage() {
             </table></div>
             <div className="datatable-footer">
                 <TableEntries page={page} perPage={perPage} total={answer?.total ?? 0} onPerPage={(value) => { setPerPage(value); setPage(1); }}/>
-                <div className="circle-pagination">
-                    <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
-                    <b>{page}</b>
-                    <button type="button" aria-label="Next page" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>›</button>
-                </div>
+                <TablePages page={page} pages={lastPage} onPage={setPage}/>
             </div>
         </div>
     </section>;

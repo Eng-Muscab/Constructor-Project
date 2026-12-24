@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import Icon from "../components/Icon";
+import UserPhoto from "../components/UserPhoto";
 import { apiError } from "../utils/apiError";
 import { authService } from "../services/auth";
 import type { IRootState } from "../store";
@@ -116,7 +117,7 @@ export default function Profile() {
                 </div>
                 <div className="profile-image-row">
                     <div className="profile-image-frame">
-                        <img src={user.profile_image || "/assets/img/profiles/avatar-01.jpg"} alt={user.name}/>
+                        <UserPhoto src={user.profile_image} name={user.name}/>
                         {user.profile_image && <button type="button" className="profile-image-remove" aria-label="Remove profile image" title="Remove image" disabled={busy} onClick={removePhoto}>
                             <Icon name="close" size={12}/>
                         </button>}

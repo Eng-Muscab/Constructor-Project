@@ -20,19 +20,18 @@ export type ConstructionRecord = {
     [key: string]: unknown;
 };
 
-/** `all` loads every record because the pages add them up; the others only need their total. */
 const resourceDefinitions = [
-    { key: "projects", label: "Projects", permission: "view projects", endpoint: "/construction/projects", all: true },
-    { key: "expenses", label: "Expenses", permission: "view construction expenses", endpoint: "/construction/construction-expenses", all: true },
-    { key: "revenues", label: "Revenue", permission: "view revenues", endpoint: "/construction/revenues", all: true },
-    { key: "categories", label: "Expense categories", permission: "view expense categories", endpoint: "/construction/expense-categories", all: true },
-    { key: "employees", label: "Employees", permission: "view employees", endpoint: "/construction/employees", all: true },
-    { key: "customers", label: "Customers", permission: "view customers", endpoint: "/construction/customers", all: false },
-    { key: "suppliers", label: "Suppliers", permission: "view suppliers", endpoint: "/construction/suppliers", all: false },
-    { key: "materials", label: "Materials", permission: "view materials", endpoint: "/construction/materials", all: false },
-    { key: "warehouses", label: "Warehouses", permission: "view warehouses", endpoint: "/construction/warehouses", all: false },
-    { key: "equipment", label: "Equipment", permission: "view equipment", endpoint: "/construction/equipment", all: false },
-    { key: "subcontractors", label: "Subcontractors", permission: "view subcontractors", endpoint: "/construction/subcontractors", all: false },
+    { key: "projects", label: "Projects", permission: "view projects", endpoint: "/construction/projects" },
+    { key: "expenses", label: "Expenses", permission: "view construction expenses", endpoint: "/construction/construction-expenses" },
+    { key: "revenues", label: "Revenue", permission: "view revenues", endpoint: "/construction/revenues" },
+    { key: "categories", label: "Expense categories", permission: "view expense categories", endpoint: "/construction/expense-categories" },
+    { key: "employees", label: "Employees", permission: "view employees", endpoint: "/construction/employees" },
+    { key: "customers", label: "Customers", permission: "view customers", endpoint: "/construction/customers" },
+    { key: "suppliers", label: "Suppliers", permission: "view suppliers", endpoint: "/construction/suppliers" },
+    { key: "materials", label: "Materials", permission: "view materials", endpoint: "/construction/materials" },
+    { key: "warehouses", label: "Warehouses", permission: "view warehouses", endpoint: "/construction/warehouses" },
+    { key: "equipment", label: "Equipment", permission: "view equipment", endpoint: "/construction/equipment" },
+    { key: "subcontractors", label: "Subcontractors", permission: "view subcontractors", endpoint: "/construction/subcontractors" },
 ] as const;
 
 export type ConstructionResourceKey = typeof resourceDefinitions[number]["key"];
@@ -72,17 +71,21 @@ export async function loadConstructionOverview(
     can: (permission: string) => boolean,
     keys: readonly ConstructionResourceKey[] = resourceDefinitions.map((definition) => definition.key),
 ): Promise<ConstructionOverview> {
-    const errors: string[] = [];
-    const entries = await Promise.all(resourceDefinitions.map(async ({ key, label, permission, endpoint, all }) => {
-        const empty = { rows: [], total: 0, error: false, allowed: can(permission) };
-        if (!empty.allowed || !keys.includes(key)) return [key, empty] as const;
-        try {
-            return [key, { ...empty, ...await fetchResource(endpoint, all) }] as const;
-        } catch {
-            errors.push(label);
-            return [key, { ...empty, error: true }] as const;
-        }
-    }));
+    const wanted = resourceDefinitions.filter(({ key, permission }) => keys.includes(key) && can(permission));
+    let loaded: Record<string, { rows: ConstructionRecord[]; total: number }> = {};
+    let failed = false;
+    try {
+        // One request for everything: the lists used to be asked for one by one.
+        const names = wanted.map(({ endpoint }) => endpoint.replace("/construction/", ""));
+        if (names.length) loaded = (await axiosInstance.get("/construction/overview", { params: { resources: names.join(",") } })).data.data;
+    } catch {
+        failed = true;
+    }
+    const entries = resourceDefinitions.map(({ key, permission, endpoint }) => {
+        const asked = wanted.some((definition) => definition.key === key);
+        const { rows = [], total = 0 } = loaded[endpoint.replace("/construction/", "")] ?? {};
+        return [key, { rows, total, error: failed && asked, allowed: can(permission) }] as const;
+    });
 
-    return { resources: Object.fromEntries(entries) as ConstructionOverview["resources"], errors };
+    return { resources: Object.fromEntries(entries) as ConstructionOverview["resources"], errors: failed ? wanted.map(({ label }) => label) : [] };
 }

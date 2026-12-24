@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(function () {
+Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.reason'])->group(function () {
     Route::get('/company', [ConstructionCompanyController::class, 'show']);
     Route::patch('/company', [ConstructionCompanyController::class, 'update']);
 
@@ -24,6 +24,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/waafi-settings/test', [WaafiSettingsController::class, 'test'])->middleware('throttle:10,1');
     Route::get('/waafi-transactions', [WaafiSettingsController::class, 'transactions']);
 
+    Route::get('/overview', [ConstructionResourceController::class, 'overview']);
     Route::get('/transactions', [TransactionController::class, 'index']);
     // What can be picked in a payment form, for people who may record payments but not manage the methods.
     Route::get('/payment-method-options', function (Request $request) {
@@ -68,6 +69,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::post('/journal-entries', [ConstructionWorkflowController::class, 'postJournalEntry']);
 
     Route::get('/projects/{projectId}/breakdown', [ProjectBreakdownController::class, 'show'])->whereNumber('projectId');
+    Route::get('/projects/{projectId}/summary', [ProjectBreakdownController::class, 'summary'])->whereNumber('projectId');
     Route::put('/projects/{projectId}/sections', [ProjectBreakdownController::class, 'updateSections'])->whereNumber('projectId');
     Route::post('/projects/{projectId}/items', [ProjectBreakdownController::class, 'storeItem'])->whereNumber('projectId');
     Route::patch('/project-items/{itemId}', [ProjectBreakdownController::class, 'updateItem'])->whereNumber('itemId');
@@ -82,12 +84,11 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->group(fu
     Route::where(['resource' => 'projects|employees|customers|suppliers|materials', 'id' => '[0-9]+', 'imageId' => '[0-9]+'])->group(function () {
         Route::get('/{resource}/{id}/images', [RecordImageController::class, 'index']);
         Route::post('/{resource}/{id}/images', [RecordImageController::class, 'store']);
+        Route::patch('/{resource}/{id}/images/{imageId}/primary', [RecordImageController::class, 'primary']);
         Route::delete('/{resource}/{id}/images/{imageId}', [RecordImageController::class, 'destroy']);
     });
 
     Route::get('/{resource}/{id}/details', [ConstructionRecordDetailsController::class, 'show'])->whereNumber('id');
-    Route::post('/{resource}/{id}/image', [ConstructionResourceController::class, 'uploadImage'])->where(['resource' => 'projects', 'id' => '[0-9]+']);
-    Route::delete('/{resource}/{id}/image', [ConstructionResourceController::class, 'removeImage'])->where(['resource' => 'projects', 'id' => '[0-9]+']);
     Route::get('/{resource}', [ConstructionResourceController::class, 'index']);
     Route::post('/{resource}', [ConstructionResourceController::class, 'store']);
     Route::get('/{resource}/{id}', [ConstructionResourceController::class, 'show'])->whereNumber('id');

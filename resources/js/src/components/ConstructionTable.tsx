@@ -103,7 +103,7 @@ export default function ConstructionTable<T extends { id: string }>({
     };
 
     return (
-        <section className="construction-page">
+        <section className="construction-page construction-page--flat">
             <PageHead
                 title={title}
                 description={description}

@@ -15,6 +15,12 @@ class WorkWeek
         return CarbonImmutable::parse($date)->startOfWeek(self::FIRST_DAY);
     }
 
+    /** Salaries are only for those who manage employees or payroll. */
+    public static function salariesVisibleTo($user): bool
+    {
+        return $user->can('edit employees') || $user->can('view payroll periods');
+    }
+
     public static function today(): string
     {
         return now(config('construction.timezone'))->toDateString();

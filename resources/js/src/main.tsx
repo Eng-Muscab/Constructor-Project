@@ -33,6 +33,7 @@ import "./styles/dreampos-shell.css";
 import "./styles/dark-black-surfaces.css";
 import "./styles/responsive.css";
 import "./styles/theme-system.css";
+import "./styles/datatables.css";
 
 import { RouterProvider } from "react-router-dom";
 import router from "./router/index";
@@ -43,6 +44,7 @@ import store from "./store/index";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 
+import { installRequiredFields } from "./lib/requiredFields";
 import { setReduxStoreGetter } from "./utils/axios";
 import { OrganizationProvider } from "./contexts/OrganizationContext";
 const queryClient = new QueryClient({
@@ -56,18 +58,19 @@ const queryClient = new QueryClient({
 
 setReduxStoreGetter(() => store.getState());
 
+installRequiredFields();
+
 const root = ReactDOM.createRoot(document.getElementById("app")!);
+// Without StrictMode: in development it opens every page twice, and so sends every request twice.
 root.render(
-    <React.StrictMode>
-        <Suspense fallback={<AppLoader />}>
-            <Provider store={store}>
-                <QueryClientProvider client={queryClient}>
-                    <OrganizationProvider>
-                        <RouterProvider router={router} />
-                    </OrganizationProvider>
-                    <Toaster richColors position="top-center" />
-                </QueryClientProvider>
-            </Provider>
-        </Suspense>
-    </React.StrictMode>
+    <Suspense fallback={<AppLoader />}>
+        <Provider store={store}>
+            <QueryClientProvider client={queryClient}>
+                <OrganizationProvider>
+                    <RouterProvider router={router} />
+                </OrganizationProvider>
+                <Toaster richColors position="top-center" />
+            </QueryClientProvider>
+        </Provider>
+    </Suspense>
 );

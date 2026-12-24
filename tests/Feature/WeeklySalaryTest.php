@@ -195,6 +195,23 @@ class WeeklySalaryTest extends TestCase
         $this->getJson(self::API . 'employees?search=125')->assertOk()->assertJsonPath('total', 0);
     }
 
+    public function test_the_overview_loads_every_list_in_one_request_and_respects_permissions(): void
+    {
+        $this->signIn(['view projects', 'view employees', 'view suppliers']);
+        $project = $this->project('Bridge');
+        $this->employee('Ali', 'weekly', 125);
+        DB::table('suppliers')->insert(['company_id' => $this->company->id, 'supplier_code' => 'S-1', 'name' => 'Supplier', 'phone' => '61']);
+
+        $data = $this->getJson(self::API . 'overview?resources=projects,employees,suppliers,revenues,unknown')->assertOk()->json('data');
+
+        $this->assertSame($project, $data['projects']['rows'][0]['id']);
+        $this->assertSame(1, $data['employees']['total']);
+        $this->assertArrayNotHasKey('salary_amount', $data['employees']['rows'][0]);
+        $this->assertSame(['rows' => [], 'total' => 1], $data['suppliers']);
+        $this->assertCount(3, $data);
+        $this->assertArrayNotHasKey('revenues', $data);
+    }
+
     /** Attendance is only taken on the day itself, so this goes to that day and back. */
     private function mark(int $project, string $date, array $marks)
     {

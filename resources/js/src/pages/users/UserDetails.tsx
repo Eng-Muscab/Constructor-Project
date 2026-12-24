@@ -1,3 +1,4 @@
+import UserPhoto from "../../components/UserPhoto";
 import Icon from "../../components/Icon";
 import { IUser } from "../../types";
 import { userCode } from "./userForm";
@@ -27,7 +28,7 @@ export default function UserDetails({ user, onBack, canEdit, onReset, onToggleAc
         </div>
         <section className="details-profile panel">
             <div className="user-cell">
-                <img className="details-avatar" src={user.profile_image || "/assets/img/warehouse/avatar-01.png"} alt=""/>
+                <UserPhoto className="details-avatar" src={user.profile_image} name={user.name} alt=""/>
                 <div><h2>{user.name}</h2><p>{userCode(user)} · {user.user_type || "Staff"}</p></div>
             </div>
             <div>

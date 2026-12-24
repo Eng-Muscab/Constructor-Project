@@ -1,3 +1,4 @@
+import AppLoader from "../components/AppLoader";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import DatePicker, { isoDate } from "../components/DatePicker";
@@ -114,7 +115,7 @@ export default function WeeklySalariesPage() {
         });
     };
 
-    return <section className="construction-page attendance-page">
+    return <section className="construction-page construction-page--flat attendance-page">
         <PageHead title="Weekly Salaries" description="Every present day is charged. Pay the balance at the end of the week." onExport={(format) => void exportTable(format)} onRefresh={() => void load()}>
             {canPay && <button type="button" className="btn btn-primary" disabled={!toPay.length} onClick={() => startPaying(toPay)}><Icon name="wallet" size={16}/> {ticked.length ? `Pay Selected (${ticked.length})` : "Pay All"}</button>}
         </PageHead>
@@ -141,14 +142,14 @@ export default function WeeklySalariesPage() {
             <div className="table-wrap table-responsive"><table className="table week-table">
                 <thead><tr>
                     {canPay && <th className="attendance-tick"><input type="checkbox" aria-label="Select everyone with a balance" disabled={!payable.length} checked={payable.length > 0 && ticked.length === payable.length} onChange={() => setSelected(ticked.length === payable.length ? new Set() : new Set(payable.map((row) => row.employee_id)))}/></th>}
-                    <th>Employee</th><th>Phone</th><th>Salary</th>
+                    <th className="week-name">Employee</th><th>Phone</th><th>Salary</th>
                     {(week?.days ?? []).map((day) => <th key={day} className="week-day">{dayName(day)}<small>{dayDate(day)}</small></th>)}
                     <th className="week-count">Present</th><th className="week-count">Absent</th><th className="week-money">Total</th><th className="week-money">Paid</th><th className="week-money">Balance</th>{canPay && <th className="week-action">Actions</th>}
                 </tr></thead>
                 <tbody>
                     {visible.map((row) => <tr key={row.employee_id}>
                         {canPay && <td className="attendance-tick"><input type="checkbox" aria-label={`Select ${row.name}`} disabled={row.balance <= 0} checked={selected.has(row.employee_id)} onChange={() => setSelected((current) => { const next = new Set(current); if (!next.delete(row.employee_id)) next.add(row.employee_id); return next; })}/></td>}
-                        <td><b>{row.name}</b></td>
+                        <td className="week-name"><b>{row.name}</b></td>
                         <td>{row.phone || "—"}</td>
                         <td>{row.salary_amount ? <>{usd(Number(row.salary_amount))}<small className="week-sub">{salaryTypeLabel(row.salary_type)}</small></> : "Not set"}</td>
                         {(week?.days ?? []).map((day) => <td key={day} className="week-day">{row.days[day]
@@ -159,7 +160,7 @@ export default function WeeklySalariesPage() {
                         <td className="week-money"><b className={row.balance > 0 ? "is-due" : ""}>{usd(row.balance)}</b></td>
                         {canPay && <td className="week-action">{row.balance > 0 ? <button type="button" className="btn btn-primary week-pay" onClick={() => startPaying([row])}>Pay</button> : row.total > 0 ? <span className="attendance-status is-present">Paid</span> : "—"}</td>}
                     </tr>)}
-                    {!visible.length && <tr><td colSpan={18} className="attendance-empty">{loading ? "Loading the week…" : "No employees found."}</td></tr>}
+                    {!visible.length && <tr><td colSpan={18} className="attendance-empty">{loading ? <AppLoader size="table"/> : "No employees found."}</td></tr>}
                 </tbody>
                 {visible.length > 0 && <tfoot><tr>
                     <td colSpan={(canPay ? 4 : 3) + (week?.days.length ?? 0)}>Total for {visible.length} employee{visible.length === 1 ? "" : "s"}</td>

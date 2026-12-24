@@ -1,14 +1,20 @@
 import { ChangeEvent, FormEvent, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
+import { IRootState } from "../../store";
+import { updateUser } from "../../store/authSlice";
 import { userApi } from "../../services/user";
 import { IUser } from "../../types";
 import { UserForm, emptyForm, formFromUser } from "./userForm";
+import { apiError } from "../../utils/apiError";
 import { uploadUserPhoto } from "../../utils/uploads";
 
 /** State and save mutation for the add / edit user modal. */
 export function useUserForm() {
     const client = useQueryClient();
+    const dispatch = useDispatch();
+    const signedIn = useSelector((state: IRootState) => state.auth.user);
     const [editing, setEditing] = useState<IUser | null>(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [form, setForm] = useState<UserForm>(emptyForm);
@@ -21,8 +27,14 @@ export function useUserForm() {
             if (editing && !payload.password) { delete payload.password; delete payload.password_confirmation; }
             return editing ? userApi.update(editing.id, payload) : userApi.create(payload);
         },
-        onSuccess: () => { toast.success(editing ? "User updated" : "User created"); client.invalidateQueries({ queryKey: ["users"] }); closeModal(); },
-        onError: (error: any) => toast.error(error?.message || "Could not save user"),
+        onSuccess: () => {
+            toast.success(editing ? "User updated" : "User created");
+            client.invalidateQueries({ queryKey: ["users"] });
+            // The top bar shows the signed-in user, so it follows an edit of their own account.
+            if (editing && signedIn && Number(editing.id) === Number(signedIn.id)) dispatch(updateUser({ ...signedIn, name: form.name, profile_image: form.profile_image || null }));
+            closeModal();
+        },
+        onError: (error: any) => toast.error(apiError(error)),
     });
 
     const closeModal = () => { setModalOpen(false); setEditing(null); setForm(emptyForm); };
@@ -42,7 +54,7 @@ export function useUserForm() {
         try {
             update("profile_image", await uploadUserPhoto(file));
         } catch (error: any) {
-            toast.error(error?.message || "Could not upload image");
+            toast.error(apiError(error));
         }
     };
 

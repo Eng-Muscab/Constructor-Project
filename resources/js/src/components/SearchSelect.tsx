@@ -67,7 +67,7 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
     const pick = (choice: Choice) => { onChange(choice.value); setOpen(false); setQuery(""); };
 
     return <div className={`search-select ${open ? "is-open" : ""}`} ref={ref}>
-        <button type="button" className="search-select-control" disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
+        <button type="button" className="search-select-control" data-empty={value ? undefined : ""} disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
             <span className={selected ? "" : "placeholder"}><ChoiceImage choice={selected}/>{selected ? tr(shown(selected)) : tr(placeholder)}</span>
             <Icon name="chevron" size={14}/>
         </button>

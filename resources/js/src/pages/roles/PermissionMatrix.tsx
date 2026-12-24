@@ -1,3 +1,4 @@
+import AppLoader from "../../components/AppLoader";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -79,7 +80,7 @@ export default function PermissionMatrix({ role, modules, matrixNames, loading, 
                         </tr>;
                     })}
                     {!visibleModules.length && <tr>
-                        <td colSpan={ACTIONS.length + 2} className="dt-empty"><b>{loading ? "Loading permissions…" : "No modules match your search."}</b></td>
+                        <td colSpan={ACTIONS.length + 2} className="dt-empty">{loading ? <AppLoader size="table"/> : <b>No modules match your search.</b>}</td>
                     </tr>}
                 </tbody>
             </table></div>

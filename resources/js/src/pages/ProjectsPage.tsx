@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { dateText } from "../lib/dates";
+import React, { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
@@ -6,7 +7,6 @@ import { Column } from "../components/DataTable";
 import DatePicker from "../components/DatePicker";
 import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
-import { ImageUploadField, ImageUploadValue, MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
 import { useRowFilters } from "../components/TableFilters";
@@ -19,6 +19,8 @@ type Project = {
     id: string;
     reference: string;
     name: string;
+    building_type?: string | null;
+    floors?: number | null;
     description?: string | null;
     client_name?: string | null;
     customer_id?: number | null;
@@ -55,8 +57,12 @@ const getErrorMessage = (err: unknown): string => {
     return "Request could not be completed.";
 };
 
+const BUILDING_TYPES = ["Sar", "Dabaq"].map(type => ({ value: type, label: type }));
+
 const emptyForm = () => ({
     name: "",
+    building_type: "",
+    floors: "",
     customer_id: "",
     district: "",
     location: "",
@@ -77,13 +83,11 @@ const ProjectsPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
     const [formOpen, setFormOpen] = useState(false);
     const [editing, setEditing] = useState<Project | null>(null);
     const editingId = editing?.id ?? null;
     const [form, setForm] = useState(emptyForm);
-    const [imageUpload, setImageUpload] = useState<ImageUploadValue>({ preview: "", file: null, removed: false });
 
     const [statusModalProject, setStatusModalProject] = useState<Project | null>(null);
     const [nextStatus, setNextStatus] = useState("active");
@@ -159,23 +163,13 @@ const ProjectsPage: React.FC = () => {
                 key: "reference",
                 header: "Reference",
                 sortable: true,
-                render: (row) => <strong>{row.reference}</strong>,
+                render: (row) => <span className="record-id">{row.reference}</span>,
             },
             {
                 key: "name",
                 header: "Project Name",
                 sortable: true,
-                render: (row) => (
-                    <div className="userimgname">
-                        <RecordThumbnail
-                            src={row.cover_image_url || row.image_url || row.thumbnail_url}
-                            fallbackSrc={MODULE_VISUALS.projects.src}
-                            alt=""
-                            variant="project"
-                        />
-                        <b>{row.name}</b>
-                    </div>
-                ),
+                render: (row) => <b>{row.name}</b>,
             },
             {
                 key: "district",
@@ -205,12 +199,14 @@ const ProjectsPage: React.FC = () => {
                 header: "Planned Start",
                 sortable: true,
                 value: (row) => (row.planned_start_date ? String(row.planned_start_date).slice(0, 10) : "—"),
+                render: (row) => dateText(row.planned_start_date) || "—",
             },
             {
                 key: "planned_end_date",
                 header: "Planned End",
                 sortable: true,
                 value: (row) => (row.planned_end_date ? String(row.planned_end_date).slice(0, 10) : "—"),
+                render: (row) => dateText(row.planned_end_date) || "—",
             },
             {
                 key: "contract_amount",
@@ -237,8 +233,6 @@ const ProjectsPage: React.FC = () => {
     const openCreate = () => {
         setEditing(null);
         setForm(emptyForm());
-        setImageUpload({ preview: "", file: null, removed: false });
-        setFieldErrors({});
         setError("");
         setFormOpen(true);
     };
@@ -247,6 +241,8 @@ const ProjectsPage: React.FC = () => {
         setEditing(p);
         setForm({
             name: p.name || "",
+            building_type: p.building_type || "",
+            floors: p.floors != null ? String(p.floors) : "",
             customer_id: p.customer_id != null ? String(p.customer_id) : "",
             district: p.district || "",
             location: p.location || "",
@@ -257,28 +253,18 @@ const ProjectsPage: React.FC = () => {
             manager_user_id: p.manager_user_id != null ? String(p.manager_user_id) : "",
             description: p.description || "",
         });
-        setImageUpload({
-            preview: p.cover_image_url || p.image_url || p.thumbnail_url || "",
-            file: null,
-            removed: false,
-        });
-        setFieldErrors({});
         setError("");
         setFormOpen(true);
     };
 
-    const handleSave = async () => {
-        const nextErrs: Record<string, string> = {};
-        if (!form.name.trim()) nextErrs.name = "Project name is required.";
-        if (Object.keys(nextErrs).length) {
-            setFieldErrors(nextErrs);
-            return;
-        }
+    const handleSave = async (event: FormEvent) => {
+        event.preventDefault();
         setSaving(true);
         setError("");
-        setFieldErrors({});
         const payload = {
             name: form.name.trim(),
+            building_type: form.building_type,
+            floors: Number(form.floors),
             // Only sent when changed, so a project whose customer was archived can still be edited.
             ...(form.customer_id !== String(editing?.customer_id ?? "") ? { customer_id: form.customer_id === "" ? null : Number(form.customer_id) } : {}),
             district: form.district || null,
@@ -291,22 +277,8 @@ const ProjectsPage: React.FC = () => {
             description: form.description.trim() || null,
         };
         try {
-            let savedId = editingId;
-            if (editingId === null) {
-                const res = await axiosInstance.post("/construction/projects", payload);
-                savedId = String(res?.data?.data?.id ?? "");
-            } else {
-                await axiosInstance.patch(`/construction/projects/${editingId}`, payload);
-            }
-            if (savedId && imageUpload.file) {
-                const imgForm = new FormData();
-                imgForm.append("image", imageUpload.file);
-                await axiosInstance.post(`/construction/projects/${savedId}/image`, imgForm, {
-                    headers: { "Content-Type": "multipart/form-data" },
-                });
-            } else if (savedId && imageUpload.removed) {
-                await axiosInstance.delete(`/construction/projects/${savedId}/image`);
-            }
+            if (editingId === null) await axiosInstance.post("/construction/projects", payload);
+            else await axiosInstance.patch(`/construction/projects/${editingId}`, payload);
             toast.success(editingId === null ? "Project saved successfully." : "Project updated successfully.");
             setFormOpen(false);
             await loadData();
@@ -325,13 +297,11 @@ const ProjectsPage: React.FC = () => {
         setError("");
         try {
             await axiosInstance.delete(`/construction/projects/${deleteTarget.id}`, { data: { reason } });
-            toast.success("Project archived successfully.");
+            toast.success("Project deleted.");
             setDeleteTarget(null);
             await loadData();
         } catch (err) {
-            const msg = getErrorMessage(err);
-            setError(msg);
-            toast.error(msg);
+            toast.error(getErrorMessage(err));
         } finally {
             setSaving(false);
         }
@@ -374,7 +344,7 @@ const ProjectsPage: React.FC = () => {
                 rowActions={(row) => [
                     { label: "View", icon: "eye", onClick: () => navigate(`/construction/projects/${row.id}`) },
                     { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
-                    { label: "Archive", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
+                    { label: "Delete", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
                     {
                         label: "Change Status",
                         icon: "refresh",
@@ -397,28 +367,28 @@ const ProjectsPage: React.FC = () => {
                 footer={
                     <>
                         <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
-                        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave()}>
+                        <button type="submit" form="project-form" className="btn btn-primary" disabled={saving}>
                             {saving ? "Saving…" : "Save Project"}
                         </button>
                     </>
                 }
             >
-                <div className="form-grid">
+                <form id="project-form" className="form-grid" onSubmit={handleSave}>
                     <label className="field">
                         <span>Project Name *</span>
-                        <input
-                            value={form.name}
-                            onChange={(e) => {
-                                setForm({ ...form, name: e.target.value });
-                                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: "" }));
-                            }}
-                            placeholder="Enter project name"
-                        />
-                        {fieldErrors.name && <small className="field-error">{fieldErrors.name}</small>}
+                        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Enter project name" />
                     </label>
                     <label className="field">
                         <span>Customer</span>
                         <SearchSelect value={form.customer_id} choices={customerChoices} onChange={(val) => setForm({ ...form, customer_id: val })} placeholder="Select customer" />
+                    </label>
+                    <label className="field">
+                        <span>Building Type *</span>
+                        <SearchSelect value={form.building_type} choices={BUILDING_TYPES} onChange={(val) => setForm({ ...form, building_type: val })} placeholder="Sar or Dabaq" />
+                    </label>
+                    <label className="field">
+                        <span>Number of Floors *</span>
+                        <input type="number" required min="1" max="100" step="1" value={form.floors} onChange={(e) => setForm({ ...form, floors: e.target.value })} placeholder="e.g. 3" />
                     </label>
                     <label className="field">
                         <span>District</span>
@@ -457,14 +427,7 @@ const ProjectsPage: React.FC = () => {
                             placeholder="Select project manager"
                         />
                     </label>
-                    <ImageUploadField
-                        label="Project Cover Image"
-                        half
-                        value={imageUpload}
-                        fallbackSrc={MODULE_VISUALS.projects.src}
-                        onChange={setImageUpload}
-                    />
-                </div>
+                </form>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
 
@@ -496,8 +459,8 @@ const ProjectsPage: React.FC = () => {
             </Modal>
             <DeleteDialog
                 open={!!deleteTarget}
-                title="Archive Project"
-                message={`Are you sure you want to archive ${deleteTarget?.reference || ""} (${deleteTarget?.name || ""})? It will be retained in the audit history.`}
+                title="Delete Project"
+                message={`Are you sure you want to delete ${deleteTarget?.reference || ""} (${deleteTarget?.name || ""})?`}
                 pending={saving}
                 onClose={() => setDeleteTarget(null)}
                 onDelete={(reason) => void handleArchive(reason)}

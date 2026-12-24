@@ -1,17 +1,14 @@
-import React from "react";
-import Icon from "./Icon";
+import { useT } from "../lib/i18n";
 
-export default function AppLoader({ full = true }: { full?: boolean }) {
+// The scene is drawn once in resources/views/partials/loader-scene.blade.php; read before React replaces the first screen.
+const scene = document.getElementById("loader-scene")?.innerHTML ?? "";
+
+/** The building that goes up while something loads: the whole screen, or only the page's own area, or a table. */
+export default function AppLoader({ full = true, size = full ? "full" : "page" }: { full?: boolean; size?: "full" | "page" | "table" }) {
+    const { tr } = useT();
     return (
-        <div className={full ? "app-loading" : "page-loading"} role="status" aria-label="Loading">
-            <div className="erp-loader-box">
-                <div className="erp-loader-icon">
-                    <Icon name="building" size={24} />
-                </div>
-                <div className="erp-loader-track">
-                    <div className="erp-loader-bar" />
-                </div>
-            </div>
+        <div className={`app-loader ${size === "full" ? "" : size === "page" ? "is-page" : "is-page is-table"}`} role="status" aria-label={tr("Loading…")}>
+            <div dangerouslySetInnerHTML={{ __html: scene }} />
         </div>
     );
 }

@@ -12,7 +12,7 @@ export default function RoleFormModal({ form, permissions, groups }: Props) {
 
     return <Modal open={modalOpen} onClose={close} title={editing ? "Edit Role" : "Create Role"} size="wide" footer={<>
         <button className="btn btn-cancel" onClick={close}>Cancel</button>
-        <button className="btn btn-primary" form="role-form" disabled={save.isPending || !roleDirty || !name.trim()}>{save.isPending ? "Saving..." : "Save Role"}</button>
+        <button className="btn btn-primary" form="role-form" disabled={save.isPending || (!!editing && !roleDirty)}>{save.isPending ? "Saving..." : "Save Role"}</button>
     </>}>
         <form id="role-form" className="clean-form" onSubmit={submit}>
             <label className="field">

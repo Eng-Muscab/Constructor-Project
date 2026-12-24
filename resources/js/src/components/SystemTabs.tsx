@@ -15,7 +15,7 @@ const SYSTEM_TABS: Record<SystemTabGroup, SystemTab[]> = {
     ],
     operations: [
         { label: "Activity Logs", path: "/logs", icon: "logs", permission: "view logs" },
-        { label: "Trash", path: "/trash", icon: "trash", permission: "view trash items" },
+        { label: "Deleted Records", path: "/trash", icon: "trash", permission: "view trash items" },
     ],
 };
 

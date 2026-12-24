@@ -74,6 +74,12 @@ export default function Login() {
         navigate(requestedPath && requestedPath !== "/" ? requestedPath : homePath, { replace: true });
     };
 
+    // Fetched while the user types, so the dashboard opens right after signing in.
+    useEffect(() => {
+        const timer = window.setTimeout(() => void import("./ConstructionDashboard").catch(() => undefined), 1500);
+        return () => window.clearTimeout(timer);
+    }, []);
+
     return <main className="login-screen">
         <div className="login-top-controls">
             <button
@@ -87,13 +93,8 @@ export default function Login() {
             </button>
         </div>
         <div className="login-layout">
-            <aside className="login-art-panel" aria-label={tr("Construction ERP")}>
-                <div className="login-art-copy">
-                    <span>{tr("BUILT FOR HOW YOU BUILD")}</span>
-                    <h2>{tr("Every great build starts here.")}</h2>
-                </div>
-                <img src="/assets/images/construction-illustration.png" alt={tr("Construction project illustration")}/>
-                <p className="login-art-caption">{tr("Bring your projects, people, and materials together — across every site.")}</p>
+            <aside className="login-art-panel" aria-hidden="true">
+                <img src="/assets/images/construction-illustration.webp" alt=""/>
             </aside>
             <section className="login-content">
             <section className="login-card" aria-labelledby="login-title">
@@ -111,10 +112,11 @@ export default function Login() {
                                 <rect x="19" y="20.5" width="3.5" height="3" rx="0.6" fill="currentColor"/>
                             </svg>
                         </span>}
-                    <div>{(organization?.name || !logo || logoError) && <b>{organization?.name || tr("Construction ERP")}</b>}<small>{organization?.tagline?.trim() || tr("Project Management")}</small></div>
+                    {(!logo || logoError) && <b>{organization?.name || tr("Construction ERP")}</b>}
                 </div>
                 <header className="login-heading">
                     <h1 id="login-title">{tr("Welcome back")}</h1>
+                    <p>{tr("Please sign in to continue to the dashboard")}</p>
                 </header>
                 {login.error && <div className="login-alert" role="alert"><Icon name="alert" size={18}/><div><b>{tr("Unable to sign in")}</b><span>{(login.error as Error).message || tr("Sign in failed. Please check your details.")}</span></div></div>}
                 <form className="login-form" noValidate onSubmit={handleSubmit}>
@@ -171,5 +173,6 @@ export default function Login() {
             </section>
             </section>
         </div>
+        <footer className="login-footer">© {new Date().getFullYear()} {organization?.name || tr("Construction ERP")}. {tr("All rights reserved.")}</footer>
     </main>;
 }

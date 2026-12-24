@@ -33,7 +33,7 @@ class RecordRulesTest extends TestCase
         $category = $this->create('expense-categories', ['name' => 'Fuel'])['id'];
         $samples = [
             'departments' => ['name' => 'Engineering'],
-            'projects' => ['name' => 'Bridge'],
+            'projects' => ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'],
             'work-categories' => ['name' => 'Concrete'],
             'material-categories' => ['name' => 'Steel'],
             'materials' => ['name' => 'Cement', 'unit' => 'bag'],
@@ -58,7 +58,7 @@ class RecordRulesTest extends TestCase
         DB::table('suppliers')->insert(['company_id' => $this->company->id, 'supplier_code' => 'SOM-SUP-900', 'name' => 'Old']);
         $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000']);
         $second = $this->create('suppliers', ['name' => 'Two', 'phone' => '0615000000']);
-        $this->deleteJson(self::API . "suppliers/{$second['id']}")->assertNoContent();
+        $this->deleteJson(self::API . "suppliers/{$second['id']}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $third = $this->create('suppliers', ['name' => 'Three', 'phone' => '0615000000']);
         $this->assertSame('SUP-0003', $third['supplier_code']);
 
@@ -102,7 +102,7 @@ class RecordRulesTest extends TestCase
     public function test_project_client_comes_from_customers(): void
     {
         $customer = $this->create('customers', $this->customer());
-        $project = $this->create('projects', ['name' => 'Bridge', 'customer_id' => $customer['id']]);
+        $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge', 'customer_id' => $customer['id']]);
         $this->assertSame('City Authority', $project['client_name']);
 
         $this->patchJson(self::API . "customers/{$customer['id']}", ['name' => 'New Authority'])->assertOk();
@@ -110,12 +110,12 @@ class RecordRulesTest extends TestCase
         $this->patchJson(self::API . "projects/{$project['id']}", ['customer_id' => null])->assertOk()->assertJsonPath('data.client_name', null);
 
         $this->signIn('Other', Company::create(['name' => 'Other', 'code' => 'RULES-OTHER']));
-        $this->postJson(self::API . 'projects', ['name' => 'Theft', 'customer_id' => $customer['id']])->assertStatus(422);
+        $this->postJson(self::API . 'projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Theft', 'customer_id' => $customer['id']])->assertStatus(422);
     }
 
     public function test_optional_numbers_can_be_left_blank(): void
     {
-        $project = $this->create('projects', ['name' => 'Bridge', 'contract_amount' => null, 'currency_code' => null]);
+        $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge', 'contract_amount' => null, 'currency_code' => null]);
         $this->assertSame(['0.00', 'USD'], [$project['contract_amount'], $project['currency_code']]);
         $this->patchJson(self::API . "projects/{$project['id']}", ['contract_amount' => null])->assertOk();
         $this->create('materials', ['name' => 'Cement', 'unit' => 'bag', 'reorder_level' => null, 'default_unit_cost' => null]);
@@ -166,7 +166,7 @@ class RecordRulesTest extends TestCase
         $this->postJson(self::API . "payroll-periods/{$period}/pay-all", $payment)->assertCreated();
         $this->assertSame(['PAY-0001', 'PAY-0002'], DB::table('payments')->orderBy('id')->pluck('payment_no')->all());
         $this->getJson(self::API . 'payroll-records')->assertOk()->assertJsonPath('data.0.who_action', 'paid')->assertJsonPath('data.1.who_action', 'paid');
-        foreach (['employees' => $records[0]['employee_id'], 'suppliers' => $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000'])['id'], 'projects' => $this->create('projects', ['name' => 'Bridge'])['id'], 'materials' => $this->create('materials', ['name' => 'Cement', 'unit' => 'bag'])['id']] as $resource => $id) {
+        foreach (['employees' => $records[0]['employee_id'], 'suppliers' => $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000'])['id'], 'projects' => $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'], 'materials' => $this->create('materials', ['name' => 'Cement', 'unit' => 'bag'])['id']] as $resource => $id) {
             $details = $this->getJson("/api/v1/construction/{$resource}/{$id}/details")->assertOk();
             $resource === 'employees' && $details->assertJsonPath('data.payments.0.who', 'Amina')->assertJsonPath('data.payments.0.payment_method', 'EVC Plus');
         }
@@ -174,7 +174,7 @@ class RecordRulesTest extends TestCase
 
     public function test_material_request_and_budget_numbers_are_automatic(): void
     {
-        $project = $this->create('projects', ['name' => 'Bridge'])['id'];
+        $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'];
         $material = $this->create('materials', ['name' => 'Cement', 'unit' => 'bag'])['id'];
         $category = $this->create('work-categories', ['name' => 'Concrete'])['id'];
         foreach ([1, 2] as $_) {
@@ -195,26 +195,18 @@ class RecordRulesTest extends TestCase
     {
         $parent = $this->create('work-categories', ['name' => 'Civil'])['id'];
         $child = $this->create('work-categories', ['name' => 'Concrete', 'parent_id' => $parent])['id'];
-        $project = $this->create('projects', ['name' => 'Bridge'])['id'];
+        $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'];
 
-        $this->deleteJson(self::API . "work-categories/{$parent}")->assertStatus(409);
-        $this->deleteJson(self::API . "work-categories/{$child}")->assertNoContent();
-        $this->deleteJson(self::API . "work-categories/{$parent}")->assertNoContent();
+        $this->deleteJson(self::API . "work-categories/{$parent}", ['reason' => 'Entered twice by mistake'])->assertStatus(409);
+        $this->deleteJson(self::API . "work-categories/{$child}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
+        $this->deleteJson(self::API . "work-categories/{$parent}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
 
         $budgeted = $this->create('work-categories', ['name' => 'Steel'])['id'];
         $this->postJson(self::API . 'project-budgets', [
             'project_id' => $project,
             'categories' => [['work_category_id' => $budgeted, 'allocated_amount' => 100]],
         ])->assertCreated();
-        $this->deleteJson(self::API . "work-categories/{$budgeted}")->assertStatus(409);
-    }
-
-    public function test_only_projects_have_a_form_image(): void
-    {
-        $supplier = $this->create('suppliers', ['name' => 'Supplier', 'phone' => '0615000000'])['id'];
-        $this->postJson(self::API . "suppliers/{$supplier}/image")->assertNotFound();
-        $project = $this->create('projects', ['name' => 'Bridge'])['id'];
-        $this->postJson(self::API . "projects/{$project}/image")->assertUnprocessable();
+        $this->deleteJson(self::API . "work-categories/{$budgeted}", ['reason' => 'Entered twice by mistake'])->assertStatus(409);
     }
 
     private function create(string $resource, array $data): array

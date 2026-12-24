@@ -38,7 +38,7 @@ class PaymentMethodTest extends TestCase
         $id = $this->method('EVC Plus');
         $this->getJson(self::METHODS)->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.code', 'PMT-0001');
         $this->patchJson(self::METHODS . "/{$id}", ['is_active' => false])->assertOk();
-        $this->deleteJson(self::METHODS . "/{$id}")->assertNoContent();
+        $this->deleteJson(self::METHODS . "/{$id}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $this->getJson(self::METHODS)->assertOk()->assertJsonPath('total', 0);
     }
 
@@ -63,7 +63,7 @@ class PaymentMethodTest extends TestCase
         $this->assertFalse(DB::table('audit_logs')->where('new_values', 'like', '%top-secret%')->exists());
 
         // The method that receives the money cannot disappear while Waafi is on.
-        $this->deleteJson(self::METHODS . "/{$method}")->assertConflict();
+        $this->deleteJson(self::METHODS . "/{$method}", ['reason' => 'Entered twice by mistake'])->assertConflict();
         $this->patchJson(self::METHODS . "/{$method}", ['is_active' => false])->assertConflict();
         $this->patchJson(self::METHODS . "/{$method}", ['name' => 'Waafi USD'])->assertOk();
     }

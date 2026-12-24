@@ -180,7 +180,7 @@ export const SO_DICT: Record<string, string> = {
     "Operations": "Hawlaha Nidaamka",
     "Users": "Isticmaalayaasha",
     "Activity Logs": "Diiwaanka Dhaqdhaqaaqa",
-    "Trash": "Qashinka",
+    "Deleted Records": "Diiwaannada La Tirtiray",
 
     // Module Tabs & Entities
     "Student Status": "Xaaladda Ardayga",

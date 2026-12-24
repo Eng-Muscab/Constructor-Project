@@ -33,7 +33,7 @@ export default function RolesTable({ rows, viewRef, isError, isLoading, onRetry,
         <div className="table-state error">Unable to load roles. <button className="text-button" onClick={onRetry}>Try again</button></div>
     </section>;
 
-    return <DataTable rows={shown} filters={filters} columns={roleColumns} title="Roles" viewRef={viewRef} searchPlaceholder="Search roles & permission" emptyText={isLoading ? "Loading roles…" : "No roles found."}
+    return <DataTable rows={shown} filters={filters} columns={roleColumns} title="Roles" viewRef={viewRef} searchPlaceholder="Search roles & permission" loading={isLoading} emptyText="No roles found."
         actions={row => <>
             <button title="Manage permissions" onClick={() => onManage(row.role)}><Icon name="shield" size={15}/></button>
             <button title="Edit role" onClick={() => onEdit(row.role)}><Icon name="edit" size={15}/></button>

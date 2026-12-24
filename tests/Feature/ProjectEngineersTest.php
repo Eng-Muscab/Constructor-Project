@@ -34,9 +34,9 @@ class ProjectEngineersTest extends TestCase
             $this->assertFileExists(public_path($district['flag']));
         }
 
-        $this->postJson(self::API . 'projects', ['name' => 'Bridge', 'district' => 'Xamar Weyne'])->assertCreated()->assertJsonPath('data.district', 'Xamar Weyne');
-        $this->postJson(self::API . 'projects', ['name' => 'Road'])->assertCreated();
-        $this->postJson(self::API . 'projects', ['name' => 'Wrong', 'district' => 'Atlantis'])->assertStatus(422)->assertJsonValidationErrors('district');
+        $this->postJson(self::API . 'projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge', 'district' => 'Xamar Weyne'])->assertCreated()->assertJsonPath('data.district', 'Xamar Weyne');
+        $this->postJson(self::API . 'projects', ['building_type' => 'Dabaq', 'floors' => 1, 'name' => 'Road'])->assertCreated();
+        $this->postJson(self::API . 'projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Wrong', 'district' => 'Atlantis'])->assertStatus(422)->assertJsonValidationErrors('district');
         $this->getJson(self::API . 'projects?search=Weyne')->assertOk()->assertJsonPath('total', 1);
     }
 
@@ -54,7 +54,7 @@ class ProjectEngineersTest extends TestCase
             ->assertJsonPath('data.engineers.0.assigned_date', now()->toDateString())->assertJsonPath('data.engineers.0.who_action', 'assigned');
 
         $this->patchJson(self::API . "project-engineers/{$id}", ['role' => null, 'assigned_date' => '2026-01-02'])->assertOk()->assertJsonPath('data.assigned_date', '2026-01-02');
-        $this->deleteJson(self::API . "project-engineers/{$id}")->assertNoContent();
+        $this->deleteJson(self::API . "project-engineers/{$id}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.engineers')->assertJsonCount(1, 'data.available');
     }
 
@@ -74,12 +74,12 @@ class ProjectEngineersTest extends TestCase
         $this->signIn($other, ['view projects', 'edit projects']);
         $this->getJson($url)->assertNotFound();
         $this->patchJson(self::API . "project-engineers/{$id}", ['role' => 'x'])->assertNotFound();
-        $this->deleteJson(self::API . "project-engineers/{$id}")->assertNotFound();
+        $this->deleteJson(self::API . "project-engineers/{$id}", ['reason' => 'Entered twice by mistake'])->assertNotFound();
     }
 
     private function project(): int
     {
-        return $this->postJson(self::API . 'projects', ['name' => 'Bridge'])->assertCreated()->json('data.id');
+        return $this->postJson(self::API . 'projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])->assertCreated()->json('data.id');
     }
 
     private function employee(string $name, array $extra = []): int

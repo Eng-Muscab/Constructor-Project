@@ -1053,19 +1053,6 @@ html[data-theme="dark"] .btn-cancel {
     border: 1px solid var(--border) !important;
 }
 
-/* =========================================================
-   Centered App & Page Loader (Progress Bar + Icon)
-   ========================================================= */
-.app-loading,
-.page-loading {
-    display: grid !important;
-    place-items: center !important;
-    width: 100%;
-    min-height: 60vh;
-    background: var(--bg);
-    color: var(--text);
-}
-
 .template-datatable .row-actions button:hover:not(.danger),
 .data-table .row-actions button:hover:not(.danger),
 .panel .row-actions button:hover:not(.danger),
@@ -1113,55 +1100,6 @@ html[data-theme="dark"] .panel .row-actions button.danger:hover .ui-icon,
 html[data-theme="dark"] .construction-page .construction-row-actions button.danger:hover .ui-icon {
     color: #ffffff !important;
     stroke: #ffffff !important;
-}
-
-.app-loading {
-    min-height: 100vh;
-    min-height: 100dvh;
-}
-
-.erp-loader-box {
-    display: grid;
-    justify-items: center;
-    gap: 14px;
-    width: min(220px, 80vw);
-}
-
-.erp-loader-icon {
-    display: grid;
-    place-items: center;
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background: var(--primary);
-    color: var(--text-on-primary);
-    animation: erpPulse 1.4s ease-in-out infinite;
-}
-
-.erp-loader-track {
-    width: 100%;
-    height: 8px;
-    border-radius: 999px;
-    background: var(--border);
-    overflow: hidden;
-}
-
-.erp-loader-bar {
-    height: 100%;
-    width: 42%;
-    border-radius: 999px;
-    background: var(--primary);
-    animation: erpProgress 1.15s ease-in-out infinite;
-}
-
-@keyframes erpPulse {
-    0%, 100% { transform: scale(1); opacity: 1; }
-    50% { transform: scale(0.94); opacity: 0.85; }
-}
-
-@keyframes erpProgress {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(260%); }
 }
 
 /* =========================================================

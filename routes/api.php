@@ -34,9 +34,6 @@ Route::prefix('v1')->group(function () {
                 ->middleware('permission:view logs');
             Route::get('/trash', [\App\Http\Controllers\Api\SystemOperationsController::class, 'trash'])
                 ->middleware('permission:view trash items');
-            Route::post('/trash/{id}/restore', [\App\Http\Controllers\Api\SystemOperationsController::class, 'restore'])
-                ->middleware('permission:view trash items')
-                ->whereNumber('id');
         });
 
     // Construction ERP resources and transactional workflows.

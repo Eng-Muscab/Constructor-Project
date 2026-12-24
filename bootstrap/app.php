@@ -26,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'active.user' => \App\Http\Middleware\EnsureActiveUser::class,
             // A locked token may only unlock itself, check its lock state, or sign out.
             'unlocked.session' => \App\Http\Middleware\EnsureUnlockedSession::class,
+            'delete.reason' => \App\Http\Middleware\RequireDeleteReason::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

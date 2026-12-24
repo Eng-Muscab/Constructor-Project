@@ -27,8 +27,12 @@ type TrashRow = {
     record_id: string;
     record_name: string;
     module: string;
+    reason: string | null;
     date: string;
     user: string;
+    details: { label: string; value: string }[];
+    /** What was deleted together with it, e.g. a project's images. */
+    parts: { label: string; count: number }[];
 };
 
 type ActivityTabKey = "overview" | "previous" | "new";
@@ -105,7 +109,7 @@ export default function SystemPage() {
     const [filters, setFilters] = useState<FilterValues>({});
     const [filterLists, setFilterLists] = useState<{ events: string[]; modules: FilterOption[]; users: FilterOption[] }>({ events: [], modules: [], users: [] });
     const [loading, setLoading] = useState(true);
-    const [busyId, setBusyId] = useState<string | null>(null);
+    const [selectedDeleted, setSelectedDeleted] = useState<TrashRow | null>(null);
     const [error, setError] = useState("");
     const [selectedActivity, setSelectedActivity] = useState<ActivityRow | null>(null);
     const [activityTab, setActivityTab] = useState<ActivityTabKey>("overview");
@@ -150,21 +154,6 @@ export default function SystemPage() {
         void load();
     }, [load]);
 
-    const restore = async (row: TrashRow) => {
-        setBusyId(row.id);
-        try {
-            await axiosInstance.post(`/system/trash/${row.id}/restore`);
-            toast.success(`${row.record_name} restored.`);
-            await load();
-        } catch (requestError) {
-            const message = apiError(requestError);
-            setError(message);
-            toast.error(message);
-        } finally {
-            setBusyId(null);
-        }
-    };
-
     const activityColumns = useMemo<Column<ActivityRow>[]>(() => [
         { key: "date", header: "Date & Time", value: row => row.date, render: row => displayDate(row.date) },
         { key: "user", header: "Who" },
@@ -180,6 +169,7 @@ export default function SystemPage() {
         { key: "record_id", header: "Record ID" },
         { key: "record_name", header: "Deleted Record" },
         { key: "module", header: "Type" },
+        { key: "reason", header: "Reason", value: row => row.reason || "—" },
         { key: "user", header: "Who" },
         { key: "date", header: "Deleted On", value: row => row.date, render: row => displayDate(row.date) },
     ], []);
@@ -274,34 +264,33 @@ export default function SystemPage() {
     const newCount = selectedActivity ? fullEntries(selectedActivity.new_values).length : 0;
 
     return (
-        <section className="construction-page">
+        <section className="construction-page construction-page--flat">
             <SystemTabs group="operations" />
             <PageHead
-                title={isTrash ? "Trash" : "Activity Logs"}
+                title={isTrash ? "Deleted Records" : "Activity Logs"}
                 description={isTrash
-                    ? "Review archived construction records and restore them when needed."
+                    ? "Everything that was deleted, who deleted it and why."
                     : "Review recent changes made across this organization."}
                 onRefresh={() => void load()}
             />
             {error && <div role="alert" className="alert alert-danger">{error}</div>}
             {isTrash ? (
                 <DataTable
-                    title="Trash"
+                    title="Deleted Records"
                     rows={shownTrash.rows}
                     filters={shownTrash.filters}
                     columns={trashColumns}
                     selectable={false}
                     loading={loading}
-                    emptyText="Trash is empty."
+                    emptyText="Nothing has been deleted."
                     actions={row => (
                         <button
                             type="button"
-                            title="Restore record"
-                            aria-label={`Restore ${row.record_name}`}
-                            disabled={busyId === row.id}
-                            onClick={() => void restore(row)}
+                            title="View details"
+                            aria-label={`View ${row.record_name}`}
+                            onClick={() => setSelectedDeleted(row)}
                         >
-                            <Icon name="refresh" size={15} />
+                            <Icon name="eye" size={15} />
                         </button>
                     )}
                 />
@@ -334,6 +323,38 @@ export default function SystemPage() {
                     ]}/>}
                 />
             )}
+
+            <Modal
+                open={!!selectedDeleted}
+                size="wide"
+                title={selectedDeleted?.record_name || ""}
+                subtitle={selectedDeleted ? `${selectedDeleted.module} #${selectedDeleted.record_id}` : undefined}
+                onClose={() => setSelectedDeleted(null)}
+                footer={<button type="button" className="btn btn-light" onClick={() => setSelectedDeleted(null)}>Close</button>}
+            >
+                {selectedDeleted && (
+                    <div className="activity-detail-modal">
+                        <div className="activity-overview-grid">
+                            <div><small>Deleted On</small><b>{displayDate(selectedDeleted.date)}</b></div>
+                            <div><small>Who</small><b>{selectedDeleted.user}</b></div>
+                            <div><small>Reason</small><b>{selectedDeleted.reason || "—"}</b></div>
+                            {selectedDeleted.parts.length > 0 && (
+                                <div><small>Deleted With It</small><b>{selectedDeleted.parts.map(part => `${part.label}: ${part.count}`).join(", ")}</b></div>
+                            )}
+                        </div>
+                        <div className="activity-kv-table-wrap">
+                            <table className="activity-kv-table">
+                                <thead><tr><th>Field</th><th>Value</th></tr></thead>
+                                <tbody>
+                                    {selectedDeleted.details.map(detail => (
+                                        <tr key={detail.label}><td className="activity-kv-key">{detail.label}</td><td>{detail.value}</td></tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                )}
+            </Modal>
 
             <Modal
                 open={!!selectedActivity}

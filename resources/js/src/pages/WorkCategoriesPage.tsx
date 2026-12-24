@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
@@ -52,7 +52,6 @@ const WorkCategoriesPage: React.FC = () => {
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState("");
-    const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
     const [formOpen, setFormOpen] = useState(false);
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,7 +82,7 @@ const WorkCategoriesPage: React.FC = () => {
                 key: "code",
                 header: "Code",
                 sortable: true,
-                render: (row) => <strong>{row.code}</strong>,
+                render: (row) => <span className="record-id">{row.code}</span>,
             },
             {
                 key: "name",
@@ -112,7 +111,6 @@ const WorkCategoriesPage: React.FC = () => {
     const openCreate = () => {
         setEditingId(null);
         setForm(emptyForm());
-        setFieldErrors({});
         setError("");
         setFormOpen(true);
     };
@@ -124,21 +122,14 @@ const WorkCategoriesPage: React.FC = () => {
             description: cat.description || "",
             is_active: Boolean(cat.is_active),
         });
-        setFieldErrors({});
         setError("");
         setFormOpen(true);
     };
 
-    const handleSave = async () => {
-        const nextErrs: Record<string, string> = {};
-        if (!form.name.trim()) nextErrs.name = "Department name is required.";
-        if (Object.keys(nextErrs).length) {
-            setFieldErrors(nextErrs);
-            return;
-        }
+    const handleSave = async (event: FormEvent) => {
+        event.preventDefault();
         setSaving(true);
         setError("");
-        setFieldErrors({});
         const payload = {
             name: form.name.trim(),
             description: form.description.trim() || null,
@@ -206,24 +197,16 @@ const WorkCategoriesPage: React.FC = () => {
                 footer={
                     <>
                         <button type="button" className="btn btn-light" onClick={() => setFormOpen(false)}>Cancel</button>
-                        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleSave()}>
+                        <button type="submit" form="department-form" className="btn btn-primary" disabled={saving}>
                             {saving ? "Saving…" : "Save Department"}
                         </button>
                     </>
                 }
             >
-                <div className="form-grid">
+                <form id="department-form" className="form-grid" onSubmit={handleSave}>
                     <label className="field full">
                         <span>Department Name *</span>
-                        <input
-                            value={form.name}
-                            onChange={(e) => {
-                                setForm({ ...form, name: e.target.value });
-                                if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: "" }));
-                            }}
-                            placeholder="Enter department name"
-                        />
-                        {fieldErrors.name && <small className="field-error">{fieldErrors.name}</small>}
+                        <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Enter department name" />
                     </label>
                     <label className="field full">
                         <span>Description</span>
@@ -233,7 +216,7 @@ const WorkCategoriesPage: React.FC = () => {
                         <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} />
                         <span>Active department</span>
                     </label>
-                </div>
+                </form>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
             </Modal>
             <DeleteDialog

@@ -4,6 +4,7 @@ import { usePermission } from "../hooks/usePermission";
 import { apiError } from "../utils/apiError";
 import axiosInstance from "../utils/axios";
 import DatePicker, { isoDate } from "./DatePicker";
+import AppLoader from "./AppLoader";
 import DeleteDialog from "./DeleteDialog";
 import Icon from "./Icon";
 import Modal from "./Modal";
@@ -46,7 +47,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
         .map(person => ({ value: String(person.id), label: person.position ? `${person.name} — ${person.position}` : person.name, hint: person.employee_no })), [available]);
 
     if (error) return <div role="alert" className="alert alert-danger">{error}</div>;
-    if (!engineers) return <div className="construction-record-detail__state">Loading engineers…</div>;
+    if (!engineers) return <AppLoader size="table"/>;
 
     const run = async (request: () => Promise<unknown>, success: string) => {
         setSaving(true);

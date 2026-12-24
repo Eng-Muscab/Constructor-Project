@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useDebounced } from "../../hooks/useDebounced";
 import { toast } from "sonner";
 import DeleteDialog from "../../components/DeleteDialog";
 import PageHead from "../../components/PageHead";
@@ -27,7 +28,8 @@ export default function Users() {
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(10);
     const [search, setSearch] = useState("");
-    const [query, setQuery] = useState("");
+    const [typed, setQuery] = useState("");
+    const query = useDebounced(typed);
     const [filters, setFilters] = useState<FilterValues>({});
     const [viewing, setViewing] = useState<IUser | null>(null);
     const [deleting, setDeleting] = useState<IUser | null>(null);
@@ -48,13 +50,14 @@ export default function Users() {
             sort_direction: "desc",
         }),
         refetchInterval: 60_000,
+        placeholderData: keepPreviousData,
     });
     const roles = useQuery({ queryKey: ["roles-options"], queryFn: () => roleApi.getAll({ per_page: 100, sort_by: "name", sort_direction: "asc" }) });
     const records = users.data?.data || [];
 
     const remove = useMutation({
         mutationFn: ({ id, reason }: { id: number; name: string; reason: string }) => axiosInstance.delete(`/users/${id}`, { data: { reason } }),
-        onSuccess: () => { toast.success("User moved to trash"); client.invalidateQueries({ queryKey: ["users"] }); setDeleting(null); },
+        onSuccess: () => { toast.success("User deleted"); client.invalidateQueries({ queryKey: ["users"] }); setDeleting(null); },
         onError: (error: any) => toast.error(error?.message || "Could not delete user"),
     });
 

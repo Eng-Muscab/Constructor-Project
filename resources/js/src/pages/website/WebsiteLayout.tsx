@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useLayoutEffect, useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { ArrowUpRight, Building2, Menu, X } from "lucide-react";
 import { useOptionalOrganization } from "../../contexts/OrganizationContext";
@@ -29,6 +29,14 @@ export default function WebsiteLayout({ children }: WebsiteLayoutProps) {
     const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
     const [quoteOpen, setQuoteOpen] = useState(false);
     const [quoteSent, setQuoteSent] = useState(false);
+
+    // The public website has light colours only; the app gets its own theme back on leaving.
+    useLayoutEffect(() => {
+        const root = document.documentElement;
+        const appTheme = root.dataset.theme;
+        root.dataset.theme = "light";
+        return () => { root.dataset.theme = appTheme; };
+    }, []);
 
     const handleQuoteSubmit = (e: FormEvent) => {
         e.preventDefault();

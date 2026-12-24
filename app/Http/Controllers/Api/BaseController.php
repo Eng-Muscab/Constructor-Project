@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use Illuminate\Routing\Controller;
 use Illuminate\Http\Request;
 use App\Traits\ApiFilterTrait;
+use App\Support\DeletedRecords;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Spatie\Activitylog\Models\Activity;
 use Spatie\Activitylog\ActivityLogger;
@@ -129,127 +131,17 @@ class BaseController extends Controller
         if (!$model) {
             return $this->notFoundResponse();
         }
-        $model->delete();
-        $this->logActivity(
-            class_basename($this->model) . ' was deleted',
-            $model,
-            // the reason typed in the delete dialog is kept for the Trash page
-            ['old' => $model->getOriginal(), 'reason' => request()->input('reason')],
-            'deleted'
-        );
+        DB::transaction(function () use ($model) {
+            $table = $model->getTable();
+            DeletedRecords::remove(request(), $table, DB::table($table)->where('id', $model->getKey())->lockForUpdate()->first(), $model);
+            $this->logActivity(
+                class_basename($this->model) . ' was deleted',
+                $model,
+                ['old' => $model->getOriginal(), 'reason' => request()->input('reason')],
+                'deleted'
+            );
+        });
         return $this->noContentResponse('Resource deleted successfully');
-    }
-
-    public function trashed(Request $request)
-    {
-        $query = $this->model::onlyTrashed();
-
-        // Apply sorting if requested
-        if ($request->has('sort_by')) {
-            $sortField = $request->input('sort_by', 'id');
-            $sortDirection = $request->input('sort_direction', 'asc');
-            $query->orderBy($sortField, $sortDirection);
-        } else {
-            $query->orderBy('deleted_at', 'desc');
-        }
-
-        return $this->paginateResponse($query, $request);
-    }
-
-    public function restore($id)
-    {
-        $model = $this->model::onlyTrashed()->find($id);
-        if (!$model) {
-            return $this->notFoundResponse();
-        }
-        $model->restore();
-        $this->logActivity(
-            class_basename($this->model) . ' was restored',
-            $model,
-            ['attributes' => $model->getAttributes()],
-            'restored'
-        );
-        return $this->successResponse($model, 'Resource restored successfully');
-    }
-
-    public function forceDestroy($id)
-    {
-        $model = $this->model::withTrashed()->find($id);
-        if (!$model) {
-            return $this->notFoundResponse();
-        }
-
-        $model->forceDelete();
-        $this->logActivity(
-            class_basename($this->model) . ' was permanently deleted',
-            $model,
-            ['attributes' => $model->getAttributes()],
-            'force_deleted'
-        );
-        return $this->noContentResponse('Resource permanently deleted');
-    }
-
-    public function bulkDelete(Request $request)
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|integer|exists:' . (new $this->model)->getTable() . ',id'
-        ]);
-        $models = $this->model::whereIn('id', $validated['ids'])->get();
-        $count = $this->model::whereIn('id', $validated['ids'])->delete();
-        $subject = $models->first() ?: new $this->model;
-        $this->logActivity(
-            class_basename($this->model) . ' records were bulk deleted',
-            $subject,
-            ['ids' => $validated['ids'], 'count' => $count],
-            'bulk_deleted'
-        );
-        return $this->successResponse([
-            'deleted_count' => $count
-        ], $count . ' records have been deleted');
-    }
-
-    public function bulkRestore(Request $request)
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|integer|exists:' . (new $this->model)->getTable() . ',id'
-        ]);
-        $models = $this->model::onlyTrashed()->whereIn('id', $validated['ids'])->get();
-        $count = $this->model::onlyTrashed()->whereIn('id', $validated['ids'])->restore();
-        $subject = $models->first() ?: new $this->model;
-        $this->logActivity(
-            class_basename($this->model) . ' records were bulk restored',
-            $subject,
-            ['ids' => $validated['ids'], 'count' => $count],
-            'bulk_restored'
-        );
-        return $this->successResponse([
-            'restored_count' => $count
-        ], $count . ' records have been restored');
-    }
-
-    public function bulkForceDelete(Request $request)
-    {
-        $validated = $request->validate([
-            'ids' => 'required|array',
-            'ids.*' => 'required|integer'
-        ]);
-        $models = $this->model::withTrashed()->whereIn('id', $validated['ids'])->get();
-        $count = $this->model::withTrashed()
-            ->whereIn('id', $validated['ids'])
-            ->forceDelete();
-        $subject = $models->first() ?: new $this->model;
-        $this->logActivity(
-            class_basename($this->model) . ' records were bulk permanently deleted',
-            $subject,
-            ['ids' => $validated['ids'], 'count' => $count],
-            'bulk_force_deleted'
-        );
-        return response()->json([
-            'message' => $count . ' records have been permanently deleted',
-            'deleted_count' => $count
-        ]);
     }
 
     protected function logActivity(string $description, $subject = null, array $properties = [], string $event = null)

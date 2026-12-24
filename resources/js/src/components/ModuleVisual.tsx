@@ -1,6 +1,4 @@
-import React, { ChangeEvent, useEffect, useRef, useState } from "react";
-import { toast } from "sonner";
-import Icon from "./Icon";
+import React, { useEffect, useState } from "react";
 
 export type ModuleVisualKey =
     | "projects"
@@ -101,78 +99,5 @@ export const RecordThumbnail: React.FC<{
                 }}
             />
         </span>
-    );
-};
-
-export type ImageUploadValue = {
-    preview: string;
-    file?: File | null;
-    removed?: boolean;
-};
-
-const MAX_IMAGE_SIZE = 2 * 1024 * 1024;
-
-export const ImageUploadField: React.FC<{
-    label?: string;
-    value: ImageUploadValue;
-    fallbackSrc: string;
-    onChange: (next: ImageUploadValue) => void;
-    /** Take one form column instead of the whole row. */
-    half?: boolean;
-}> = ({ label = "Image / Photo", value, fallbackSrc, onChange, half }) => {
-    const inputRef = useRef<HTMLInputElement>(null);
-
-    const handlePick = (event: ChangeEvent<HTMLInputElement>) => {
-        const file = event.target.files?.[0];
-        event.target.value = "";
-        if (!file) return;
-        if (!file.type.startsWith("image/")) {
-            toast.error("Please choose an image file (PNG, JPG, WEBP, or SVG).");
-            return;
-        }
-        if (file.size > MAX_IMAGE_SIZE) {
-            toast.error("Image must be 2 MB or smaller.");
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = () => {
-            onChange({ preview: String(reader.result || ""), file, removed: false });
-        };
-        reader.readAsDataURL(file);
-    };
-
-    return (
-        <div className={`field ${half ? "" : "full"} record-image-upload`}>
-            <span>{label}</span>
-            <div className="record-image-upload__box">
-                <div className="record-image-upload__preview">
-                    <img
-                        src={value.preview || fallbackSrc}
-                        alt={label}
-                        onError={(e) => {
-                            if (e.currentTarget.src !== fallbackSrc) e.currentTarget.src = fallbackSrc;
-                        }}
-                    />
-                </div>
-                <div className="record-image-upload__actions">
-                    <p>{value.file ? value.file.name : value.preview ? "Uploaded image" : "Using default placeholder"}</p>
-                    <div className="record-image-upload__buttons">
-                        <button type="button" className="btn btn-light" onClick={() => inputRef.current?.click()}>
-                            <Icon name="upload" size={14} /> {value.preview ? "Change Image" : "Upload Image"}
-                        </button>
-                        {value.preview && (
-                            <button
-                                type="button"
-                                className="btn btn-light record-image-upload__remove"
-                                onClick={() => onChange({ preview: "", file: null, removed: true })}
-                            >
-                                <Icon name="delete" size={14} /> Remove
-                            </button>
-                        )}
-                    </div>
-                </div>
-                <input ref={inputRef} type="file" accept="image/*" hidden onChange={handlePick} />
-            </div>
-        </div>
     );
 };

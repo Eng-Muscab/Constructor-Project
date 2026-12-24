@@ -180,7 +180,7 @@ export const AR_DICT: Record<string, string> = {
     "Operations": "العمليات",
     "Users": "المستخدمون",
     "Activity Logs": "سجل النشاط",
-    "Trash": "سلة المحذوفات",
+    "Deleted Records": "السجلات المحذوفة",
 
     // Module Tabs & Entities
     "Student Status": "حالة الطالب",

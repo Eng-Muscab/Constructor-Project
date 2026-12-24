@@ -15,7 +15,7 @@ export default function ResetPasswordModal({ state }: { state: ResetPasswordStat
             <label className="field full">
                 <span>New Password <i>*</i></span>
                 <div className="password-field">
-                    <input required minLength={8} type={showResetPassword ? "text" : "password"} value={resetForm.password} onChange={e => setResetForm({ ...resetForm, password: e.target.value })}/>
+                    <input required minLength={8} type={showResetPassword ? "text" : "password"} autoComplete="new-password" value={resetForm.password} onChange={e => setResetForm({ ...resetForm, password: e.target.value })}/>
                     <button type="button" onClick={toggleShow}><Icon name="eye" size={16}/></button>
                 </div>
                 <small>Use at least 8 characters.</small>
@@ -23,7 +23,7 @@ export default function ResetPasswordModal({ state }: { state: ResetPasswordStat
             <label className="field full">
                 <span>Confirm New Password <i>*</i></span>
                 <div className="password-field">
-                    <input required minLength={8} type={showResetPassword ? "text" : "password"} value={resetForm.confirmation} onChange={e => setResetForm({ ...resetForm, confirmation: e.target.value })}/>
+                    <input required minLength={8} type={showResetPassword ? "text" : "password"} autoComplete="new-password" value={resetForm.confirmation} onChange={e => setResetForm({ ...resetForm, confirmation: e.target.value })}/>
                     <button type="button" onClick={toggleShow}><Icon name="eye" size={16}/></button>
                 </div>
             </label>

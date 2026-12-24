@@ -1,3 +1,4 @@
+import { dateText } from "../lib/dates";
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -384,9 +385,9 @@ const PayrollPage: React.FC = () => {
     const periodColumns: Column<PayrollPeriod>[] = useMemo(
         () => [
             { key: "name", header: "Period Name", sortable: true, render: (row) => <strong>{row.name}</strong> },
-            { key: "start_date", header: "Start Date", sortable: true, value: (row) => String(row.start_date || "").slice(0, 10) },
-            { key: "end_date", header: "End Date", sortable: true, value: (row) => String(row.end_date || "").slice(0, 10) },
-            { key: "payment_date", header: "Payment Date", sortable: true, value: (row) => (row.payment_date ? String(row.payment_date).slice(0, 10) : "—") },
+            { key: "start_date", header: "Start Date", sortable: true, value: (row) => String(row.start_date || "").slice(0, 10), render: (row) => dateText(row.start_date) || "—" },
+            { key: "end_date", header: "End Date", sortable: true, value: (row) => String(row.end_date || "").slice(0, 10), render: (row) => dateText(row.end_date) || "—" },
+            { key: "payment_date", header: "Payment Date", sortable: true, value: (row) => (row.payment_date ? String(row.payment_date).slice(0, 10) : "—"), render: (row) => dateText(row.payment_date) || "—" },
             { key: "status", header: "Status", sortable: true, render: (row) => <StatusBadge value={row.status} /> },
             whoColumn(),
         ],

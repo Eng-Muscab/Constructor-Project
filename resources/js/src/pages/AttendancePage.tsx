@@ -5,6 +5,8 @@ import ModuleTabs, { ATTENDANCE_TABS } from "../components/ModuleTabs";
 import PageHead from "../components/PageHead";
 import type { Choice } from "../components/SearchSelect";
 import TableEntries from "../components/TableEntries";
+import TablePages from "../components/TablePages";
+import AppLoader from "../components/AppLoader";
 import TableFilters, { type FilterValues } from "../components/TableFilters";
 import { usePermission } from "../hooks/usePermission";
 import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
@@ -83,7 +85,7 @@ export default function AttendancePage() {
         rows: found.map((mark) => [mark.employee_no, mark.name, mark.phone ?? "", mark.department ?? "", mark.title ?? "", mark.project, statusText(mark.status), mark.who ?? "System"]),
     });
 
-    return <section className="construction-page attendance-page">
+    return <section className="construction-page construction-page--flat attendance-page">
         <PageHead title="Attendance" description="Who was present and absent each day" onExport={(format) => void exportTable(format)} onRefresh={() => void load()}>
             {canTake && <button type="button" className="btn btn-primary" onClick={() => setTaking(filters.project ?? "")}><Icon name="plus" size={16}/> Add Attendance</button>}
         </PageHead>
@@ -113,17 +115,13 @@ export default function AttendancePage() {
                         <td>{mark.who ?? "System"}</td>
                         {canEdit && <td><div className="row-actions construction-row-actions"><button type="button" title="Edit attendance" aria-label={`Edit attendance of ${mark.project}`} onClick={() => setTaking(String(mark.project_id))}><Icon name="edit" size={15}/></button></div></td>}
                     </tr>)}
-                    {(state !== "ready" || !visible.length) && <tr><td colSpan={9} className="attendance-empty">{state === "loading" ? "Loading attendance…" : state === "error" ? "The attendance could not be loaded." : marks.length ? "No employees match these filters." : "No attendance was taken on this day."}</td></tr>}
+                    {(state !== "ready" || !visible.length) && <tr><td colSpan={9} className="attendance-empty">{state === "loading" ? <AppLoader size="table"/> : state === "error" ? "The attendance could not be loaded." : marks.length ? "No employees match these filters." : "No attendance was taken on this day."}</td></tr>}
                 </tbody>
             </table></div>
             <div className="datatable-footer">
                 <TableEntries page={page} perPage={perPage} total={found.length} onPerPage={setPerPage}/>
                 {found.length > 0 && <p className="attendance-count"><b className="is-present">{presentCount} present</b><b className="is-absent">{found.length - presentCount} absent</b></p>}
-                <div className="circle-pagination">
-                    <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
-                    <b>{page}</b>
-                    <button type="button" aria-label="Next page" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>›</button>
-                </div>
+                <TablePages page={page} pages={lastPage} onPage={setPage}/>
             </div>
         </div>
         <AttendanceForm open={taking !== null} project={taking ?? ""} projects={projects} onClose={() => setTaking(null)} onSaved={() => { setTaking(null); if (date === today) void load(); else setDate(today); }}/>

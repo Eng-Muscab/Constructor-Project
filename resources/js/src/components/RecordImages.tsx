@@ -1,31 +1,34 @@
-import { ChangeEvent, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePermission } from "../hooks/usePermission";
 import { apiError } from "../utils/apiError";
 import axiosInstance from "../utils/axios";
+import AddImagesModal from "./AddImagesModal";
+import AppLoader from "./AppLoader";
 import DeleteDialog from "./DeleteDialog";
 import Icon from "./Icon";
 import "./project-breakdown.css";
 
-type RecordImage = { id: number | string; title: string; image_url: string; created_at: string | null; who: string | null; can_delete: boolean };
+type RecordImage = { id: number | string; title: string; image_url: string; created_at: string | null; who: string | null; can_delete: boolean; is_primary: boolean };
 
-const MAX_SIZE = 10 * 1024 * 1024;
-const TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
-
-/** Photo gallery on a record's details page; several photos can be added at once. */
-export default function RecordImages({ resource, recordId }: { resource: string; recordId: string }) {
+/** Photo gallery on a record's details page. The primary image is the main picture of the record. */
+export default function RecordImages({ resource, recordId, onPrimary }: { resource: string; recordId: string; onPrimary?: (url: string | null) => void }) {
     const endpoint = `/construction/${resource}/${recordId}/images`;
     const canEdit = usePermission().hasPermission(`edit ${resource}`);
-    const input = useRef<HTMLInputElement>(null);
     const [images, setImages] = useState<RecordImage[] | null>(null);
     const [error, setError] = useState("");
-    const [progress, setProgress] = useState("");
+    const [adding, setAdding] = useState(false);
+    const [changing, setChanging] = useState(false);
+    const primaryChanged = useRef(onPrimary);
+    primaryChanged.current = onPrimary;
     const [deleting, setDeleting] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<RecordImage | null>(null);
 
     const load = useCallback(async () => {
         try {
-            setImages((await axiosInstance.get(endpoint)).data.data);
+            const rows: RecordImage[] = (await axiosInstance.get(endpoint)).data.data;
+            setImages(rows);
+            primaryChanged.current?.(rows.find(image => image.is_primary)?.image_url ?? null);
             setError("");
         } catch (requestError) {
             setError(apiError(requestError));
@@ -33,29 +36,16 @@ export default function RecordImages({ resource, recordId }: { resource: string;
     }, [endpoint]);
     useEffect(() => { void load(); }, [load]);
 
-    const upload = async (event: ChangeEvent<HTMLInputElement>) => {
-        const files = [...(event.target.files ?? [])];
-        event.target.value = "";
-        let added = 0;
-        for (const [index, file] of files.entries()) {
-            if (!TYPES.includes(file.type) || file.size > MAX_SIZE) {
-                toast.error(`${file.name}: use a JPG, PNG, WEBP or GIF of 10 MB or less.`);
-                continue;
-            }
-            setProgress(`Uploading ${index + 1} of ${files.length}…`);
-            const body = new FormData();
-            body.append("image", file);
-            try {
-                await axiosInstance.post(endpoint, body, { headers: { "Content-Type": "multipart/form-data" } });
-                added++;
-            } catch (requestError) {
-                toast.error(`${file.name}: ${apiError(requestError)}`);
-            }
-        }
-        setProgress("");
-        if (added) {
-            toast.success(added === 1 ? "Image added." : `${added} images added.`);
+    const choosePrimary = async (image: RecordImage) => {
+        setChanging(true);
+        try {
+            await axiosInstance.patch(`${endpoint}/${image.id}/primary`);
+            toast.success("Primary image changed.");
             await load();
+        } catch (requestError) {
+            toast.error(apiError(requestError));
+        } finally {
+            setChanging(false);
         }
     };
 
@@ -75,25 +65,28 @@ export default function RecordImages({ resource, recordId }: { resource: string;
     };
 
     if (error) return <div role="alert" className="alert alert-danger">{error}</div>;
-    if (!images) return <div className="construction-record-detail__state">Loading images…</div>;
+    if (!images) return <AppLoader size="table"/>;
 
     return <div className="project-breakdown">
         <div className="project-breakdown__bar">
-            <p aria-live="polite">{progress || `${images.length} ${images.length === 1 ? "image" : "images"}`}</p>
-            {canEdit && <button type="button" className="btn btn-primary" disabled={!!progress} onClick={() => input.current?.click()}><Icon name="plus" size={15}/> Add images</button>}
-            <input ref={input} type="file" accept={TYPES.join(",")} multiple hidden aria-label="Images to add" onChange={event => void upload(event)}/>
+            <p>{images.length} {images.length === 1 ? "image" : "images"}</p>
+            {canEdit && <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}><Icon name="plus" size={15}/> Add images</button>}
         </div>
         {images.length
             ? <div className="construction-record-detail__image-grid project-images">
-                {images.map(image => <figure key={image.id}>
+                {images.map(image => <figure key={image.id} className={image.is_primary ? "is-primary" : ""}>
                     <a href={image.image_url} target="_blank" rel="noreferrer" title="Open full size"><img src={image.image_url} alt={image.title} loading="lazy"/></a>
                     <figcaption>
                         <span><b title={image.title}>{image.title}</b>{image.created_at && <small>{image.who || "System"} · {new Date(image.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</small>}</span>
                         {canEdit && image.can_delete && <span className="row-actions"><button type="button" className="danger" title="Delete image" aria-label={`Delete ${image.title}`} onClick={() => setDeleteTarget(image)}><Icon name="delete" size={15}/></button></span>}
                     </figcaption>
+                    {image.can_delete && (canEdit
+                        ? <label className="image-primary"><input type="checkbox" checked={image.is_primary} disabled={changing || image.is_primary} onChange={() => void choosePrimary(image)}/><span>Primary image</span></label>
+                        : image.is_primary && <span className="image-primary">Primary image</span>)}
                 </figure>)}
             </div>
             : <p className="construction-record-detail__empty">No images have been added yet.</p>}
+        {adding && <AddImagesModal endpoint={endpoint} hasPrimary={images.some(image => image.is_primary)} onClose={() => setAdding(false)} onSaved={load}/>}
         <DeleteDialog
             open={!!deleteTarget}
             title="Delete Image"

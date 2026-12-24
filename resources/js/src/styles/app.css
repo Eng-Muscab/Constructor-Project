@@ -12,13 +12,6 @@ body {
     background: #f9fafb;
 }
 
-.app-loading {
-    display: grid;
-    place-items: center;
-    min-height: 100vh;
-    color: #6b7280;
-}
-
 .app-shell {
     min-height: 100vh;
     display: flex;

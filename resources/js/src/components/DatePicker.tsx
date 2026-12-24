@@ -178,7 +178,7 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
     const activeMonthName = MONTHS_BY_LANG[lang][month.getMonth()];
 
     return <div className="construction-date-picker" ref={root}>
-        <button type="button" className="construction-date-input" disabled={disabled} onClick={() => setOpen(current => !current)} aria-haspopup="dialog" aria-expanded={open} aria-controls={pickerId} aria-label={tr(ariaLabel || effectivePlaceholder)}>
+        <button type="button" className="construction-date-input" data-empty={value ? undefined : ""} disabled={disabled} onClick={() => setOpen(current => !current)} aria-haspopup="dialog" aria-expanded={open} aria-controls={pickerId} aria-label={tr(ariaLabel || effectivePlaceholder)}>
             <span className={value ? "" : "placeholder"}>{shownText || tr(effectivePlaceholder)}</span>
             <Icon name="calendar" size={17}/>
         </button>

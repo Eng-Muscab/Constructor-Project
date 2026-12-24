@@ -13,12 +13,14 @@ type Props = {
     /** When set, deleting is not allowed and this explanation is shown instead. */
     blocked?: string | null;
     pending?: boolean;
+    /** Why the last try failed. */
+    error?: string;
     onClose: () => void;
     onDelete: (reason: string) => void;
 };
 
 /** Two-step delete: confirm first, then require a written reason of at least 20 characters. */
-export default function DeleteDialog({ open, title, message, blocked, pending, onClose, onDelete }: Props) {
+export default function DeleteDialog({ open, title, message, blocked, pending, error, onClose, onDelete }: Props) {
     const { tr } = useT();
     const [step, setStep] = useState<"confirm" | "reason">("confirm");
     const [reason, setReason] = useState("");
@@ -39,5 +41,6 @@ export default function DeleteDialog({ open, title, message, blocked, pending, o
                 <b>{length}</b> / {MIN_DELETE_REASON}
             </small>
         </label>
+        {error && <div role="alert" className="alert alert-danger">{error}</div>}
     </Modal>;
 }

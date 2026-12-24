@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
+use App\Support\DeletedRecords;
 use App\Support\TableSearch;
 use App\Support\WaafiSettings;
 use App\Support\WorkWeek;
@@ -17,6 +18,31 @@ use Illuminate\Support\Facades\Schema;
 class ConstructionResourceController extends Controller
 {
     use ApiResponseTrait, GeneratesCodes, ResolvesWho;
+
+    /** Lists the dashboard adds up; of the other resources it only shows how many there are. */
+    private const OVERVIEW_LISTS = ['projects', 'construction-expenses', 'revenues', 'expense-categories', 'employees'];
+
+    /** Everything the dashboard and analysis pages show, in one request. Leaves out what the user may not view. */
+    public function overview(Request $request)
+    {
+        $companyId = $this->companyId($request);
+        $names = array_intersect(array_keys(config('construction.resources')), explode(',', $request->string('resources')->toString()));
+        $overview = [];
+        foreach ($names as $name) {
+            $definition = config("construction.resources.{$name}");
+            if (! $request->user()->can("view {$definition['permission']}")) {
+                continue;
+            }
+            $query = DB::table($definition['table'])->where('company_id', $companyId);
+            if (Schema::hasColumn($definition['table'], 'deleted_at')) {
+                $query->whereNull('deleted_at');
+            }
+            $rows = in_array($name, self::OVERVIEW_LISTS, true) ? $this->present($definition['table'], $companyId, $query->orderByDesc('id')->get()) : collect();
+            $overview[$name] = ['rows' => $rows, 'total' => $rows->count() ?: $query->count()];
+        }
+
+        return response()->json(['data' => (object) $overview]);
+    }
 
     public function index(Request $request, string $resource)
     {
@@ -163,106 +189,12 @@ class ConstructionResourceController extends Controller
                 ->whereNull('deleted_at');
             $old = (array) $query->lockForUpdate()->first();
             abort_if($old === [], 404, 'Record not found.');
-            abort_if($definition['table'] === 'work_categories' && $this->workCategoryInUse($id), 409, 'This department is used by project activities, budgets or sub-departments, so it cannot be deleted.');
             abort_if($definition['table'] === 'payment_methods' && WaafiSettings::receivesInto($companyId, $id), 409, 'Waafi payments go to this method. Choose another one on the Waafi tab first.');
-            $query->update(['deleted_at' => now(), 'updated_at' => now()]);
-            $this->audit($companyId, $request, 'deleted', $definition['table'], $id, $old, []);
+            DeletedRecords::remove($request, $definition['table'], (object) $old);
+            $this->audit($companyId, $request, 'deleted', $definition['table'], $id, $old, ['reason' => $request->input('reason')]);
         });
 
-        return $this->noContentResponse('Record archived.');
-    }
-
-    private function workCategoryInUse(int $id): bool
-    {
-        return DB::table('work_categories')->where('parent_id', $id)->whereNull('deleted_at')->exists()
-            || DB::table('work_activities')->where('work_category_id', $id)->exists()
-            || DB::table('category_budgets')->where('work_category_id', $id)->exists();
-    }
-
-    public function uploadImage(Request $request, string $resource, int $id)
-    {
-        $definition = $this->definition($request, $resource, 'edit');
-        $companyId = $this->companyId($request);
-        $table = $definition['table'];
-
-        abort_unless(
-            Schema::hasColumn($table, 'image_url'),
-            409,
-            'Image storage is not yet migrated for this module. Please run Database Updates.'
-        );
-
-        $request->validate([
-            'image' => ['required', 'file', 'mimes:jpeg,png,jpg,gif,webp,svg', 'max:2048'],
-        ]);
-
-        $record = DB::table($table)
-            ->where('company_id', $companyId)
-            ->where('id', $id)
-            ->when(Schema::hasColumn($table, 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
-            ->first();
-
-        abort_if(! $record, 404, 'Record not found.');
-
-        if (! empty($record->image_url)) {
-            $oldPath = public_path(ltrim((string) $record->image_url, '/'));
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
-            }
-        }
-
-        $file = $request->file('image');
-        $safeResource = preg_replace('/[^a-z0-9\-]/i', '', $resource) ?: 'records';
-        $filename = $safeResource . '-' . $id . '-' . date('YmdHis') . '.' . $file->getClientOriginalExtension();
-        $relativePath = 'upload/construction/' . $safeResource . '/' . $filename;
-        $fullPath = public_path($relativePath);
-
-        if (! is_dir(dirname($fullPath))) {
-            mkdir(dirname($fullPath), 0755, true);
-        }
-        $file->move(dirname($fullPath), $filename);
-
-        $imageUrl = '/' . $relativePath;
-        DB::table($table)
-            ->where('company_id', $companyId)
-            ->where('id', $id)
-            ->update(['image_url' => $imageUrl, 'updated_at' => now()]);
-
-        return $this->successResponse(['image_url' => $imageUrl], 'Image uploaded successfully.');
-    }
-
-    public function removeImage(Request $request, string $resource, int $id)
-    {
-        $definition = $this->definition($request, $resource, 'edit');
-        $companyId = $this->companyId($request);
-        $table = $definition['table'];
-
-        abort_unless(
-            Schema::hasColumn($table, 'image_url'),
-            409,
-            'Image storage is not yet migrated for this module. Please run Database Updates.'
-        );
-
-        $record = DB::table($table)
-            ->where('company_id', $companyId)
-            ->where('id', $id)
-            ->when(Schema::hasColumn($table, 'deleted_at'), fn ($query) => $query->whereNull('deleted_at'))
-            ->first();
-
-        abort_if(! $record, 404, 'Record not found.');
-
-        if (! empty($record->image_url)) {
-            $oldPath = public_path(ltrim((string) $record->image_url, '/'));
-            if (is_file($oldPath)) {
-                @unlink($oldPath);
-            }
-        }
-
-        DB::table($table)
-            ->where('company_id', $companyId)
-            ->where('id', $id)
-            ->update(['image_url' => null, 'updated_at' => now()]);
-
-        return $this->successResponse(['image_url' => null], 'Image removed successfully.');
+        return $this->noContentResponse('Record deleted.');
     }
 
     private function definition(Request $request, string $resource, string $action): array
@@ -317,7 +249,7 @@ class ConstructionResourceController extends Controller
     /** Adds the fields every screen shows but no table stores. */
     private function seesSalary(Request $request): bool
     {
-        return $request->user()->can('edit employees') || $request->user()->can('view payroll periods');
+        return WorkWeek::salariesVisibleTo($request->user());
     }
 
     /** Everything a row shows: its own fields, the names of what it is linked to and who changed it last. */

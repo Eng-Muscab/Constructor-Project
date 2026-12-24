@@ -4,6 +4,8 @@ import { matchesSearch } from "../lib/search";
 import Icon from "./Icon";
 import { Cell, Sheet } from "../lib/spreadsheet";
 import TableEntries from "./TableEntries";
+import AppLoader from "./AppLoader";
+import TablePages from "./TablePages";
 
 export type Column<T> = {
     key: string;
@@ -53,17 +55,6 @@ const plain = <T,>(column: Column<T>, row: T): string | number => {
 export const sheetFromColumns = <T,>(columns: Column<T>[], rows: T[]): Sheet => {
     const exportColumns = columns.filter(column => column.exportable !== false);
     return { headers: exportColumns.map(c => c.header), rows: rows.map(row => exportColumns.map(c => plain(c, row) as Cell)) };
-};
-
-const pageList =(current: number, total: number): (number | "…")[] => {
-    if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
-    const pages: (number | "…")[] = [1];
-    const start = Math.max(2, current - 1), end = Math.min(total - 1, current + 1);
-    if (start > 2) pages.push("…");
-    for (let p = start; p <= end; p++) pages.push(p);
-    if (end < total - 1) pages.push("…");
-    pages.push(total);
-    return pages;
 };
 
 export default function DataTable<T extends { id: string }>({ rows, columns, title, searchPlaceholder = "Search", filters, actions, selectable = true, bulkActions, viewRef, pageSize = 10, loading = false, emptyText = "No records found.", maxHeight, rowClassName, onRowClick, footer, initialSort }: Props<T>) {
@@ -142,11 +133,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
                         <tr>
                             <td className={loading ? "dt-loading" : "dt-empty"} colSpan={columns.length + (selectable ? 1 : 0) + (actions ? 1 : 0)}>
                                 {loading ? (
-                                    <div className="table-loading-center" role="status" aria-live="polite">
-                                        <span className="table-loading-spinner" aria-hidden="true" />
-                                        <b>{tr(`Loading ${title.toLowerCase()}…`)}</b>
-                                        <span>{tr("Please wait while we fetch the latest records.")}</span>
-                                    </div>
+                                    <AppLoader size="table" />
                                 ) : (
                                     <div className="table-empty-center">
                                         <Icon name="search" size={22} />
@@ -163,11 +150,7 @@ export default function DataTable<T extends { id: string }>({ rows, columns, tit
         </div>
         <div className="datatable-footer">
             <TableEntries page={page} perPage={perPage} total={filtered.length} onPerPage={setPerPage} sizes={[10, 25, 50, 100]} />
-            <div className="circle-pagination dt-pages">
-                <button onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} aria-label="Previous page">‹</button>
-                {pageList(page, totalPages).map((p, i) => p === "…" ? <span key={`gap-${i}`} className="dt-gap">…</span> : p === page ? <b key={p}>{p}</b> : <button key={p} className="dt-page" onClick={() => setPage(p)}>{p}</button>)}
-                <button onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} aria-label="Next page">›</button>
-            </div>
+            <TablePages page={page} pages={totalPages} onPage={setPage}/>
         </div>
     </section>;
 }

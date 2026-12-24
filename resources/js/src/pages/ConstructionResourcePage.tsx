@@ -11,12 +11,17 @@ import { MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
 import PayModal, { type PaymentFields } from "../components/PayModal";
 import SearchSelect from "../components/SearchSelect";
 import TableEntries from "../components/TableEntries";
+import AppLoader from "../components/AppLoader";
+import DeleteDialog from "../components/DeleteDialog";
+import TablePages from "../components/TablePages";
+import { dateText } from "../lib/dates";
 import TableFilters, { ACTIVE_OPTIONS, type FilterOption, type FilterSelect, type FilterValues } from "../components/TableFilters";
 import { WhoCell } from "../components/whoColumn";
 import { usePaymentMethods } from "../hooks/usePaymentMethods";
 import { usePermission } from "../hooks/usePermission";
 import { currencySign, money } from "../lib/constructionFigures";
 import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
+import { useDebounced } from "../hooks/useDebounced";
 import { loadAllRecords } from "../services/constructionOverview";
 import { currencyChoices } from "../utils/currencies";
 import { METHOD_TYPES, methodTypeLabel } from "../utils/paymentMethods";
@@ -34,11 +39,6 @@ type Field = {
     defaultToday?: boolean;
     /** Keep a long text field to one column so two fit on a row. */
     half?: boolean;
-};
-
-const dateText = (value: unknown): string => {
-    const date = value ? new Date(String(value)) : null;
-    return date && !Number.isNaN(date.getTime()) ? date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" }) : "";
 };
 
 const placeholderForField = (field: Field): string => {
@@ -240,7 +240,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     useEffect(() => {
         setRows([]);
         setPage(1);
-        setPicked({});
+        // The same empty filters again would load the list a second time.
+        setPicked((current) => Object.keys(current).length ? {} : current);
         setSelected(new Set());
         setDisplayMode("list");
     }, [resource]);
@@ -316,11 +317,12 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         return () => { current = false; };
     }, [resource, changes]);
 
+    const settledSearch = useDebounced(search);
     const filters = useMemo(() => ({
-        search: search || undefined,
+        search: settledSearch || undefined,
         customer_type: customerType || undefined,
         ...Object.fromEntries(Object.entries(picked).filter(([, value]) => value)),
-    }), [search, picked, customerType]);
+    }), [settledSearch, picked, customerType]);
 
     const loadRows = useCallback(async () => {
         if (!definition) return;
@@ -343,7 +345,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     useEffect(() => {
         void loadRows();
     }, [loadRows]);
-    useEffect(() => { setPage(1); }, [search, perPage, picked]);
+    useEffect(() => { setPage(1); }, [settledSearch, perPage, picked]);
 
     if (!definition) return <section className="card"><h1>Unknown construction module</h1></section>;
 
@@ -442,12 +444,12 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
     };
 
-    const archive = async () => {
+    const archive = async (reason: string) => {
         if (!archiveTarget) return;
         setArchiving(true);
         setArchiveError("");
         try {
-            await axiosInstance.delete(`${endpoint}/${Number(archiveTarget.id)}`);
+            await axiosInstance.delete(`${endpoint}/${Number(archiveTarget.id)}`, { data: { reason } });
             setArchiveTarget(null);
             setChanges((count) => count + 1);
             await loadRows();
@@ -633,7 +635,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             const name = employeeName(row);
             return <b>{name || "—"}</b>;
         }
-        if (isEmployees && column === "employee_no") return <span className="record-id">{String(row[column] ?? "—")}</span>;
+        if (["code", "employee_no", "supplier_code", "customer_code", "asset_no", "expense_no", "revenue_no"].includes(column)) return <span className="record-id">{String(row[column] ?? "—")}</span>;
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) || "—";
         if (column === "salary_amount") return row.salary_amount ? <span>{money(Number(row.salary_amount), "USD")} <small>/ {salaryTypeLabel(row.salary_type)}</small></span> : "Not set";
         if (column === "customer_type") return CUSTOMER_TYPES.find((type) => type.value === row[column])?.label ?? "—";
@@ -683,7 +685,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     };
 
     return (
-        <section className={`construction-page construction-page--flat${isEmployees ? " employees-list" : ""}`}>
+        <section className={"construction-page construction-page--flat"}>
             <header className="construction-page__header">
                 <div>
                     <h1>{definition.title}</h1>
@@ -724,12 +726,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             </div>
 
             {(error || relatedError) && <div role="alert" className="alert alert-danger">{error || relatedError}</div>}
-            {loading ? (
-                <div className="table-loading-center" role="status" aria-live="polite">
-                    <span className="table-loading-spinner" aria-hidden="true" />
-                    <b>Loading {definition.title.toLowerCase()}…</b>
-                    <span>Please wait while we fetch the latest records.</span>
-                </div>
+            {loading && !rows.length ? (
+                <AppLoader size="table"/>
             ) : (isEmployees || isDepartments) && displayMode === "grid" ? (
                 <div className={isEmployees ? "people-card-grid employee-card-grid" : "people-card-grid department-card-grid"}>
                     {visibleRows.map((row) => {
@@ -795,7 +793,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     </table>
                 </div>
             )}
-            <footer className="construction-page__pagination datatable-footer"><TableEntries page={page} perPage={perPage} total={totalRows} onPerPage={setPerPage} /><div className="construction-page__pages circle-pagination dt-pages"><button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>‹</button><b>{page}</b><button type="button" aria-label="Next page" disabled={page >= totalPages} onClick={() => setPage(value => value + 1)}>›</button></div></footer>
+            <footer className="construction-page__pagination datatable-footer"><TableEntries page={page} perPage={perPage} total={totalRows} onPerPage={setPerPage} /><TablePages page={page} pages={totalPages} onPage={setPage}/></footer>
             </div>
 
             <Modal
@@ -927,19 +925,15 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     </div>
                 )}
             </Modal>
-            <Modal
+            <DeleteDialog
                 open={!!archiveTarget}
                 title={`Delete ${singularTitle}`}
-                subtitle={`Are you sure you want to delete this ${singularTitle.toLowerCase()}? It will be retained for audit history.`}
-                variant="confirm"
+                message={`Are you sure you want to delete this ${singularTitle.toLowerCase()}? A copy is kept in Deleted Records.`}
+                pending={archiving}
+                error={archiveError}
                 onClose={() => { if (!archiving) setArchiveTarget(null); }}
-                footer={<>
-                    <button type="button" className="btn btn-cancel" onClick={() => setArchiveTarget(null)} disabled={archiving}>Cancel</button>
-                    <button type="button" className="btn btn-primary" onClick={() => void archive()} disabled={archiving}>{archiving ? "Deleting…" : "Yes, Delete"}</button>
-                </>}
-            >
-                {archiveError && <div role="alert" className="alert alert-danger">{archiveError}</div>}
-            </Modal>
+                onDelete={(reason) => void archive(reason)}
+            />
         </section>
     );
 };

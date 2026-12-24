@@ -285,8 +285,13 @@
 }
 
 @media (max-width: 540px) {
-    .cr-kpis {
-        grid-template-columns: 1fr;
+    .cr-kpi {
+        padding: 0.75rem 0.85rem;
+    }
+
+    .cr-kpi strong {
+        font-size: 1rem;
+        overflow-wrap: anywhere;
     }
 }
 

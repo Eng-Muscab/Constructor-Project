@@ -1,3 +1,4 @@
+import UserPhoto from "../../components/UserPhoto";
 import Icon from "../../components/Icon";
 import { WhoCell } from "../../components/whoColumn";
 import { rowCheckProps } from "../../lib/selectAll";
@@ -6,7 +7,6 @@ import { formatLastSeen, lastSeenDate } from "./lastSeen";
 
 type Props = {
     user: IUser;
-    index: number;
     accessStatus: string;
     canEdit: boolean;
     canDelete: boolean;
@@ -18,7 +18,7 @@ type Props = {
     onDelete: (user: IUser) => void;
 };
 
-export default function UserRow({ user, index, accessStatus, canEdit, canDelete, isChangingAccess, onReset, onToggleAccess, onView, onEdit, onDelete }: Props) {
+export default function UserRow({ user, accessStatus, canEdit, canDelete, isChangingAccess, onReset, onToggleAccess, onView, onEdit, onDelete }: Props) {
     const active = accessStatus === "active";
     const statusLabel = accessStatus === "suspended" ? "Suspended" : active ? "Active" : "Inactive";
     const statusClass = active ? "" : accessStatus === "suspended" ? "suspended" : "inactive";
@@ -27,7 +27,7 @@ export default function UserRow({ user, index, accessStatus, canEdit, canDelete,
         <td><input type="checkbox" {...rowCheckProps}/></td>
         <td>
             <div className="user-cell">
-                <img className="table-avatar" src={user.profile_image || `/assets/img/warehouse/avatar-${String((index % 10) + 1).padStart(2, "0")}.png`} alt="" onError={event => { event.currentTarget.onerror = null; event.currentTarget.src = `/assets/img/warehouse/avatar-${String((index % 10) + 1).padStart(2, "0")}.png`; }}/>
+                <UserPhoto className="table-avatar" src={user.profile_image} name={user.name} alt=""/>
                 <b>{user.name}</b>
             </div>
         </td>

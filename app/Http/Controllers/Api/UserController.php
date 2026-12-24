@@ -5,11 +5,11 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Models\User;
 use App\Support\TableSearch;
+use App\Support\DeletedRecords;
 use Illuminate\Http\Request;
 use Spatie\Permission\Models\Role;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Arr;
 
 class UserController extends BaseController
@@ -29,8 +29,8 @@ class UserController extends BaseController
     protected $validationRules = [
         'store' => [
             'name' => 'required|string|max:255',
-            'email' => 'required|string|email|max:255|unique:users',
-            'username' => 'required|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users',
+            'email' => 'required_without:username|nullable|string|email|max:255|unique:users',
+            'username' => 'required_without:email|nullable|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users',
             'password' => 'required|string|min:8|confirmed',
             'user_type' => 'in:user,admin',
             'phone' => 'nullable|string|max:20',
@@ -41,8 +41,8 @@ class UserController extends BaseController
         ],
         'update' => [
             'name' => 'sometimes|required|string|max:255',
-            'email' => 'sometimes|required|string|email|max:255|unique:users,email',
-            'username' => 'sometimes|required|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users,username',
+            'email' => 'sometimes|required_without:username|nullable|string|email|max:255|unique:users,email',
+            'username' => 'sometimes|required_without:email|nullable|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users,username',
             'password' => 'sometimes|required|string|min:8|confirmed',
             'user_type' => 'sometimes|in:user,admin',
             'phone' => 'nullable|string|max:20',
@@ -95,9 +95,11 @@ class UserController extends BaseController
         $validated = $request->validate([
             'photo' => 'required|image|mimes:jpeg,png,webp|max:2048',
         ]);
-        $path = $validated['photo']->store('users', 'public');
+        // The same public folder as a user's own profile picture, so it opens on any address and port.
+        $name = $validated['photo']->hashName();
+        $validated['photo']->move(public_path('upload/profile_images'), $name);
 
-        return $this->successResponse(['url' => Storage::disk('public')->url($path)]);
+        return $this->successResponse(['url' => "/upload/profile_images/{$name}"]);
     }
 
     /**
@@ -107,6 +109,7 @@ class UserController extends BaseController
     {
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
+        $this->fillMissingEmail($request);
         // Custom validation with unique email check
         $validated = $request->validate($this->validationRules['store']);
         abort_if(
@@ -153,13 +156,16 @@ class UserController extends BaseController
             return $this->notFoundResponse();
         }
 
+        if ($request->has('email')) {
+            $this->fillMissingEmail($request);
+        }
         // Custom validation rules for update with proper unique check
         $rules = $this->validationRules['update'];
         if ($request->has('email')) {
-            $rules['email'] = 'sometimes|required|string|email|max:255|unique:users,email,' . $id;
+            $rules['email'] = 'sometimes|required_without:username|nullable|string|email|max:255|unique:users,email,' . $id;
         }
         if ($request->has('username')) {
-            $rules['username'] = 'sometimes|required|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users,username,' . $id;
+            $rules['username'] = 'sometimes|required_without:email|nullable|string|min:3|max:100|regex:/^[a-z0-9._-]+$/|unique:users,username,' . $id;
         }
 
         $validated = $request->validate($rules);
@@ -230,12 +236,23 @@ class UserController extends BaseController
         abort_if(! $user, 404, 'User not found.');
         abort_if((int) $request->user()->id === (int) $user->id, 422, 'You cannot delete your own account.');
 
-        $user->delete();
-        $this->logActivity('User was deleted', $user, ['old' => $user->getOriginal()], 'deleted');
+        DB::transaction(function () use ($request, $user) {
+            $row = DB::table('users')->where('id', $user->id)->lockForUpdate()->first();
+            DeletedRecords::remove($request, 'users', $row, $user);
+            $this->logActivity('User was deleted', $user, ['reason' => $request->input('reason')], 'deleted');
+            $this->auditUser($request, 'deleted', $user, ['reason' => $request->input('reason')]);
+        });
 
-        $this->auditUser($request, 'deleted', $user, []);
+        return $this->noContentResponse('User deleted.');
+    }
 
-        return $this->noContentResponse('User archived.');
+    /** Every account needs an email in the database, so one with only a username gets an address that receives nothing. */
+    private function fillMissingEmail(Request $request): void
+    {
+        $username = $request->input('username');
+        if (! $request->filled('email') && is_string($username) && preg_match('/^[a-z0-9._-]{3,100}$/', $username)) {
+            $request->merge(['email' => $username . '@users.invalid']);
+        }
     }
 
     /** Feeds the "Who" column and Activity Logs. Passwords are never logged. */

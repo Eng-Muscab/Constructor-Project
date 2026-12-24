@@ -1,0 +1,225 @@
+/*
+ * One look for every data table, taken from the Employees list.
+ * This file loads last, so change the tables here and not on each page.
+ */
+
+/* The page sits straight on the background, without a box around the table box. */
+.construction-page--flat {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+}
+
+html[data-theme="dark"] body .construction-page--flat {
+    background: transparent !important;
+}
+
+.construction-page--flat > :is(.page-header, .construction-page__header) {
+    margin-bottom: 16px;
+}
+
+.admin-layout .content-area .page-header .page-title h4 {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.admin-layout .content-area .page-header .page-title h6 {
+    font-size: 13px;
+    font-weight: 400;
+}
+
+/* Search and filters above the table. */
+.admin-layout .content-area .data-table > .dt-toolbar {
+    height: auto;
+    min-height: 0;
+    margin: 0;
+    padding: 16px 20px;
+    border-bottom: 1px solid var(--border);
+}
+
+.admin-layout .content-area .data-table .table-search {
+    height: 38px;
+}
+
+/* Only the box around the whole table has a line, not the table inside it. */
+.admin-layout .content-area .data-table > :is(.table-wrap, .table-responsive) {
+    border: 0;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table thead th {
+    height: 42px;
+    padding: 9px 8px !important;
+    font-size: 13px;
+    font-weight: 700;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table tbody td {
+    height: 53px;
+    padding: 9px 8px !important;
+    font-size: 12px;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table tr > :first-child {
+    padding-left: 16px !important;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table tr > :last-child {
+    padding-right: 16px !important;
+}
+
+.admin-layout .content-area .data-table .dt-sort {
+    font-size: inherit;
+    font-weight: inherit;
+}
+
+.admin-layout .content-area .data-table .table :is(td > b, td > strong, .userimgname b) {
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table .record-id {
+    font-size: 14px;
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.admin-layout .content-area .data-table .row-actions button {
+    width: 32px;
+    height: 32px;
+}
+
+/* Status: the same solid badge everywhere. */
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table :is(.status-pill, .status-badge, .cr-badge) {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 19px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #65b879;
+    color: #fff;
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: lowercase;
+    white-space: nowrap;
+}
+
+.admin-layout .content-area .data-table .table :is(.status-pill, .status-badge) i {
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table :is(.status-pill.pending, .badge-warning, .cr-badge.is-warn) {
+    background: #fe9f43;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table :is(.status-pill.inactive, .badge-danger, .cr-badge.is-bad) {
+    background: #e31c25;
+}
+
+.admin-layout .content-area :is(.data-table, .cr-table-card) .table :is(.status-pill.suspended, .badge-info) {
+    background: var(--primary);
+}
+
+.admin-layout .content-area .cr-table-card {
+    border-color: var(--border);
+    border-radius: 0;
+}
+
+/* Page numbers. */
+.admin-layout .content-area .dt-pages :is(button, b) {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 13px;
+}
+
+.admin-layout .content-area .dt-pages .dt-page {
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text);
+}
+
+.admin-layout .content-area .dt-pages .dt-page:hover {
+    border-color: var(--primary);
+    background: var(--primary);
+    color: var(--text-on-primary);
+}
+
+.admin-layout .content-area .dt-pages button:is([aria-label="Previous page"], [aria-label="Next page"]) {
+    border: 0;
+    background: transparent;
+    font-size: 20px;
+}
+
+/* The selected tab above a table, whether it is a link or a button. */
+.admin-layout .content-area .module-tabs > :is(a, button).active,
+html[data-theme="dark"] body .admin-layout .content-area .module-tabs > :is(a, button).active {
+    border-color: var(--primary) !important;
+    background: var(--primary) !important;
+    color: #fff !important;
+}
+
+/* The construction loader inside a table. */
+.admin-layout .app-loader.is-table {
+    min-height: 300px;
+    padding: 20px 0;
+}
+
+/* The status next to the name on a details page. */
+.admin-layout .construction-record-detail__profile .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: #65b879;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.admin-layout .construction-record-detail__profile .status-pill.pending {
+    background: #fe9f43;
+}
+
+.admin-layout .construction-record-detail__profile .status-pill i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #fff;
+}
+
+.add-images + .add-images__hint {
+    margin-top: 16px !important;
+}
+
+/* A field that stopped a save: red border and the reason under it (lib/requiredFields.ts). */
+.field[data-error]::after {
+    content: attr(data-error);
+    grid-column: 1 / -1;
+    color: #d92d20;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.4;
+}
+
+html[data-theme="dark"] .field[data-error]::after {
+    color: #ff8078;
+}
+
+:root .field[data-error][data-error][data-error][data-error] :is(input, select, textarea, .search-select-control, .construction-date-input) {
+    border-color: #ea5455 !important;
+}
+
+:root .field[data-error][data-error][data-error][data-error] :is(input, select, textarea, .search-select-control, .construction-date-input):focus {
+    box-shadow: 0 0 0 3px rgba(234, 84, 85, 0.2) !important;
+}

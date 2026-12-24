@@ -78,9 +78,9 @@ class ConstructionCustomersTest extends TestCase
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $personId);
         $this->getJson('/api/v1/construction/customers?customer_type=company')
             ->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $created['id']);
-        $this->deleteJson("/api/v1/construction/customers/{$personId}")->assertNoContent();
+        $this->deleteJson("/api/v1/construction/customers/{$personId}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
 
-        $this->deleteJson('/api/v1/construction/customers/' . $created['id'])->assertNoContent();
+        $this->deleteJson('/api/v1/construction/customers/' . $created['id'], ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $this->getJson('/api/v1/construction/customers')
             ->assertOk()
             ->assertJsonPath('total', 0);
@@ -89,7 +89,7 @@ class ConstructionCustomersTest extends TestCase
             'name' => 'Engineering',
             'is_active' => true,
         ])->assertCreated()->json('data');
-        $this->deleteJson('/api/v1/construction/departments/' . $department['id'])->assertNoContent();
+        $this->deleteJson('/api/v1/construction/departments/' . $department['id'], ['reason' => 'Entered twice by mistake'])->assertNoContent();
         $this->getJson('/api/v1/construction/departments')
             ->assertOk()
             ->assertJsonPath('total', 0);

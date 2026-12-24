@@ -37,8 +37,19 @@ return [
     // Every project is split into these sections. The percentages are the default share of the contract amount.
     'project_sections' => [
         ['code' => 'structural', 'name' => 'Structural', 'budget_percent' => 40],
-        ['code' => 'other', 'name' => 'Other', 'budget_percent' => 0],
         ['code' => 'finishing', 'name' => 'Finishing', 'budget_percent' => 60],
+        ['code' => 'other', 'name' => 'Other', 'budget_percent' => 0],
+    ],
+    // The parts each section starts with. A part with floors gets one line per floor of the project.
+    'project_parts' => [
+        'structural' => [
+            ['code' => 'faryamo', 'name' => 'Faryamo', 'type' => 'work', 'floors' => true],
+            ['code' => 'feyrole', 'name' => 'Feyrole', 'type' => 'work', 'floors' => true],
+            ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
+        ],
+        'finishing' => [
+            ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
+        ],
     ],
     // 'date' names the column that date_from and date_to filter; without it they filter created_at.
     // 'code' names the column the server numbers automatically (PREFIX-0001). Clients cannot set or change it.
@@ -60,10 +71,10 @@ return [
             'filters' => ['status', 'district', 'customer_id', 'manager_user_id'],
             'date' => 'planned_start_date',
             'search' => ['reference', 'name', 'client_name', 'district', 'location'],
-            'fields' => ['name', 'description', 'customer_id', 'district', 'location', 'planned_start_date', 'planned_end_date', 'contract_amount', 'currency_code', 'manager_user_id'],
-            'required' => ['name'],
+            'fields' => ['name', 'building_type', 'floors', 'description', 'customer_id', 'district', 'location', 'planned_start_date', 'planned_end_date', 'contract_amount', 'currency_code', 'manager_user_id'],
+            'required' => ['name', 'building_type', 'floors'],
             'relations' => ['manager_user_id' => 'users', 'customer_id' => 'customers'],
-            'rules' => ['name' => 'string|max:180', 'description' => 'nullable|string', 'customer_id' => 'nullable|integer|exists:customers,id', 'district' => 'nullable|in:' . implode(',', array_keys($districts)), 'location' => 'nullable|string|max:255', 'planned_start_date' => 'nullable|date', 'planned_end_date' => 'nullable|date|after_or_equal:planned_start_date', 'contract_amount' => 'nullable|numeric|min:0', 'currency_code' => 'nullable|string|size:3', 'manager_user_id' => 'nullable|integer|exists:users,id'],
+            'rules' => ['name' => 'string|max:180', 'building_type' => 'in:Sar,Dabaq', 'floors' => 'integer|min:1|max:100', 'description' => 'nullable|string', 'customer_id' => 'nullable|integer|exists:customers,id', 'district' => 'nullable|in:' . implode(',', array_keys($districts)), 'location' => 'nullable|string|max:255', 'planned_start_date' => 'nullable|date', 'planned_end_date' => 'nullable|date|after_or_equal:planned_start_date', 'contract_amount' => 'nullable|numeric|min:0', 'currency_code' => 'nullable|string|size:3', 'manager_user_id' => 'nullable|integer|exists:users,id'],
         ],
         'work-categories' => [
             'table' => 'work_categories',

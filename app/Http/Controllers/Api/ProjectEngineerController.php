@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
+use App\Support\DeletedRecords;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -88,10 +89,11 @@ class ProjectEngineerController extends Controller
     public function destroy(Request $request, int $id)
     {
         $companyId = $this->authorizeCompany($request, 'edit projects');
-        $data = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $data = $request->only('reason');
 
         DB::transaction(function () use ($companyId, $id, $data, $request) {
             $old = $this->lockAssignment($companyId, $id);
+            DeletedRecords::keep($request, 'project_engineers', (array) $old);
             DB::table('project_engineers')->where('id', $id)->delete();
             $this->audit($companyId, $request, 'removed', 'project_engineers', $id, (array) $old, $data);
         });

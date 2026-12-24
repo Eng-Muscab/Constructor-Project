@@ -7,6 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Tests\TestCase;
 
@@ -18,6 +19,26 @@ class UsersPresenceTest extends TestCase
     {
         parent::setUp();
         app(PermissionRegistrar::class)->forgetCachedPermissions();
+    }
+
+    public function test_an_account_needs_a_username_or_an_email_but_not_both(): void
+    {
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        $company = Company::create(['name' => 'Accounts Co', 'code' => 'ACCOUNTS']);
+        $admin = User::factory()->create(['company_id' => $company->id, 'username' => null]);
+        foreach (['view users', 'create users', 'edit users'] as $name) {
+            $admin->givePermissionTo(Permission::findOrCreate($name, 'web'));
+        }
+        Sanctum::actingAs($admin->fresh());
+        $role = Role::findOrCreate('clerk', 'web')->id;
+        $new = ['name' => 'Someone', 'role_id' => $role, 'password' => 'Only-For-Tests-1', 'password_confirmation' => 'Only-For-Tests-1'];
+
+        $this->patchJson("/api/v1/users/{$admin->id}", ['name' => 'Renamed', 'email' => $admin->email, 'username' => ''])->assertOk();
+        $this->assertNull($admin->fresh()->username);
+        $this->postJson('/api/v1/users', $new + ['email' => 'only@example.test', 'username' => ''])->assertCreated();
+        $this->postJson('/api/v1/users', $new + ['email' => '', 'username' => 'only.name'])->assertCreated()->assertJsonPath('data.email', 'only.name@users.invalid');
+        $this->postJson('/api/v1/users', $new + ['email' => '', 'username' => ''])->assertStatus(422);
+        $this->postJson('/api/v1/users', $new + ['email' => '', 'username' => 'Bad Name'])->assertStatus(422)->assertJsonValidationErrors('username');
     }
 
     public function test_users_api_marks_recent_unexpired_tokens_online(): void

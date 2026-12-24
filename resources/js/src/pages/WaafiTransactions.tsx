@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import StatusBadge from "../components/StatusBadge";
 import TableEntries from "../components/TableEntries";
+import TablePages from "../components/TablePages";
+import AppLoader from "../components/AppLoader";
 import TableFilters, { type FilterValues } from "../components/TableFilters";
 import { money } from "../lib/constructionFigures";
+import { useDebounced } from "../hooks/useDebounced";
 import axiosInstance from "../utils/axios";
 
 type Transaction = {
@@ -26,6 +29,7 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
     const [page, setPage] = useState(1);
     const [perPage, setPerPage] = useState(10);
     const [search, setSearch] = useState("");
+    const settledSearch = useDebounced(search);
     const [filters, setFilters] = useState<FilterValues>({});
     const [state, setState] = useState<"loading" | "ready" | "error">("loading");
     const latest = useRef(0);
@@ -35,7 +39,7 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
         setState("loading");
         try {
             const picked = Object.fromEntries(Object.entries(filters).filter(([, value]) => value));
-            const { data } = await axiosInstance.get("/construction/waafi-transactions", { params: { ...picked, search: search.trim() || undefined, page, per_page: perPage } });
+            const { data } = await axiosInstance.get("/construction/waafi-transactions", { params: { ...picked, search: settledSearch.trim() || undefined, page, per_page: perPage } });
             if (request !== latest.current) return;
             setRows(data.data);
             setTotal(data.total);
@@ -43,7 +47,7 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
         } catch {
             if (request === latest.current) setState("error");
         }
-    }, [filters, search, page, perPage]);
+    }, [filters, settledSearch, page, perPage]);
     useEffect(() => { void load(); }, [load, refresh]);
 
     const lastPage = Math.max(1, Math.ceil(total / perPage));
@@ -66,7 +70,7 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
                         {state === "ready" && rows.map((row) => (
                             <tr key={row.id}>
                                 <td>{String(row.created_at).slice(0, 16)}</td>
-                                <td><strong>{row.reference}</strong></td>
+                                <td><span className="record-id">{row.reference}</span></td>
                                 <td>{row.invoice_no || "—"}</td>
                                 <td>{row.wallet}</td>
                                 <td>{money(Number(row.amount), row.currency_code)}</td>
@@ -75,18 +79,14 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
                             </tr>
                         ))}
                         {(state !== "ready" || !rows.length) && <tr><td colSpan={7} className="waafi-empty">
-                            {state === "loading" ? "Loading transactions…" : state === "error" ? "The transactions could not be loaded." : "No WAAFI transactions found."}
+                            {state === "loading" ? <AppLoader size="table" /> : state === "error" ? "The transactions could not be loaded." : "No WAAFI transactions found."}
                         </td></tr>}
                     </tbody>
                 </table>
             </div>
             <div className="datatable-footer">
                 <TableEntries page={page} perPage={perPage} total={total} onPerPage={(value) => { setPerPage(value); setPage(1); }} />
-                <div className="circle-pagination">
-                    <button type="button" aria-label="Previous page" disabled={page <= 1} onClick={() => setPage(page - 1)}>‹</button>
-                    <b>{page}</b>
-                    <button type="button" aria-label="Next page" disabled={page >= lastPage} onClick={() => setPage(page + 1)}>›</button>
-                </div>
+                <TablePages page={page} pages={lastPage} onPage={setPage} />
             </div>
         </section>
     );
