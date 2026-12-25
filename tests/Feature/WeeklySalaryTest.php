@@ -197,17 +197,17 @@ class WeeklySalaryTest extends TestCase
 
     public function test_the_overview_loads_every_list_in_one_request_and_respects_permissions(): void
     {
-        $this->signIn(['view projects', 'view employees', 'view suppliers']);
+        $this->signIn(['view projects', 'view employees', 'view equipment']);
         $project = $this->project('Bridge');
         $this->employee('Ali', 'weekly', 125);
-        DB::table('suppliers')->insert(['company_id' => $this->company->id, 'supplier_code' => 'S-1', 'name' => 'Supplier', 'phone' => '61']);
+        DB::table('equipment')->insert(['company_id' => $this->company->id, 'asset_no' => 'E-1', 'name' => 'Crane']);
 
-        $data = $this->getJson(self::API . 'overview?resources=projects,employees,suppliers,revenues,unknown')->assertOk()->json('data');
+        $data = $this->getJson(self::API . 'overview?resources=projects,employees,equipment,revenues,unknown')->assertOk()->json('data');
 
         $this->assertSame($project, $data['projects']['rows'][0]['id']);
         $this->assertSame(1, $data['employees']['total']);
         $this->assertArrayNotHasKey('salary_amount', $data['employees']['rows'][0]);
-        $this->assertSame(['rows' => [], 'total' => 1], $data['suppliers']);
+        $this->assertSame(['rows' => [], 'total' => 1], $data['equipment']);
         $this->assertCount(3, $data);
         $this->assertArrayNotHasKey('revenues', $data);
     }

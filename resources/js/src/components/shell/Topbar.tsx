@@ -24,8 +24,6 @@ const LOOKING_FOR: SearchItem[] = [
     { label: "Departments", path: "/construction/work-categories", icon: "filter" },
     { label: "Employees", path: "/construction/employees", icon: "users" },
     { label: "Customers", path: "/construction/customers", icon: "users" },
-    { label: "Suppliers", path: "/construction/suppliers", icon: "store" },
-    { label: "Materials", path: "/construction/materials", icon: "store" },
     { label: "Attendance", path: "/construction/attendance", icon: "calendar" },
     { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet" },
     { label: "Transactions", path: "/construction/transactions", icon: "receipt" },
@@ -39,7 +37,6 @@ const QUICK_ACTIONS: SearchItem[] = [
     { label: "Revenue", path: "/construction/revenues", icon: "plus" },
     { label: "Project Expenses", path: "/construction/construction-expenses", icon: "plus" },
     { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "plus" },
-    { label: "Warehouses", path: "/construction/warehouses", icon: "building" },
     { label: "Users & Access", path: "/users", icon: "users" },
     { label: "Settings", path: "/settings", icon: "settings" },
 ];

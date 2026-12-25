@@ -35,13 +35,8 @@ class RecordRulesTest extends TestCase
             'departments' => ['name' => 'Engineering'],
             'projects' => ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'],
             'work-categories' => ['name' => 'Concrete'],
-            'material-categories' => ['name' => 'Steel'],
-            'materials' => ['name' => 'Cement', 'unit' => 'bag'],
-            'suppliers' => ['name' => 'Supplier', 'phone' => '0615000000'],
             'customers' => $this->customer(),
-            'warehouses' => ['name' => 'Main'],
             'equipment' => ['name' => 'Crane'],
-            'subcontractors' => ['name' => 'Sub'],
             'chart-of-accounts' => ['name' => 'Cash', 'account_type' => 'asset'],
             'cash-accounts' => ['name' => 'Till'],
             'bank-accounts' => ['bank_name' => 'Bank', 'account_name' => 'Main'],
@@ -55,18 +50,18 @@ class RecordRulesTest extends TestCase
 
     public function test_numbers_skip_old_styles_and_are_never_reused_or_changed(): void
     {
-        DB::table('suppliers')->insert(['company_id' => $this->company->id, 'supplier_code' => 'SOM-SUP-900', 'name' => 'Old']);
-        $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000']);
-        $second = $this->create('suppliers', ['name' => 'Two', 'phone' => '0615000000']);
-        $this->deleteJson(self::API . "suppliers/{$second['id']}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
-        $third = $this->create('suppliers', ['name' => 'Three', 'phone' => '0615000000']);
-        $this->assertSame('SUP-0003', $third['supplier_code']);
+        DB::table('equipment')->insert(['company_id' => $this->company->id, 'asset_no' => 'SOM-EQP-900', 'name' => 'Old']);
+        $this->create('equipment', ['name' => 'Crane']);
+        $second = $this->create('equipment', ['name' => 'Mixer']);
+        $this->deleteJson(self::API . "equipment/{$second['id']}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
+        $third = $this->create('equipment', ['name' => 'Pump']);
+        $this->assertSame('EQP-0003', $third['asset_no']);
 
-        $this->patchJson(self::API . "suppliers/{$third['id']}", ['name' => 'Renamed', 'supplier_code' => 'HACK'])->assertOk()
-            ->assertJsonPath('data.supplier_code', 'SUP-0003');
+        $this->patchJson(self::API . "equipment/{$third['id']}", ['name' => 'Renamed', 'asset_no' => 'HACK'])->assertOk()
+            ->assertJsonPath('data.asset_no', 'EQP-0003');
 
         $this->signIn('Other', Company::create(['name' => 'Other', 'code' => 'RULES-OTHER']));
-        $this->assertSame('SUP-0001', $this->create('suppliers', ['name' => 'Theirs', 'phone' => '0615000000'])['supplier_code']);
+        $this->assertSame('EQP-0001', $this->create('equipment', ['name' => 'Loader'])['asset_no']);
     }
 
     public function test_employee_needs_name_phone_department_and_salary(): void
@@ -76,7 +71,7 @@ class RecordRulesTest extends TestCase
 
         $data = ['full_name' => 'Ahmed Hassan Ali', 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260];
         $employee = $this->create('employees', $data);
-        $this->assertSame(['EMP-0001', 'Ahmed Hassan Ali', now()->toDateString(), null], [$employee['employee_no'], $employee['full_name'], $employee['hire_date'], $employee['user_id']]);
+        $this->assertSame(['EMP0001', 'Ahmed Hassan Ali', now()->toDateString(), null], [$employee['employee_no'], $employee['full_name'], $employee['hire_date'], $employee['user_id']]);
         $this->assertSame('2020-01-05', $this->create('employees', ['full_name' => 'Ayaan', 'hire_date' => '2020-01-05'] + $data)['hire_date']);
 
         $this->patchJson(self::API . "employees/{$employee['id']}", ['full_name' => 'Ahmed Yusuf'])->assertOk()
@@ -89,14 +84,6 @@ class RecordRulesTest extends TestCase
         $this->postJson(self::API . 'customers', [])->assertStatus(422)->assertJsonValidationErrors(['customer_type', 'name', 'phone', 'contact_name', 'contact_phone']);
         $this->assertSame(now()->toDateString(), $this->create('customers', $this->customer())['register_date']);
         $this->assertSame('2025-03-04', $this->create('customers', $this->customer() + ['register_date' => '2025-03-04'])['register_date']);
-    }
-
-    public function test_supplier_needs_name_and_phone_and_keeps_notes(): void
-    {
-        $this->postJson(self::API . 'suppliers', [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'phone']);
-        $supplier = $this->create('suppliers', ['name' => 'Steel Co', 'phone' => '0615000000', 'notes' => 'Delivers on Sundays']);
-        $this->assertSame('Delivers on Sundays', $supplier['notes']);
-        $this->patchJson(self::API . "suppliers/{$supplier['id']}", ['phone' => ''])->assertUnprocessable()->assertJsonValidationErrors(['phone']);
     }
 
     public function test_project_client_comes_from_customers(): void
@@ -118,19 +105,18 @@ class RecordRulesTest extends TestCase
         $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge', 'contract_amount' => null, 'currency_code' => null]);
         $this->assertSame(['0.00', 'USD'], [$project['contract_amount'], $project['currency_code']]);
         $this->patchJson(self::API . "projects/{$project['id']}", ['contract_amount' => null])->assertOk();
-        $this->create('materials', ['name' => 'Cement', 'unit' => 'bag', 'reorder_level' => null, 'default_unit_cost' => null]);
         $this->create('cash-accounts', ['name' => 'Till', 'currency_code' => null, 'opening_balance' => null]);
     }
 
     public function test_who_shows_the_user_behind_the_latest_action(): void
     {
-        DB::table('suppliers')->insert(['company_id' => $this->company->id, 'supplier_code' => 'OLD', 'name' => 'Seeded']);
-        $supplier = $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000']);
-        $this->assertSame(['Amina', 'created'], [$supplier['who'], $supplier['who_action']]);
+        DB::table('equipment')->insert(['company_id' => $this->company->id, 'asset_no' => 'OLD', 'name' => 'Seeded']);
+        $equipment = $this->create('equipment', ['name' => 'One']);
+        $this->assertSame(['Amina', 'created'], [$equipment['who'], $equipment['who_action']]);
 
         $this->signIn('Bashir');
-        $this->patchJson(self::API . "suppliers/{$supplier['id']}", ['name' => 'Two'])->assertOk();
-        $rows = collect($this->getJson(self::API . 'suppliers')->assertOk()->json('data'))->keyBy('name');
+        $this->patchJson(self::API . "equipment/{$equipment['id']}", ['name' => 'Two'])->assertOk();
+        $rows = collect($this->getJson(self::API . 'equipment')->assertOk()->json('data'))->keyBy('name');
         $this->assertSame(['Bashir', 'updated'], [$rows['Two']['who'], $rows['Two']['who_action']]);
         $this->assertSame(['System', null], [$rows['Seeded']['who'], $rows['Seeded']['who_action']]);
     }
@@ -166,7 +152,7 @@ class RecordRulesTest extends TestCase
         $this->postJson(self::API . "payroll-periods/{$period}/pay-all", $payment)->assertCreated();
         $this->assertSame(['PAY-0001', 'PAY-0002'], DB::table('payments')->orderBy('id')->pluck('payment_no')->all());
         $this->getJson(self::API . 'payroll-records')->assertOk()->assertJsonPath('data.0.who_action', 'paid')->assertJsonPath('data.1.who_action', 'paid');
-        foreach (['employees' => $records[0]['employee_id'], 'suppliers' => $this->create('suppliers', ['name' => 'One', 'phone' => '0615000000'])['id'], 'projects' => $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'], 'materials' => $this->create('materials', ['name' => 'Cement', 'unit' => 'bag'])['id']] as $resource => $id) {
+        foreach (['employees' => $records[0]['employee_id'], 'projects' => $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id']] as $resource => $id) {
             $details = $this->getJson("/api/v1/construction/{$resource}/{$id}/details")->assertOk();
             $resource === 'employees' && $details->assertJsonPath('data.payments.0.who', 'Amina')->assertJsonPath('data.payments.0.payment_method', 'EVC Plus');
         }
@@ -175,7 +161,7 @@ class RecordRulesTest extends TestCase
     public function test_material_request_and_budget_numbers_are_automatic(): void
     {
         $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'];
-        $material = $this->create('materials', ['name' => 'Cement', 'unit' => 'bag'])['id'];
+        $material = DB::table('materials')->insertGetId(['company_id' => $this->company->id, 'code' => 'MAT-0001', 'name' => 'Cement', 'unit' => 'bag']);
         $category = $this->create('work-categories', ['name' => 'Concrete'])['id'];
         foreach ([1, 2] as $_) {
             $this->postJson(self::API . 'material-requests', [

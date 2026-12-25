@@ -88,15 +88,10 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     departments: { title: "Departments", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["name", "code", "is_active", "created_at"] },
     projects: { title: "Projects", fields: [{ key: "name", label: "Project name", required: true }, { key: "location", label: "Location" }, { key: "planned_start_date", label: "Planned start", type: "date" }, { key: "planned_end_date", label: "Planned end", type: "date" }, { key: "contract_amount", label: "Contract amount", type: "number" }, { key: "currency_code", label: "Currency", type: "select" }, { key: "manager_user_id", label: "Manager user ID", type: "number" }, { key: "description", label: "Description" }], columns: ["reference", "name", "client_name", "status", "planned_start_date"], archive: true },
     "work-categories": { title: "Work categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
-    "material-categories": { title: "Material categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }], columns: ["code", "name"] },
-    materials: { title: "Materials", fields: [{ key: "name", label: "Name", required: true }, { key: "unit", label: "Unit", required: true }, { key: "material_category_id", label: "Category", type: "select" }, { key: "reorder_level", label: "Reorder level", type: "number" }, { key: "default_unit_cost", label: "Default unit cost", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "unit", "reorder_level", "is_active"], archive: true },
     positions: { title: "Titles", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department", type: "select" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
     employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "full_name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "department_id", label: "Department", type: "select", required: true }, { key: "position_id", label: "Title", type: "select" }, { key: "salary_type", label: "Salary type", type: "select", required: true, options: [{ label: "Select salary type", value: "" }, ...SALARY_TYPES] }, { key: "salary_amount", label: "Salary ($)", type: "number", required: true, placeholder: "e.g. 300" }, { key: "hire_date", label: "Hire date", type: "date", required: true, defaultToday: true }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: EMPLOYEE_COLUMNS, archive: true },
-    suppliers: { title: "Suppliers", fields: [{ key: "name", label: "Name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "address", label: "Address", half: true }, { key: "notes", label: "Notes", half: true }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
     customers: { title: "Customers", fields: [{ key: "customer_type", label: "Customer type", type: "select", required: true, options: CUSTOMER_TYPES }, { key: "name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact name", required: true }, { key: "contact_phone", label: "Contact phone", required: true }, { key: "register_date", label: "Register date", type: "date", required: true, defaultToday: true }], columns: ["customer_code", "name", "customer_type", "phone", "contact_name", "contact_phone", "register_date"], archive: true },
-    warehouses: { title: "Warehouses", fields: [{ key: "name", label: "Name", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
     equipment: { title: "Equipment", fields: [{ key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "status"], archive: true },
-    subcontractors: { title: "Subcontractors", fields: [{ key: "name", label: "Name", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone" }, { key: "registration_no", label: "Registration number" }], columns: ["code", "name", "contact_name", "phone", "status"] },
     "payment-methods": { title: "Payment Methods", description: "The ways your company pays and gets paid", fields: [{ key: "name", label: "Name", required: true, placeholder: "e.g. EVC Plus" }, { key: "method_type", label: "Type", type: "select", required: true, options: METHOD_TYPES }, { key: "account_number", label: "Account or phone number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "method_type", "account_number", "is_active"], archive: true },
     "chart-of-accounts": { title: "Chart of accounts", fields: [{ key: "name", label: "Name", required: true }, { key: "account_type", label: "Type", required: true }, { key: "normal_balance", label: "Normal balance" }, { key: "is_control_account", label: "Control account", type: "checkbox" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "account_type", "normal_balance"] },
     "cash-accounts": { title: "Cash accounts", fields: [{ key: "name", label: "Name", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "currency_code", "opening_balance", "is_active"] },
@@ -121,8 +116,6 @@ const DATE_LABELS: Record<string, string> = {
 const words = (...values: string[]): FilterOption[] => values.map((value) => ({ value, label: value.charAt(0).toUpperCase() + value.slice(1).replaceAll("_", " ") }));
 const STATUSES: Record<string, FilterOption[]> = {
     employees: words("active", "inactive", "on_leave", "terminated"),
-    suppliers: words("active", "inactive"),
-    subcontractors: words("active", "inactive"),
     equipment: words("available", "in_use", "maintenance", "retired"),
     "construction-expenses": words("pending", "approved", "rejected", "partially_paid", "paid"),
     "fiscal-periods": words("open", "closed"),
@@ -180,14 +173,12 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         employees: ResourceRow[];
         positions: ResourceRow[];
         departments: ResourceRow[];
-        materialCategories: ResourceRow[];
         projects: ResourceRow[];
         expenseCategories: ResourceRow[];
     }>({
         employees: [],
         positions: [],
         departments: [],
-        materialCategories: [],
         projects: [],
         expenseCategories: [],
     });
@@ -263,7 +254,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             employees: [] as ResourceRow[],
             positions: [] as ResourceRow[],
             departments: [] as ResourceRow[],
-            materialCategories: [] as ResourceRow[],
             projects: [] as ResourceRow[],
             expenseCategories: [] as ResourceRow[],
         };
@@ -292,11 +282,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             void axiosInstance.get("/construction/departments", { params: { per_page: 100 } })
                 .then((res) => { if (current) setRelatedRows({ ...emptyState, departments: responseRows(res) }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
-        } else if (resource === "materials") {
-            void axiosInstance.get("/construction/material-categories", { params: { per_page: 100 } })
-                .then((res) => { if (current) setRelatedRows({ ...emptyState, materialCategories: responseRows(res) }); })
-                .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
-        } else if (resource === "warehouses" || resource === "revenues") {
+        } else if (resource === "revenues") {
             void axiosInstance.get("/construction/projects", { params: { per_page: 100 } })
                 .then((res) => { if (current) setRelatedRows({ ...emptyState, projects: responseRows(res) }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
@@ -365,10 +351,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         if (resource === "employees" && field.key === "position_id") {
             return { ...field, options: [{ label: "Select title", value: "" }, ...relatedRows.positions.map((row) => ({ label: String(row.title ?? ""), value: String(row.id) }))] };
         }
-        if (resource === "materials" && field.key === "material_category_id") {
-            return { ...field, options: [{ label: "Select category", value: "" }, ...relatedRows.materialCategories.map((row) => ({ label: `${row.code ? `${row.code} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
-        }
-        if (["warehouses", "construction-expenses", "revenues"].includes(resource) && field.key === "project_id") {
+        if (["construction-expenses", "revenues"].includes(resource) && field.key === "project_id") {
             return { ...field, options: [{ label: "Select project", value: "" }, ...relatedRows.projects.map((row) => ({ label: `${row.reference ? `${row.reference} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
         }
         if (resource === "revenues" && field.key === "payment_method_id") {
@@ -541,8 +524,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const filterSelects: FilterSelect[] = [
         ...(isCustomers ? [{ key: "customer_type", all: "All customers", options: CUSTOMER_TYPES }] : []),
         ...(resource === "payment-methods" ? [{ key: "method_type", all: "All types", options: METHOD_TYPES }] : []),
-        ...(resource === "materials" ? [{ key: "material_category_id", all: "All categories", options: choices(relatedRows.materialCategories) }] : []),
-        ...(["warehouses", "construction-expenses", "revenues"].includes(resource) ? [{ key: "project_id", all: "All projects", options: choices(relatedRows.projects) }] : []),
+        ...(["construction-expenses", "revenues"].includes(resource) ? [{ key: "project_id", all: "All projects", options: choices(relatedRows.projects) }] : []),
         ...(resource === "construction-expenses" ? [{ key: "expense_category_id", all: "All categories", options: choices(relatedRows.expenseCategories) }] : []),
         ...(["employees", "positions"].includes(resource) ? [{ key: "department_id", all: "All departments", options: choices(relatedRows.departments) }] : []),
         ...(resource === "revenues" ? [{ key: "payment_method_id", all: "All payment methods", options: paymentMethods }] : []),
@@ -676,7 +658,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             const name = employeeName(row);
             return <b>{name || "—"}</b>;
         }
-        if (["code", "employee_no", "supplier_code", "customer_code", "asset_no", "expense_no", "revenue_no"].includes(column)) return <span className="record-id">{String(row[column] ?? "—")}</span>;
+        if (["code", "employee_no", "customer_code", "asset_no", "expense_no", "revenue_no"].includes(column)) return <span className="record-id">{String(row[column] ?? "—")}</span>;
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) || "—";
         if (column === "salary_type") return salaryTypeLabel(row.salary_type) || "—";
         if (column === "salary_amount") return row.salary_amount ? <b>{money(Number(row.salary_amount), "USD")}</b> : "Not set";
@@ -686,8 +668,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         if (column === "project_id") return projectNames.get(Number(row.project_id)) || "—";
         if (column === "currency_code") return currencySign(row[column]) || "—";
         if (["revenues", "construction-expenses"].includes(resource) && column === "amount") return <b>{money(Number(row.amount), String(row.currency_code))}</b>;
-        if (resource === "suppliers" && column === "name") return <b>{String(row[column] ?? "") || "—"}</b>;
-        if ((resource === "customers" || resource === "subcontractors") && column === "name") {
+        if (resource === "customers" && column === "name") {
             const name = String(row[column] ?? "");
             return <div className="userimgname construction-person"><Avatar name={name || "Client"} photo={rowPhoto(row)}/><b>{name || "—"}</b></div>;
         }
@@ -698,10 +679,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         if (resource === "equipment" && column === "name") {
             const name = String(row[column] ?? "");
             return <div className="userimgname construction-person"><RecordThumbnail src={rowPhoto(row)} fallbackSrc={MODULE_VISUALS.assets.src} alt={name || "Equipment"}/><b>{name || "—"}</b></div>;
-        }
-        if ((resource === "materials" || resource === "material-categories" || resource === "warehouses") && column === "name") {
-            const name = String(row[column] ?? "");
-            return <div className="userimgname construction-person"><RecordThumbnail src={rowPhoto(row)} fallbackSrc={MODULE_VISUALS.inventory.src} alt={name || "Inventory"}/><b>{name || "—"}</b></div>;
         }
         if (isDepartments && column === "head") {
             const head = departmentHead(row);
@@ -819,7 +796,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     <td className="construction-check-column"><input type="checkbox" aria-label={`Select row ${row.id}`} checked={selected.has(Number(row.id))} onChange={() => toggleRow(Number(row.id))}/></td>
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
-                                        <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => ["employees", "customers", "suppliers", "materials"].includes(resource) ? navigate(`/construction/${resource}/${row.id}`) : setViewTarget(row)}><Icon name="eye" size={15}/></button>
+                                        <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => ["employees", "customers"].includes(resource) ? navigate(`/construction/${resource}/${row.id}`) : setViewTarget(row)}><Icon name="eye" size={15}/></button>
                                         {canDecide && row.status === "pending" && <>
                                             <button type="button" title="Approve expense" aria-label={`Approve expense ${row.expense_no}`} onClick={() => openDecision(row, "approved")}><Icon name="check" size={15}/></button>
                                             <button type="button" className="danger" title="Reject expense" aria-label={`Reject expense ${row.expense_no}`} onClick={() => openDecision(row, "rejected")}><Icon name="close" size={15}/></button>

@@ -9,7 +9,8 @@
 .project-breakdown__section>strong{font-size:20px}
 .project-breakdown__section .progress{display:block;background:var(--border)}
 .project-breakdown__section-head,.project-breakdown__figure{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.project-breakdown__section-head b{font-size:15px}
+.project-breakdown__section-head b{display:inline-flex;align-items:center;gap:8px;font-size:15px}
+.project-breakdown__section-icon{width:28px;height:28px;display:grid;place-items:center;border-radius:7px;background:color-mix(in srgb,var(--primary) 12%,transparent);color:var(--primary)}
 .project-breakdown__section-head em{padding:2px 9px;border-radius:12px;background:color-mix(in srgb,var(--primary) 14%,transparent);color:var(--primary);font-size:12px;font-style:normal;font-weight:700}
 .project-breakdown__figure{font-size:12px}
 .project-breakdown__figure>span{color:var(--text-muted)}
@@ -75,3 +76,125 @@ html[data-theme="dark"] .project-summary .is-loss strong{color:#ff8078!important
     td.project-breakdown__actions .row-actions{flex-wrap:wrap;width:max-content;max-width:78px}
     .project-breakdown__items input[type="search"]{flex:1 1 100%;width:100%}
 }
+
+/* Material invoices: the invoice number with a link to its file, and the rows table inside the Add Invoice form. */
+.project-breakdown__invoice {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.project-breakdown__invoice a {
+    display: inline-grid;
+    place-items: center;
+    color: var(--primary);
+}
+.project-breakdown__rows table {
+    min-width: 640px;
+}
+.project-breakdown__rows th,
+.project-breakdown__rows td {
+    padding: 6px 8px;
+    vertical-align: middle;
+}
+.project-breakdown__rows input {
+    width: 100%;
+    min-width: 90px;
+    height: 38px;
+    border: 1px solid var(--border, #dfe2e6);
+    border-radius: 6px;
+    padding: 0 10px;
+    font: inherit;
+    background: transparent;
+    color: inherit;
+}
+.project-breakdown__remove-row {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--danger, #dc5260);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+.project-breakdown__remove-row:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+.project-breakdown__add-row {
+    justify-self: start;
+    margin-top: 8px;
+}
+.project-breakdown__invoice-total {
+    margin-right: auto;
+    align-self: center;
+}
+/* Below the invoice rows: subtotal, discount, tax and the invoice total, lined up on the right. */
+.project-breakdown__summary {
+    justify-self: end;
+    width: min(360px, 100%);
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border, #dfe2e6);
+}
+.project-breakdown__summary > div,
+.project-breakdown__summary > label {
+    display: grid;
+    grid-template-columns: 1fr 150px;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+}
+.project-breakdown__summary > div b {
+    text-align: right;
+}
+.project-breakdown__summary input {
+    height: 38px;
+    border: 1px solid var(--border, #dfe2e6);
+    border-radius: 6px;
+    padding: 0 10px;
+    font: inherit;
+    text-align: right;
+    background: transparent;
+    color: inherit;
+}
+.project-breakdown__summary .is-total {
+    padding-top: 8px;
+    border-top: 1px solid var(--border, #dfe2e6);
+    font-size: 15px;
+}
+.project-breakdown__totals td {
+    border-bottom: 0;
+    padding-top: 6px;
+    padding-bottom: 6px;
+}
+.project-breakdown__totals tr:first-child td {
+    border-top: 1px solid var(--border, #dfe2e6);
+}
+.project-breakdown__totals .is-total td {
+    font-size: 14px;
+}
+@media (max-width: 560px) {
+    .project-breakdown__summary > div,
+    .project-breakdown__summary > label { grid-template-columns: 1fr 120px; }
+}
+/* Project Expenses tab: one row per expense category with its subtotal; open a category to list its expenses. */
+.project-expenses .project-breakdown__note { padding: 12px 16px 0; }
+.project-expenses__category td { background: var(--surface-2, #fafafa); }
+.project-expenses__category button {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    border: 0;
+    padding: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+.project-expenses__category small { color: var(--text-muted); font-size: 11px; }
+.project-expenses__chevron { width: 12px; color: var(--text-muted); }
+.project-expenses__subtotal td { color: var(--text-muted); }
+.project-expenses__total td { border-bottom: 0; border-top: 2px solid var(--border, #dfe2e6); font-size: 14px; }

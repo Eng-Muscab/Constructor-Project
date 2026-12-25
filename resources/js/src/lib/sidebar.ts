@@ -53,18 +53,13 @@ export const constructionSections: MenuSection[] = [
                 matchRoutes: ["/construction/attendance", "/construction/weekly-salaries"],
             },
             link("customers", "Customers", "users", "/construction/customers", ["view customers"]),
-            link("suppliers", "Suppliers", "store", "/construction/suppliers", ["view suppliers"]),
         ],
     },
     {
         id: "inventory-equipment",
-        label: "Inventory & Equipments",
+        label: "Equipment",
         items: [
-            link("materials", "Materials", "store", "/construction/materials", ["view materials"]),
-            link("material-categories", "Material Categories", "filter", "/construction/material-categories", ["view material categories"]),
-            link("warehouses", "Warehouses", "building", "/construction/warehouses", ["view warehouses"]),
             link("equipment", "Equipment", "settings", "/construction/equipment", ["view equipment"]),
-            link("subcontractors", "Subcontractors", "users", "/construction/subcontractors", ["view subcontractors"]),
         ],
     },
     {
@@ -159,7 +154,6 @@ export const visibleSidebarSections = (access: SidebarAccessChecker): MenuSectio
 const TAB_VIEW_PERMISSIONS: Record<string, string> = {
     "/construction/departments": "view departments",
     "/construction/positions": "view positions",
-    "/construction/material-categories": "view material categories",
     "/construction/attendance": "view attendance",
     "/construction/weekly-salaries": "view payroll periods",
     "/construction/transactions": "view transactions",

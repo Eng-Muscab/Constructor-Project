@@ -64,7 +64,7 @@ class ProjectBreakdownTest extends TestCase
         $names = fn (array $items) => array_column($items, 'name');
         [$structural, $finishing, $other] = $this->sections();
         $this->assertSame(['Faryamo', 'Feyrole', 'Material'], $names($structural['items']));
-        $this->assertSame(['Material'], $names($finishing['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Mutuleeliste', 'Rinjiile', 'Material'], $names($finishing['items']));
         $this->assertSame([], $other['items']);
         $this->assertSame([], $structural['items'][0]['children']);
 
@@ -88,7 +88,7 @@ class ProjectBreakdownTest extends TestCase
 
         // An added part comes before Material.
         $this->postJson($this->url('items'), ['project_section_id' => $finishing['id'], 'type' => 'work', 'name' => 'Painting'])->assertCreated();
-        $this->assertSame(['Painting', 'Material'], $names($this->sections()[1]['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Mutuleeliste', 'Rinjiile', 'Painting', 'Material'], $names($this->sections()[1]['items']));
 
         // The project can still be deleted with everything in its breakdown.
         $this->signIn(['view projects', 'delete projects']);
@@ -113,7 +113,7 @@ class ProjectBreakdownTest extends TestCase
         $data = $this->getJson($this->url('breakdown'))->json('data');
         $this->assertSame([100, 16, null], array_column($data['sections'][0]['items'], 'progress'));
         $this->assertSame(58, $data['sections'][0]['progress']); // (100 + 16.67) / 2
-        $this->assertNull($data['sections'][1]['progress']);
+        $this->assertSame(0, $data['sections'][1]['progress']); // its trades have no work done yet
         $this->assertSame(23, $data['progress']); // 40% of the budget x 58.33%; finishing has not started
 
         // Work inside a floor replaces the floor's own percent, and a floor with progress is never removed.
@@ -272,6 +272,159 @@ class ProjectBreakdownTest extends TestCase
         $this->signIn(['view projects', 'edit projects'], Company::create(['name' => 'Other', 'code' => 'OTHER-BRK']));
         $this->getJson($this->url('breakdown'))->assertNotFound();
         $this->patchJson("/api/v1/construction/project-items/{$item['id']}", ['name' => 'Hacked'])->assertNotFound();
+    }
+
+    public function test_faryamo_and_feyrole_floors_hold_worker_lines_paid_per_square_metre(): void
+    {
+        $this->project->forceFill(['floors' => 2])->save();
+        $item = '/api/v1/construction/project-items/';
+        [$faryamo, $feyrole, $material] = $this->sections()[0]['items'];
+        $line = ['type' => 'labour', 'parent_id' => $faryamo['children'][0]['id'], 'worker_name' => 'Cali Usta', 'worker_phone' => '0615000000', 'quantity' => 120, 'unit_price' => 2.5, 'payment_status' => 'unpaid'];
+
+        $this->postJson($this->url('items'), ['type' => 'labour'])->assertUnprocessable()
+            ->assertJsonValidationErrors(['parent_id', 'worker_name', 'worker_phone', 'quantity', 'unit_price', 'payment_status']);
+        $this->postJson($this->url('items'), ['payment_status' => 'owed'] + $line)->assertUnprocessable()->assertJsonValidationErrors(['payment_status']);
+        // Only a Faryamo or Feyrole floor takes worker lines; not the part itself or the Material part.
+        $this->postJson($this->url('items'), ['parent_id' => $faryamo['id']] + $line)->assertUnprocessable();
+        $this->postJson($this->url('items'), ['parent_id' => $material['id']] + $line)->assertUnprocessable();
+
+        $created = $this->postJson($this->url('items'), $line)->assertCreated()->json('data');
+        $this->assertSame(['Cali Usta', 'm²', '300.00'], [$created['name'], $created['unit'], $created['planned_amount']]);
+        $this->postJson($this->url('items'), ['parent_id' => $faryamo['children'][1]['id'], 'worker_name' => 'Xasan', 'quantity' => 10, 'unit_price' => 3] + $line)->assertCreated();
+
+        [$faryamo] = $this->sections()[0]['items'];
+        $this->assertEquals(330, $faryamo['planned_total']);
+        $this->assertEquals(['Cali Usta', '0615000000', 2.5, 'unpaid'], array_values(array_intersect_key($faryamo['children'][0]['children'][0], array_flip(['worker_name', 'worker_phone', 'unit_price', 'payment_status']))));
+        // A worker line has no progress of its own, so the floor keeps its own percent.
+        $this->assertNull($faryamo['children'][0]['children'][0]['progress']);
+        $this->assertSame(0, $faryamo['children'][0]['progress']);
+
+        // The Finishing trades (Tubiste, Korontiste, Fuundi B, Fuundi S, Mutuleeliste, Rinjiile) take worker lines per floor the same way.
+        $finishingParts = $this->sections()[1]['items'];
+        $this->assertCount(2, $finishingParts[0]['children']);
+        $this->postJson($this->url('items'), ['parent_id' => $finishingParts[5]['children'][1]['id'], 'quantity' => 40, 'unit_price' => 1.5] + $line)->assertCreated();
+        $this->assertEquals(60, $this->sections()[1]['items'][5]['planned_total']);
+
+        // A part is added by name only and works the same way: floors, worker lines, rename, delete once empty.
+        $finishingId = $this->sections()[1]['id'];
+        $this->postJson($this->url('items'), ['project_section_id' => $finishingId])->assertUnprocessable()->assertJsonValidationErrors(['name']);
+        $partId = $this->postJson($this->url('items'), ['project_section_id' => $finishingId, 'name' => 'Daaqadaha', 'quantity' => 9, 'planned_amount' => 500])
+            ->assertCreated()->json('data.id');
+        $added = collect($this->sections()[1]['items'])->firstWhere('id', $partId);
+        $this->assertTrue($added['has_floors']);
+        $this->assertEquals(0, $added['planned_amount']);
+        $this->assertSame(['1st Floor', '2nd Floor'], array_column($added['children'], 'name'));
+        $lineId = $this->postJson($this->url('items'), ['parent_id' => $added['children'][0]['id']] + $line)->assertCreated()->json('data.id');
+        $this->patchJson($item . $partId, ['name' => 'Windows', 'planned_amount' => 99])->assertOk()->assertJsonPath('data.name', 'Windows')->assertJsonPath('data.planned_amount', '0.00');
+        $this->deleteJson($item . $partId, ['reason' => 'Added to the wrong project'])->assertStatus(409);
+        $this->deleteJson($item . $lineId, ['reason' => 'Added to the wrong project'])->assertNoContent();
+        $this->deleteJson($item . $partId, ['reason' => 'Added to the wrong project'])->assertNoContent();
+        $this->assertSame(0, DB::table('project_items')->where('parent_id', $partId)->count());
+
+        // Editing recalculates the total; a line can move to another floor of the same part, not to Feyrole.
+        $this->patchJson($item . $created['id'], ['quantity' => 100, 'payment_status' => 'paid'])->assertOk()
+            ->assertJsonPath('data.planned_amount', '250.00')->assertJsonPath('data.payment_status', 'paid');
+        $this->patchJson($item . $created['id'], ['parent_id' => $feyrole['children'][0]['id']])->assertUnprocessable();
+        $this->patchJson($item . $created['id'], ['parent_id' => $faryamo['children'][1]['id']])->assertOk();
+        $this->assertCount(2, $this->sections()[0]['items'][0]['children'][1]['children']);
+
+        $this->deleteJson($item . $created['id'], ['reason' => 'Entered twice by mistake'])->assertNoContent();
+        $this->assertEquals(30, $this->sections()[0]['items'][0]['planned_total']);
+
+        // Another company cannot add to this project's floors.
+        $this->signIn(['view projects', 'edit projects'], Company::create(['name' => 'Other', 'code' => 'BRK-OTHER']));
+        $this->postJson($this->url('items'), $line)->assertNotFound();
+    }
+
+    public function test_materials_are_entered_from_invoices_with_many_rows_and_an_uploaded_file(): void
+    {
+        [$structural, $finishing, $other] = $this->sections();
+        $this->assertSame('Other Expenses', $other['name']);
+        $material = $structural['items'][2];
+        $invoices = $this->url('material-invoices');
+        $item = '/api/v1/construction/project-items/';
+        $rows = [['name' => 'Cement', 'category' => 'Concrete', 'quantity' => 10, 'unit_price' => 8.5], ['name' => 'Bir 16 mm', 'category' => '', 'quantity' => 2, 'unit_price' => 100]];
+
+        $this->postJson($invoices, ['parent_id' => $material['id']])->assertUnprocessable()->assertJsonValidationErrors(['invoice_no', 'rows']);
+        // Only a Material part takes invoices.
+        $this->postJson($invoices, ['parent_id' => $structural['items'][0]['id'], 'invoice_no' => 'INV-1', 'rows' => $rows])->assertUnprocessable();
+
+        $folder = public_path("upload/construction/material-invoices/{$this->project->id}");
+        try {
+            $created = $this->post($invoices, [
+                'parent_id' => $material['id'], 'invoice_no' => ' INV-1 ', 'rows' => $rows,
+                'invoice_file' => \Illuminate\Http\UploadedFile::fake()->create('invoice.pdf', 20, 'application/pdf'),
+            ], ['Accept' => 'application/json'])->assertCreated()->json('data');
+            $this->assertCount(2, $created);
+            $this->assertSame(['INV-1', 'INV-1'], array_column($created, 'invoice_no'));
+            $this->assertSame(['85.00', '200.00'], array_column($created, 'planned_amount'));
+            $this->assertSame(['Concrete', null], array_column($created, 'category'));
+            $this->assertSame($created[0]['invoice_file'], $created[1]['invoice_file']);
+            $this->assertFileExists(public_path(ltrim($created[0]['invoice_file'], '/')));
+
+            // More rows of the same invoice keep its file.
+            $more = $this->postJson($invoices, ['parent_id' => $material['id'], 'invoice_no' => 'INV-1', 'rows' => [$rows[0]]])->assertCreated()->json('data');
+            $this->assertSame($created[0]['invoice_file'], $more[0]['invoice_file']);
+
+            $part = $this->sections()[0]['items'][2];
+            $this->assertEquals(370, $part['planned_total']);
+            $this->assertNull($part['progress']);
+
+            // Editing a row recalculates its total.
+            $this->patchJson($item . $created[0]['id'], ['quantity' => 4, 'invoice_no' => 'INV-2', 'category' => 'Cement'])->assertOk()
+                ->assertJsonPath('data.planned_amount', '34.00')->assertJsonPath('data.invoice_no', 'INV-2')->assertJsonPath('data.category', 'Cement');
+            $this->assertEquals(319, $this->sections()[0]['items'][2]['planned_total']);
+
+            // An invoice has a discount and a tax: the part costs its rows − discount + tax.
+            $this->postJson($invoices, ['parent_id' => $material['id'], 'invoice_no' => 'INV-3', 'rows' => [$rows[1]], 'discount' => 201])
+                ->assertUnprocessable()->assertJsonValidationErrors(['discount']);
+            $this->postJson($invoices, ['parent_id' => $material['id'], 'invoice_no' => 'INV-3', 'rows' => [$rows[1]], 'discount' => 20, 'tax' => 9.5])->assertCreated();
+            $part = $this->sections()[0]['items'][2];
+            $this->assertEquals(319 + 200 - 20 + 9.5, $part['planned_total']);
+            $this->assertEquals(['invoice_no' => 'INV-3', 'discount' => 20, 'tax' => 9.5], collect($part['invoices'])->firstWhere('invoice_no', 'INV-3'));
+            // More rows of it keep its discount and tax; editing a row can change them for the whole invoice.
+            $this->postJson($invoices, ['parent_id' => $material['id'], 'invoice_no' => 'INV-3', 'rows' => [$rows[0]]])->assertCreated();
+            $inv3 = collect($this->sections()[0]['items'][2]['children'])->firstWhere('invoice_no', 'INV-3');
+            $this->patchJson($item . $inv3['id'], ['discount' => 5, 'tax' => 0])->assertOk();
+            $part = $this->sections()[0]['items'][2];
+            $this->assertEquals(['invoice_no' => 'INV-3', 'discount' => 5, 'tax' => 0], collect($part['invoices'])->firstWhere('invoice_no', 'INV-3'));
+            $this->assertEquals(319 + 200 + 85 - 5, $part['planned_total']);
+
+            // The finishing Material part takes invoices too; another company cannot add to this project.
+            $this->postJson($invoices, ['parent_id' => collect($finishing['items'])->firstWhere('code', 'material')['id'], 'invoice_no' => 'INV-9', 'rows' => [$rows[1]]])->assertCreated();
+            $this->signIn(['view projects', 'edit projects'], Company::create(['name' => 'Other', 'code' => 'BRK-INV']));
+            $this->postJson($invoices, ['parent_id' => $material['id'], 'invoice_no' => 'X', 'rows' => $rows])->assertNotFound();
+        } finally {
+            \Illuminate\Support\Facades\File::deleteDirectory($folder);
+        }
+    }
+
+    public function test_the_expenses_tab_groups_the_project_expenses_by_category_with_subtotals(): void
+    {
+        $category = fn (string $name) => DB::table('expense_categories')->insertGetId(['company_id' => $this->company->id, 'name' => $name, 'code' => strtoupper($name), 'created_at' => now(), 'updated_at' => now()]);
+        [$fuel, $food] = [$category('Fuel'), $category('Food')];
+        $other = $this->makeProject($this->company, 'Elsewhere', 1000);
+        foreach ([
+            [$fuel, 100, 'USD', 'approved', $this->project->id], [$fuel, 50.5, 'USD', 'pending', $this->project->id],
+            [$food, 30, 'USD', 'paid', $this->project->id], [$food, 999, 'USD', 'rejected', $this->project->id],
+            [$food, 70, 'EUR', 'approved', $this->project->id], [$fuel, 500, 'USD', 'approved', $other->id],
+        ] as $index => [$categoryId, $amount, $currency, $status, $projectId]) {
+            DB::table('construction_expenses')->insert(['company_id' => $this->company->id, 'project_id' => $projectId, 'expense_category_id' => $categoryId, 'expense_no' => "E-{$index}", 'description' => 'Test', 'amount' => $amount, 'currency_code' => $currency, 'expense_date' => '2026-12-01', 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
+        }
+
+        // Seeing the expenses needs its own permission.
+        $this->getJson($this->url('expenses'))->assertForbidden();
+        $this->signIn(['view projects', 'view construction expenses']);
+        $data = $this->getJson($this->url('expenses'))->assertOk()->json('data');
+
+        $this->assertSame(['Fuel', 'Food'], array_column($data['categories'], 'name'));
+        $this->assertEquals([150.5, 30], array_column($data['categories'], 'subtotal'));
+        $this->assertSame([2, 2], array_column($data['categories'], 'count'));
+        $this->assertEquals(50.5, $data['categories'][0]['pending_amount']);
+        $this->assertEquals(180.5, $data['total']);
+        $this->assertEquals(50.5, $data['pending_amount']);
+        $this->assertSame(1, $data['other_currency_count']);
+        $this->assertNotContains('rejected', array_column(array_merge(...array_column($data['categories'], 'expenses')), 'status'));
     }
 
     private function url(string $path): string

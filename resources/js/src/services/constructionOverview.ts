@@ -27,11 +27,7 @@ const resourceDefinitions = [
     { key: "categories", label: "Expense categories", permission: "view expense categories", endpoint: "/construction/expense-categories" },
     { key: "employees", label: "Employees", permission: "view employees", endpoint: "/construction/employees" },
     { key: "customers", label: "Customers", permission: "view customers", endpoint: "/construction/customers" },
-    { key: "suppliers", label: "Suppliers", permission: "view suppliers", endpoint: "/construction/suppliers" },
-    { key: "materials", label: "Materials", permission: "view materials", endpoint: "/construction/materials" },
-    { key: "warehouses", label: "Warehouses", permission: "view warehouses", endpoint: "/construction/warehouses" },
     { key: "equipment", label: "Equipment", permission: "view equipment", endpoint: "/construction/equipment" },
-    { key: "subcontractors", label: "Subcontractors", permission: "view subcontractors", endpoint: "/construction/subcontractors" },
 ] as const;
 
 export type ConstructionResourceKey = typeof resourceDefinitions[number]["key"];

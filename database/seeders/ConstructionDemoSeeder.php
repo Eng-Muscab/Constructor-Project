@@ -412,9 +412,9 @@ class ConstructionDemoSeeder extends Seeder
         $rolePermissions = [
             'Site Manager' => ['view dashboard', 'view projects', 'view work categories', 'view employees', 'view departments', 'view positions', 'view users'],
             'Project Engineer' => ['view projects', 'view work categories', 'view materials'],
-            'Site Supervisor' => ['view projects', 'view employees', 'view materials', 'view warehouses'],
-            'Procurement Officer' => ['view suppliers', 'view materials', 'view material categories', 'view warehouses'],
-            'Store Keeper' => ['view materials', 'view material categories', 'view warehouses'],
+            'Site Supervisor' => ['view projects', 'view employees', 'view materials'],
+            'Procurement Officer' => ['view materials'],
+            'Store Keeper' => ['view materials'],
             'Accountant' => ['view dashboard', 'view chart of accounts', 'view cash accounts', 'view bank accounts', 'view expense categories', 'view construction expenses', 'view fiscal periods', 'view payroll periods'],
             'Finance' => ['view dashboard', 'view chart of accounts', 'view cash accounts', 'view bank accounts', 'view expense categories', 'view construction expenses', 'view fiscal periods'],
             'HR Officer' => ['view employees', 'view departments', 'view positions', 'view payroll periods'],
@@ -423,7 +423,7 @@ class ConstructionDemoSeeder extends Seeder
             'Quality Inspector' => ['view projects', 'view work categories'],
             'Civil Engineer' => ['view projects', 'view work categories', 'view materials'],
             'Electrical Technician' => ['view projects', 'view materials', 'view equipment'],
-            'Logistics Coordinator' => ['view suppliers', 'view materials', 'view warehouses', 'view projects'],
+            'Logistics Coordinator' => ['view materials', 'view projects'],
             'Project Auditor' => ['view dashboard', 'view projects', 'view construction expenses', 'view chart of accounts'],
         ];
 

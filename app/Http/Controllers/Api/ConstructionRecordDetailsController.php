@@ -14,7 +14,7 @@ class ConstructionRecordDetailsController extends Controller
 {
     use ApiResponseTrait, ReadsRecordImages, ResolvesWho;
 
-    private const RESOURCES = ['employees', 'customers', 'suppliers', 'materials', 'projects'];
+    private const RESOURCES = ['employees', 'customers', 'projects'];
 
     public function show(Request $request, string $resource, int $id)
     {

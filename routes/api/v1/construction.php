@@ -70,8 +70,10 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
 
     Route::get('/projects/{projectId}/breakdown', [ProjectBreakdownController::class, 'show'])->whereNumber('projectId');
     Route::get('/projects/{projectId}/summary', [ProjectBreakdownController::class, 'summary'])->whereNumber('projectId');
+    Route::get('/projects/{projectId}/expenses', [ProjectBreakdownController::class, 'expenses'])->whereNumber('projectId');
     Route::put('/projects/{projectId}/sections', [ProjectBreakdownController::class, 'updateSections'])->whereNumber('projectId');
     Route::post('/projects/{projectId}/items', [ProjectBreakdownController::class, 'storeItem'])->whereNumber('projectId');
+    Route::post('/projects/{projectId}/material-invoices', [ProjectBreakdownController::class, 'storeMaterialInvoice'])->whereNumber('projectId');
     Route::patch('/project-items/{itemId}', [ProjectBreakdownController::class, 'updateItem'])->whereNumber('itemId');
     Route::delete('/project-items/{itemId}', [ProjectBreakdownController::class, 'destroyItem'])->whereNumber('itemId');
 
@@ -81,7 +83,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::patch('/project-engineers/{id}', [ProjectEngineerController::class, 'update'])->whereNumber('id');
     Route::delete('/project-engineers/{id}', [ProjectEngineerController::class, 'destroy'])->whereNumber('id');
 
-    Route::where(['resource' => 'projects|employees|customers|suppliers|materials', 'id' => '[0-9]+', 'imageId' => '[0-9]+'])->group(function () {
+    Route::where(['resource' => 'projects|employees|customers', 'id' => '[0-9]+', 'imageId' => '[0-9]+'])->group(function () {
         Route::get('/{resource}/{id}/images', [RecordImageController::class, 'index']);
         Route::post('/{resource}/{id}/images', [RecordImageController::class, 'store']);
         Route::patch('/{resource}/{id}/images/{imageId}/primary', [RecordImageController::class, 'primary']);

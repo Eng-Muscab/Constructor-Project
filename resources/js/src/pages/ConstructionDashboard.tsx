@@ -2,8 +2,8 @@ import { useMemo } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import {
-    Building2, CalendarClock, ChartColumn, CircleCheck, Clock3, FolderKanban, HardHat, Handshake,
-    Package, Receipt, TrendingDown, TrendingUp, Truck, UserRoundCheck, Users, Wallet, Warehouse, Wrench, type LucideIcon,
+    Building2, CalendarClock, ChartColumn, CircleCheck, Clock3, FolderKanban, Handshake,
+    Receipt, TrendingDown, TrendingUp, UserRoundCheck, Users, Wallet, Wrench, type LucideIcon,
 } from "lucide-react";
 import { isoDate } from "../components/DatePicker";
 import DateTimeNow from "../components/DateTimeNow";
@@ -21,11 +21,7 @@ const COUNTS: { key: ConstructionResourceKey; label: string; to: string; icon: L
     { key: "projects", label: "Projects", to: "/construction/projects", icon: FolderKanban, tone: "primary" },
     { key: "employees", label: "Employees", to: "/construction/employees", icon: Users, tone: "teal" },
     { key: "customers", label: "Customers", to: "/construction/customers", icon: Handshake, tone: "orange" },
-    { key: "suppliers", label: "Suppliers", to: "/construction/suppliers", icon: Truck, tone: "secondary" },
-    { key: "materials", label: "Materials", to: "/construction/materials", icon: Package, tone: "primary" },
-    { key: "warehouses", label: "Warehouses", to: "/construction/warehouses", icon: Warehouse, tone: "teal" },
     { key: "equipment", label: "Equipment", to: "/construction/equipment", icon: Wrench, tone: "orange" },
-    { key: "subcontractors", label: "Subcontractors", to: "/construction/subcontractors", icon: HardHat, tone: "secondary" },
 ];
 
 const newest = (rows: ConstructionRecord[]) => [...rows].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 5);

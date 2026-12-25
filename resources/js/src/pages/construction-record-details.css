@@ -17,7 +17,8 @@
 .construction-record-detail__card h3 .ui-icon{color:var(--primary)}
 .construction-record-detail__card dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px;margin:0;padding:8px 20px}
 .construction-record-detail__card dl>div{padding:14px 0;border-bottom:1px solid var(--border)}
-.construction-record-detail__card dt{margin:0 0 5px;color:var(--text-muted);font-size:11px}
+.construction-record-detail__card dt{display:flex;align-items:center;gap:6px;margin:0 0 5px;color:var(--text-muted);font-size:11px}
+.construction-record-detail__card dt .ui-icon{color:var(--primary)}
 .construction-record-detail__card dd{margin:0;overflow-wrap:anywhere;font-size:13px;font-weight:600}
 .construction-record-detail__state{display:grid;min-height:180px;place-items:center;color:var(--text-muted)}
 .construction-record-detail__empty{margin:0;padding:24px;color:var(--text-muted);font-size:13px}

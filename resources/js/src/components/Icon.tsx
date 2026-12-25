@@ -1,6 +1,6 @@
 import React from "react";
 
-type IconName = "dashboard" | "users" | "user" | "roles" | "settings" | "logs" | "trash" | "search" | "plus" | "edit" | "delete" | "menu" | "bell" | "chevron" | "close" | "shield" | "more" | "eye" | "key" | "lock" | "unlock" | "download" | "upload" | "printer" | "file" | "image" | "chart" | "calendar" | "filter" | "check" | "clock" | "award" | "refresh" | "book" | "sort" | "alert" | "money" | "receipt" | "calculator" | "arrowLeft" | "mail" | "building" | "store" | "wallet" | "view";
+type IconName = "dashboard" | "users" | "user" | "roles" | "settings" | "logs" | "trash" | "search" | "plus" | "edit" | "delete" | "menu" | "bell" | "chevron" | "close" | "shield" | "more" | "eye" | "key" | "lock" | "unlock" | "download" | "upload" | "printer" | "file" | "image" | "chart" | "calendar" | "filter" | "check" | "clock" | "award" | "refresh" | "book" | "sort" | "alert" | "money" | "receipt" | "calculator" | "arrowLeft" | "mail" | "building" | "store" | "wallet" | "view" | "hash" | "tag" | "layers" | "mapPin" | "map" | "flag" | "info" | "coins" | "briefcase" | "brush";
 
 const paths: Record<IconName, React.ReactNode> = {
     dashboard: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
@@ -44,6 +44,16 @@ const paths: Record<IconName, React.ReactNode> = {
     building: <><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></>,
     store: <><path d="M3 9 4.5 4h15L21 9M3 9v2a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M3 9h18"/><path d="M5 13v8h14v-8M10 21v-5h4v5"/></>,
     wallet: <><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-6a3 3 0 0 0 0 6h6Z"/><path d="M15.5 12h.01"/></>,
+    hash: <path d="M4 9h16M4 15h16M10 3 8 21M16 3l-2 18"/>,
+    tag: <><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8Z"/><path d="M7.5 7.5h.01"/></>,
+    layers: <><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5M2 17l10 5 10-5"/></>,
+    mapPin: <><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></>,
+    map: <><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3Z"/><path d="M9 3v15M15 6v15"/></>,
+    flag: <><path d="M4 22V4M4 4h13l-2 4 2 4H4"/></>,
+    info: <><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></>,
+    coins: <><ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v5c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 15v2c0 1.7 2.7 3 6 3s6-1.3 6-3v-5c0-1.7-2.7-3-6-3"/></>,
+    briefcase: <><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20"/></>,
+    brush: <><path d="M18 2H6a1 1 0 0 0-1 1v5a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V3a1 1 0 0 0-1-1Z"/><path d="M19 5h2v6h-9v3"/><rect x="10" y="14" width="4" height="8" rx="1"/></>,
 };
 
 export type { IconName };

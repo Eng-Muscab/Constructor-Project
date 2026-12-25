@@ -19,7 +19,6 @@ type ReportTab =
     | "trial-balance"
     | "balance-sheet"
     | "accounts"
-    | "inventory"
     | "workforce";
 
 const REPORT_TABS: { key: ReportTab; label: string; icon: IconName; endpoint: string; columns: string[]; dateField?: string }[] = [
@@ -83,13 +82,6 @@ const REPORT_TABS: { key: ReportTab; label: string; icon: IconName; endpoint: st
         icon: "book",
         endpoint: "/construction/chart-of-accounts",
         columns: ["code", "name", "account_type", "normal_balance", "is_control_account", "is_active", "who"],
-    },
-    {
-        key: "inventory",
-        label: "Inventory",
-        icon: "store",
-        endpoint: "/construction/materials",
-        columns: ["code", "name", "unit", "reorder_level", "default_unit_cost", "is_active", "who"],
     },
     {
         key: "workforce",
@@ -336,7 +328,7 @@ const ConstructionReports: React.FC = () => {
         <section className="construction-page construction-page--flat cr-page">
             <PageHead
                 title="Reports & Financial Statements"
-                description="Review live project, account, expense, inventory, and workforce reports across your company."
+                description="Review live project, account, expense, and workforce reports across your company."
                 onExport={handleExport}
             />
 

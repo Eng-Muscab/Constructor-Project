@@ -106,16 +106,11 @@ export const publicRoutes: RouteConfig[] = [
 ];
 
 const constructionResourcePermissions: Record<string, string> = {
-    "material-categories": "material categories",
-    materials: "materials",
     departments: "departments",
     positions: "positions",
     employees: "employees",
     customers: "customers",
-    suppliers: "suppliers",
-    warehouses: "warehouses",
     equipment: "equipment",
-    subcontractors: "subcontractors",
     "payment-methods": "payment methods",
     "chart-of-accounts": "chart of accounts",
     "cash-accounts": "cash accounts",
@@ -136,8 +131,6 @@ const constructionFeatureRoutes: RouteConfig[] = Object.entries(constructionReso
 const constructionDetailPermissions: Record<string, string> = {
     employees: "employees",
     customers: "customers",
-    suppliers: "suppliers",
-    materials: "materials",
     projects: "projects",
 };
 

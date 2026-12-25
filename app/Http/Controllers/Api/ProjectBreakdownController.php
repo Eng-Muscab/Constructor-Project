@@ -11,8 +11,12 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Collection;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * Every project is split into the sections in config('construction.project_sections').
@@ -24,6 +28,12 @@ class ProjectBreakdownController extends Controller
     use ApiResponseTrait, ResolvesWho, WorksOnProjects;
 
     private const SPENT_STATUSES = ['approved', 'partially_paid', 'paid'];
+
+    /** Whether the worker of a worker line has been paid its total. */
+    private const PAYMENT_STATUSES = ['unpaid', 'partially_paid', 'paid'];
+
+    /** Discount and tax of the invoices of each Material part, keyed by part id, while a breakdown is built. */
+    private ?Collection $invoicesByPart = null;
 
     public function show(Request $request, int $projectId)
     {
@@ -48,6 +58,61 @@ class ProjectBreakdownController extends Controller
             'progress' => $breakdown['progress'],
             'sections' => array_map(fn ($section) => ['code' => $section['code'], 'name' => $section['name'], 'progress' => $section['progress']], $breakdown['sections']),
             'finance' => $seesMoney ? ProjectFinance::of($project) : null,
+        ]);
+    }
+
+    /**
+     * Every expense of the project, grouped by expense category with a subtotal for each and a total.
+     * Rejected expenses are left out; expenses in another currency are listed but not added up.
+     */
+    public function expenses(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'view projects');
+        abort_unless($request->user()->can('view construction expenses'), 403, 'You need the "view construction expenses" permission.');
+        $project = $this->project($companyId, $projectId);
+        $expenses = DB::table('construction_expenses')
+            ->leftJoin('expense_categories', 'expense_categories.id', '=', 'construction_expenses.expense_category_id')
+            ->leftJoin('project_sections', 'project_sections.id', '=', 'construction_expenses.project_section_id')
+            ->where('construction_expenses.company_id', $companyId)
+            ->where('construction_expenses.project_id', $project->id)
+            ->whereNull('construction_expenses.deleted_at')
+            ->where('construction_expenses.status', '!=', 'rejected')
+            ->orderByDesc('construction_expenses.expense_date')->orderByDesc('construction_expenses.id')
+            ->get([
+                'construction_expenses.id', 'construction_expenses.expense_no', 'construction_expenses.description', 'construction_expenses.amount',
+                'construction_expenses.currency_code', 'construction_expenses.expense_date', 'construction_expenses.status', 'construction_expenses.updated_at',
+                'construction_expenses.expense_category_id', 'expense_categories.name as category', 'project_sections.name as section',
+            ]);
+        $expenses = $this->attachWho($companyId, 'construction_expenses', $expenses);
+        $sameCurrency = fn ($expense) => $expense->currency_code === $project->currency_code;
+
+        $categories = $expenses->groupBy(fn ($expense) => $expense->expense_category_id ?? 0)->map(fn (Collection $rows) => [
+            'id' => $rows->first()->expense_category_id,
+            'name' => $rows->first()->category ?? 'No category',
+            'count' => $rows->count(),
+            'subtotal' => round((float) $rows->filter($sameCurrency)->sum('amount'), 2),
+            'pending_amount' => round((float) $rows->filter($sameCurrency)->where('status', 'pending')->sum('amount'), 2),
+            'expenses' => $rows->map(fn ($expense) => [
+                'id' => $expense->id,
+                'expense_no' => $expense->expense_no,
+                'description' => $expense->description,
+                'section' => $expense->section,
+                'amount' => (float) $expense->amount,
+                'currency_code' => $expense->currency_code,
+                'expense_date' => $expense->expense_date,
+                'status' => $expense->status,
+                'updated_at' => $expense->updated_at,
+                'who' => $expense->who,
+                'who_action' => $expense->who_action,
+            ])->values()->all(),
+        ])->sortByDesc('subtotal')->values();
+
+        return $this->successResponse([
+            'currency_code' => $project->currency_code,
+            'categories' => $categories->all(),
+            'total' => round((float) $categories->sum('subtotal'), 2),
+            'pending_amount' => round((float) $categories->sum('pending_amount'), 2),
+            'other_currency_count' => $expenses->reject($sameCurrency)->count(),
         ]);
     }
 
@@ -87,6 +152,12 @@ class ProjectBreakdownController extends Controller
     {
         $companyId = $this->authorizeCompany($request, 'edit projects');
         $project = $this->project($companyId, $projectId);
+        if ($request->input('type') === 'labour') {
+            return $this->storeWorkerLine($request, $companyId, $project);
+        }
+        if (! $request->filled('parent_id')) {
+            return $this->storePart($request, $companyId, $project);
+        }
         $data = $request->validate([
             'project_section_id' => ['required', 'integer', Rule::exists('project_sections', 'id')->where('project_id', $project->id)],
             'parent_id' => [
@@ -116,9 +187,44 @@ class ProjectBreakdownController extends Controller
         return $this->createdResponse(DB::table('project_items')->find($id), 'Item added.');
     }
 
+    /**
+     * A part is added by its name only. Like Faryamo and Feyrole it gets one line per floor of the project,
+     * and its workers are paid per m² on those floors.
+     */
+    private function storePart(Request $request, int $companyId, object $project)
+    {
+        $data = $request->validate([
+            'project_section_id' => ['required', 'integer', Rule::exists('project_sections', 'id')->where('project_id', $project->id)],
+            'name' => ['required', 'string', 'max:180'],
+        ]);
+
+        $id = DB::transaction(function () use ($companyId, $project, $data, $request) {
+            DB::table('projects')->where('id', $project->id)->lockForUpdate()->value('id');
+            $values = ['project_section_id' => $data['project_section_id'], 'parent_id' => null, 'type' => 'work', 'name' => trim($data['name']), 'has_floors' => true, 'planned_amount' => 0];
+            $id = DB::table('project_items')->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
+            $this->matchFloors($data['project_section_id'], $id, (int) $project->floors);
+            $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
+
+            return $id;
+        });
+
+        return $this->createdResponse(DB::table('project_items')->find($id), 'Part added.');
+    }
+
     public function updateItem(Request $request, int $itemId)
     {
         $companyId = $this->authorizeCompany($request, 'edit projects');
+        $type = DB::table('project_items')->where('id', $itemId)->value('type');
+        // A part with floors only has a name to change.
+        if (DB::table('project_items')->where('id', $itemId)->whereNull('parent_id')->whereNull('code')->where('has_floors', true)->exists()) {
+            $request->replace($request->only('name'));
+        }
+        if ($type === 'labour') {
+            return $this->updateWorkerLine($request, $companyId, $itemId);
+        }
+        if ($type === 'material' && $this->isInvoiceRow($itemId)) {
+            return $this->updateMaterialRow($request, $companyId, $itemId);
+        }
         $data = $request->validate($this->itemRules($companyId, false));
         abort_if($data === [], 422, 'No editable fields were provided.');
 
@@ -149,12 +255,272 @@ class ProjectBreakdownController extends Controller
         DB::transaction(function () use ($companyId, $itemId, $data, $request) {
             $item = $this->lockItem($companyId, $itemId);
             abort_if($this->isFixed($item), 409, "{$item->name} is a fixed part of the breakdown, so it cannot be deleted.");
+            // The floor lines of a part added by name go with it, once nothing is entered on them.
+            if ($item->parent_id === null && $item->has_floors) {
+                $floors = DB::table('project_items')->where('parent_id', $itemId)->whereNotNull('floor_no')->pluck('id');
+                abort_if(DB::table('project_items')->whereIn('parent_id', $floors)->exists(), 409, "Delete the lines entered in {$item->name} first.");
+                DB::table('project_items')->whereIn('id', $floors)->delete();
+            }
             abort_if(DB::table('project_items')->where('parent_id', $itemId)->exists(), 409, 'Delete the items inside this one first.');
             DeletedRecords::remove($request, 'project_items', $item);
             $this->audit($companyId, $request, 'deleted', 'project_items', $itemId, (array) $item, $data);
         });
 
         return $this->noContentResponse('Item deleted.');
+    }
+
+    /**
+     * Adds the rows of one supplier invoice to a Material part. Every row keeps the invoice number and the uploaded invoice,
+     * and costs quantity × price.
+     */
+    public function storeMaterialInvoice(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'edit projects');
+        $project = $this->project($companyId, $projectId);
+        $data = $request->validate([
+            'parent_id' => ['required', 'integer'],
+            'invoice_no' => ['required', 'string', 'max:80'],
+            'invoice_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'],
+            'rows' => ['required', 'array', 'min:1', 'max:200'],
+            'rows.*.name' => ['required', 'string', 'max:180'],
+            'rows.*.category' => ['nullable', 'string', 'max:120'],
+            'rows.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
+            'rows.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'tax' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+        ]);
+        $invoiceNo = trim($data['invoice_no']);
+        $file = $this->saveInvoiceFile($data['invoice_file'] ?? null, $project->id);
+
+        try {
+            $ids = DB::transaction(function () use ($companyId, $project, $data, $request, $invoiceNo, $file) {
+                $part = $this->lockItem($companyId, (int) $data['parent_id']);
+                $section = DB::table('project_sections')->find($part->project_section_id);
+                abort_unless($part->code === 'material' && $part->parent_id === null && (int) $section->project_id === (int) $project->id, 422, 'Choose a Material part of this project.');
+                // More rows of an invoice that was already uploaded keep its file.
+                $file ??= DB::table('project_items')->where('parent_id', $part->id)->where('invoice_no', $invoiceNo)->whereNotNull('invoice_file')->value('invoice_file');
+
+                $ids = collect($data['rows'])->map(function ($row) use ($companyId, $part, $request, $invoiceNo, $file) {
+                    $values = $this->materialValues($row) + [
+                        'project_section_id' => $part->project_section_id,
+                        'parent_id' => $part->id,
+                        'type' => 'material',
+                        'invoice_no' => $invoiceNo,
+                        'invoice_file' => $file,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ];
+                    $id = DB::table('project_items')->insertGetId($values);
+                    $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
+
+                    return $id;
+                })->all();
+                $this->saveInvoiceCharges($companyId, $request, $part->id, $invoiceNo, $data);
+
+                return $ids;
+            });
+        } catch (\Throwable $error) {
+            $this->forgetNewFile($data['invoice_file'] ?? null, $file);
+            throw $error;
+        }
+
+        return $this->createdResponse(DB::table('project_items')->whereIn('id', $ids)->orderBy('id')->get(), 'Invoice added.');
+    }
+
+    /** One row of an invoice. Sent as POST with _method=PATCH when a new invoice file comes with it. */
+    private function updateMaterialRow(Request $request, int $companyId, int $itemId)
+    {
+        $data = $request->validate([
+            'invoice_no' => ['sometimes', 'string', 'max:80'],
+            'invoice_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'],
+            'name' => ['sometimes', 'string', 'max:180'],
+            'category' => ['nullable', 'string', 'max:120'],
+            'quantity' => ['sometimes', 'numeric', 'gt:0', 'max:999999999'],
+            'unit_price' => ['sometimes', 'numeric', 'min:0', 'max:999999999999'],
+            'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+            'tax' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
+        ]);
+        abort_if($data === [], 422, 'No editable fields were provided.');
+        $projectId = (int) DB::table('project_items')->join('project_sections', 'project_sections.id', '=', 'project_items.project_section_id')->where('project_items.id', $itemId)->value('project_sections.project_id');
+        $file = $this->saveInvoiceFile($data['invoice_file'] ?? null, $projectId);
+
+        try {
+            $row = DB::transaction(function () use ($companyId, $itemId, $data, $request, $file) {
+                $row = $this->lockItem($companyId, $itemId);
+                $values = $this->materialValues($data + ['quantity' => $row->quantity, 'unit_price' => $row->unit_price ?? 0]);
+                if (isset($data['invoice_no'])) {
+                    $values['invoice_no'] = trim($data['invoice_no']);
+                }
+                if ($file) {
+                    $values['invoice_file'] = $file;
+                }
+                DB::table('project_items')->where('id', $itemId)->update($values + ['updated_at' => now()]);
+                $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $row, $values);
+                $this->saveInvoiceCharges($companyId, $request, (int) $row->parent_id, $values['invoice_no'] ?? $row->invoice_no, $data);
+
+                return DB::table('project_items')->find($itemId);
+            });
+        } catch (\Throwable $error) {
+            $this->forgetNewFile($data['invoice_file'] ?? null, $file);
+            throw $error;
+        }
+
+        return $this->successResponse($row, 'Row updated.');
+    }
+
+    /** Column values for an invoice row; its total is quantity × price. */
+    private function materialValues(array $row): array
+    {
+        $values = array_intersect_key($row, array_flip(['name', 'category', 'quantity', 'unit_price']));
+        if (array_key_exists('category', $values)) {
+            $values['category'] = trim((string) $values['category']) ?: null;
+        }
+        $values['planned_amount'] = round((float) $row['quantity'] * (float) $row['unit_price'], 2);
+
+        return $values;
+    }
+
+    /**
+     * Sets the discount and tax of an invoice when they are sent; otherwise an invoice keeps them (a new one starts at 0).
+     * The discount cannot be more than what the invoice's rows cost.
+     */
+    private function saveInvoiceCharges(int $companyId, Request $request, int $partId, ?string $invoiceNo, array $data): void
+    {
+        if ($invoiceNo === null || $invoiceNo === '') {
+            return;
+        }
+        $current = DB::table('project_material_invoices')->where('part_id', $partId)->where('invoice_no', $invoiceNo)->lockForUpdate()->first();
+        $values = [
+            'discount' => round((float) ($data['discount'] ?? $current->discount ?? 0), 2),
+            'tax' => round((float) ($data['tax'] ?? $current->tax ?? 0), 2),
+        ];
+        $rows = round((float) DB::table('project_items')->where('parent_id', $partId)->where('invoice_no', $invoiceNo)->sum('planned_amount'), 2);
+        if ($values['discount'] > $rows) {
+            throw ValidationException::withMessages(['discount' => "The discount cannot be more than the invoice's rows ({$rows})."]);
+        }
+        if ($current) {
+            if ((float) $current->discount !== $values['discount'] || (float) $current->tax !== $values['tax']) {
+                DB::table('project_material_invoices')->where('id', $current->id)->update($values + ['updated_at' => now()]);
+                $this->audit($companyId, $request, 'updated', 'project_material_invoices', $current->id, (array) $current, $values);
+            }
+
+            return;
+        }
+        $id = DB::table('project_material_invoices')->insertGetId($values + ['part_id' => $partId, 'invoice_no' => $invoiceNo, 'created_at' => now(), 'updated_at' => now()]);
+        $this->audit($companyId, $request, 'created', 'project_material_invoices', $id, [], $values);
+    }
+
+    /** A row of a Material part that was entered from an invoice, or that has no materials-list link (new rows). */
+    private function isInvoiceRow(int $itemId): bool
+    {
+        $item = DB::table('project_items')->find($itemId);
+        $parent = $item?->parent_id ? DB::table('project_items')->find($item->parent_id) : null;
+
+        return $parent?->code === 'material' && $item->material_id === null;
+    }
+
+    private function saveInvoiceFile(?UploadedFile $file, int $projectId): ?string
+    {
+        if (! $file) {
+            return null;
+        }
+        $folder = "upload/construction/material-invoices/{$projectId}";
+        $name = Str::uuid() . '.' . $file->extension();
+        $file->move(public_path($folder), $name);
+
+        return "/{$folder}/{$name}";
+    }
+
+    /** Removes a file saved for a request that then failed. A file that already belonged to the invoice stays. */
+    private function forgetNewFile(?UploadedFile $uploaded, ?string $path): void
+    {
+        if ($uploaded && $path) {
+            File::delete(public_path(ltrim($path, '/')));
+        }
+    }
+
+    /** A worker line goes under one floor of Faryamo or Feyrole. Its total is m² × price. */
+    private function storeWorkerLine(Request $request, int $companyId, object $project)
+    {
+        $data = $request->validate($this->workerRules(true));
+
+        $id = DB::transaction(function () use ($companyId, $project, $data, $request) {
+            $floor = $this->workerFloor($companyId, (int) $data['parent_id'], (int) $project->id);
+            $values = $this->workerValues($data) + [
+                'project_section_id' => $floor->project_section_id,
+                'type' => 'labour',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            $id = DB::table('project_items')->insertGetId($values);
+            $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
+
+            return $id;
+        });
+
+        return $this->createdResponse(DB::table('project_items')->find($id), 'Line added.');
+    }
+
+    private function updateWorkerLine(Request $request, int $companyId, int $itemId)
+    {
+        $data = $request->validate($this->workerRules(false));
+        abort_if($data === [], 422, 'No editable fields were provided.');
+
+        $line = DB::transaction(function () use ($companyId, $itemId, $data, $request) {
+            $line = $this->lockItem($companyId, $itemId);
+            if (isset($data['parent_id']) && (int) $data['parent_id'] !== (int) $line->parent_id) {
+                // It can move to another floor of the same part only.
+                $floor = $this->workerFloor($companyId, (int) $data['parent_id']);
+                $current = DB::table('project_items')->find($line->parent_id);
+                abort_unless($floor->parent_id === $current?->parent_id, 422, 'Choose a floor of the same part.');
+            }
+            $values = $this->workerValues($data + ['quantity' => $line->quantity, 'unit_price' => $line->unit_price]) + ['updated_at' => now()];
+            DB::table('project_items')->where('id', $itemId)->update($values);
+            $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $line, $values);
+
+            return DB::table('project_items')->find($itemId);
+        });
+
+        return $this->successResponse($line, 'Line updated.');
+    }
+
+    private function workerRules(bool $creating): array
+    {
+        $presence = $creating ? 'required' : 'sometimes';
+
+        return [
+            'parent_id' => [$presence, 'integer'],
+            'worker_name' => [$presence, 'string', 'max:180'],
+            'worker_phone' => [$presence, 'string', 'max:40'],
+            'quantity' => [$presence, 'numeric', 'gt:0', 'max:999999999'],
+            'unit_price' => [$presence, 'numeric', 'min:0', 'max:999999999999'],
+            'payment_status' => [$presence, Rule::in(self::PAYMENT_STATUSES)],
+        ];
+    }
+
+    /** Column values for a worker line; the name it is listed under is the worker's. */
+    private function workerValues(array $data): array
+    {
+        $values = array_intersect_key($data, array_flip(['parent_id', 'worker_name', 'worker_phone', 'quantity', 'unit_price', 'payment_status']));
+        if (isset($values['worker_name'])) {
+            $values['name'] = $values['worker_name'];
+        }
+        $values['unit'] = 'm²';
+        $values['planned_amount'] = round((float) $data['quantity'] * (float) $data['unit_price'], 2);
+
+        return $values;
+    }
+
+    /** The floor a worker line goes under: a floor line of a part that has floors (Faryamo, Feyrole) in this company. */
+    private function workerFloor(int $companyId, int $floorId, ?int $projectId = null): object
+    {
+        $floor = $this->lockItem($companyId, $floorId);
+        $part = DB::table('project_items')->find($floor->parent_id);
+        $section = DB::table('project_sections')->find($floor->project_section_id);
+        abort_unless($floor->floor_no !== null && $part && $part->has_floors, 422, 'Choose one of the floors.');
+        abort_if($projectId !== null && (int) $section->project_id !== $projectId, 422, 'Choose one of the floors.');
+
+        return $floor;
     }
 
     private function breakdown(object $project): array
@@ -166,6 +532,8 @@ class ProjectBreakdownController extends Controller
             // Floors from the ground up, and Material after the other parts.
             ->orderByRaw("COALESCE(project_items.code, '') = 'material', project_items.code IS NULL, project_items.floor_no IS NULL, project_items.floor_no, project_items.id")
             ->get(['project_items.*', 'materials.name as material_name']);
+        $this->invoicesByPart = DB::table('project_material_invoices')->whereIn('part_id', $items->where('code', 'material')->pluck('id'))
+            ->orderBy('invoice_no')->get()->groupBy('part_id');
         $items = $this->attachWho($project->company_id, 'project_items', $items)->groupBy('project_section_id');
 
         // Expenses in another currency cannot be compared with the contract, so they are only counted.
@@ -258,13 +626,18 @@ class ProjectBreakdownController extends Controller
         return $byParent->get($parentId, collect())->map(function ($item) use ($byParent) {
             $children = $this->tree($byParent, $item->id);
             $inside = $this->average($children);
-            $progress = $item->type === 'material' ? null : ($inside ?? (float) $item->progress);
+            // Materials are bought and worker lines are paid for, so neither has a progress of its own.
+            $progress = in_array($item->type, ['material', 'labour'], true) ? null : ($inside ?? (float) $item->progress);
+            // A Material part also pays the tax, and saves the discount, of the invoices its rows come from.
+            $invoices = $item->code === 'material' && $item->parent_id === null ? $this->invoiceCharges($item->id, $children) : [];
+            $charges = array_sum(array_map(fn ($invoice) => $invoice['tax'] - $invoice['discount'], $invoices));
 
             return [
                 'id' => $item->id,
                 'parent_id' => $item->parent_id,
                 'code' => $item->code,
                 'floor_no' => $item->floor_no,
+                'has_floors' => (bool) $item->has_floors,
                 'type' => $item->type,
                 'name' => $item->name,
                 'material_id' => $item->material_id,
@@ -273,17 +646,37 @@ class ProjectBreakdownController extends Controller
                 'unit' => $item->unit,
                 'planned_amount' => (float) $item->planned_amount,
                 'planned_total' => $children
-                    ? round(array_sum(array_column($children, 'planned_total')), 2)
+                    ? round(array_sum(array_column($children, 'planned_total')) + $charges, 2)
                     : (float) $item->planned_amount,
+                'invoices' => $invoices,
                 'progress' => $progress === null ? null : $this->wholePercent($progress),
                 'exact_progress' => $progress,
                 'progress_is_average' => $inside !== null,
                 'notes' => $item->notes,
+                'worker_name' => $item->worker_name,
+                'worker_phone' => $item->worker_phone,
+                'unit_price' => $item->unit_price === null ? null : (float) $item->unit_price,
+                'payment_status' => $item->payment_status,
+                'invoice_no' => $item->invoice_no,
+                'category' => $item->category,
+                'invoice_file' => $item->invoice_file,
+                'updated_at' => $item->updated_at,
                 'who' => $item->who,
                 'who_action' => $item->who_action,
                 'children' => $children,
             ];
         })->values()->all();
+    }
+
+    /** Discount and tax of the invoices that still have rows in a Material part. */
+    private function invoiceCharges(int $partId, array $rows): array
+    {
+        $numbers = array_values(array_unique(array_filter(array_column($rows, 'invoice_no'))));
+
+        return ($this->invoicesByPart ?? collect())->get($partId, collect())
+            ->filter(fn ($invoice) => in_array($invoice->invoice_no, $numbers, true))
+            ->map(fn ($invoice) => ['invoice_no' => $invoice->invoice_no, 'discount' => (float) $invoice->discount, 'tax' => (float) $invoice->tax])
+            ->values()->all();
     }
 
     private function ensureSections(object $project): void
@@ -312,11 +705,12 @@ class ProjectBreakdownController extends Controller
             DB::table('projects')->where('id', $project->id)->lockForUpdate()->value('id');
             foreach (DB::table('project_sections')->where('project_id', $project->id)->get() as $section) {
                 foreach (config("construction.project_parts.{$section->code}", []) as $part) {
-                    $partId = DB::table('project_items')->where('project_section_id', $section->id)->whereNull('parent_id')->where('code', $part['code'])->value('id')
-                        ?? $this->addPart($section->id, null, $part['name'], $part['type'], ['code' => $part['code']]);
-                    if ($part['floors']) {
-                        $this->matchFloors($section->id, $partId, (int) $project->floors);
-                    }
+                    DB::table('project_items')->where('project_section_id', $section->id)->whereNull('parent_id')->where('code', $part['code'])->exists()
+                        || $this->addPart($section->id, null, $part['name'], $part['type'], ['code' => $part['code'], 'has_floors' => $part['floors']]);
+                }
+                // Every part with floors, also the ones added by name, follows the project's number of floors.
+                foreach (DB::table('project_items')->where('project_section_id', $section->id)->whereNull('parent_id')->where('has_floors', true)->pluck('id') as $partId) {
+                    $this->matchFloors($section->id, $partId, (int) $project->floors);
                 }
             }
         });

@@ -107,12 +107,10 @@ class RecordImagesTest extends TestCase
     {
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $company = Company::create(['name' => 'Images Co', 'code' => 'IMG-TEST']);
-        $modules = ['employees', 'customers', 'suppliers', 'materials'];
+        $modules = ['employees', 'customers'];
         $rows = [
             'employees' => ['employee_no' => 'E1', 'first_name' => 'Ali', 'last_name' => 'Nur', 'hire_date' => '2026-01-01'],
             'customers' => ['customer_code' => 'C1', 'name' => 'City'],
-            'suppliers' => ['supplier_code' => 'S1', 'name' => 'Steel Co'],
-            'materials' => ['code' => 'M1', 'name' => 'Cement', 'unit' => 'bag'],
         ];
         $file = fn () => UploadedFile::fake()->createWithContent('photo.png', base64_decode(self::PNG));
         $this->signIn($company, [...array_map(fn ($m) => "view {$m}", $modules), ...array_map(fn ($m) => "edit {$m}", $modules)]);

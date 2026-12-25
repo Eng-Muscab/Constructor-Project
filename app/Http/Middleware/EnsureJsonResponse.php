@@ -19,8 +19,11 @@ class EnsureJsonResponse
         if ($request->is('api/*')) {
             $request->headers->set('Accept', 'application/json');
 
-            // Only set Content-Type to application/json if there are no files
-            if (empty($request->allFiles())) {
+            // A form keeps its own type even without a file in it (e.g. an invoice row edited without a new file);
+            // calling it JSON would throw its fields away.
+            $isForm = str_contains((string) $request->headers->get('Content-Type'), 'multipart/form-data')
+                || str_contains((string) $request->headers->get('Content-Type'), 'application/x-www-form-urlencoded');
+            if (empty($request->allFiles()) && ! $isForm) {
                 $request->headers->set('Content-Type', 'application/json');
             }
 
