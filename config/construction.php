@@ -152,7 +152,7 @@ return [
         ],
         'employees' => [
             'table' => 'employees',
-            'code' => ['column' => 'employee_no', 'prefix' => 'EMP'],
+            'code' => ['column' => 'employee_no', 'prefix' => 'EMP', 'separator' => ''],
             'permission' => 'employees',
             'filters' => ['status', 'position_id', 'department_id', 'salary_type'],
             'date' => 'hire_date',

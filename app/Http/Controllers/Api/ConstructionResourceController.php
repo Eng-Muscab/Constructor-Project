@@ -114,7 +114,7 @@ class ConstructionResourceController extends Controller
         $id = DB::transaction(function () use ($definition, $data, $companyId, $request, $now) {
             $data['company_id'] = $companyId;
             if ($code = $definition['code'] ?? null) {
-                $data[$code['column']] = $this->nextCode($companyId, $definition['table'], $code['column'], $code['prefix']);
+                $data[$code['column']] = $this->nextCode($companyId, $definition['table'], $code['column'], $code['prefix'], $code['separator'] ?? '-');
             }
             if (in_array('created_by', Schema::getColumnListing($definition['table']), true)) {
                 $data['created_by'] = $request->user()->id;

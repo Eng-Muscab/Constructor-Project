@@ -74,12 +74,15 @@ type ResourceDefinition = {
     archive?: boolean;
 };
 
-const EMPLOYEE_COLUMNS = ["employee_no", "first_name", "position_id", "phone", "department_id", "hire_date", "salary_amount", "status"];
+const EMPLOYEE_COLUMNS = ["employee_no", "first_name", "phone", "department_id", "position_id", "salary_type", "salary_amount", "hire_date", "status"];
+const SALARY_COLUMNS = ["salary_type", "salary_amount"];
 const DEPARTMENT_COLUMNS = ["name", "head", "members", "total_members", "created_at", "is_active"];
 // Everything else gets its code, reference or number from the server.
 const WITHOUT_CODE = ["positions", "fiscal-periods", "payroll-periods"];
 
 const CUSTOMER_TYPES = [{ label: "Company", value: "company" }, { label: "Person", value: "person" }];
+/** The expense category choice that lets the user type a new category, which is saved with the expense. */
+const OTHER_CATEGORY = "__other__";
 
 const RESOURCES: Record<string, ResourceDefinition> = {
     departments: { title: "Departments", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["name", "code", "is_active", "created_at"] },
@@ -88,7 +91,7 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     "material-categories": { title: "Material categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }], columns: ["code", "name"] },
     materials: { title: "Materials", fields: [{ key: "name", label: "Name", required: true }, { key: "unit", label: "Unit", required: true }, { key: "material_category_id", label: "Category", type: "select" }, { key: "reorder_level", label: "Reorder level", type: "number" }, { key: "default_unit_cost", label: "Default unit cost", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "unit", "reorder_level", "is_active"], archive: true },
     positions: { title: "Titles", fields: [{ key: "title", label: "Title", required: true }, { key: "department_id", label: "Department", type: "select" }, { key: "description", label: "Description" }], columns: ["title", "department_id"] },
-    employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "full_name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "department_id", label: "Department", type: "select", required: true }, { key: "position_id", label: "Title", type: "select" }, { key: "hire_date", label: "Hire date", type: "date", required: true, defaultToday: true }, { key: "salary_type", label: "Salary type", type: "select", required: true, options: [{ label: "Select salary type", value: "" }, ...SALARY_TYPES] }, { key: "salary_amount", label: "Salary ($)", type: "number", required: true, placeholder: "e.g. 300" }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: EMPLOYEE_COLUMNS, archive: true },
+    employees: { title: "Employees", description: "Manage your employees", fields: [{ key: "full_name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "department_id", label: "Department", type: "select", required: true }, { key: "position_id", label: "Title", type: "select" }, { key: "salary_type", label: "Salary type", type: "select", required: true, options: [{ label: "Select salary type", value: "" }, ...SALARY_TYPES] }, { key: "salary_amount", label: "Salary ($)", type: "number", required: true, placeholder: "e.g. 300" }, { key: "hire_date", label: "Hire date", type: "date", required: true, defaultToday: true }, { key: "status", label: "Status", type: "select", options: [{ label: "Active", value: "active" }, { label: "Inactive", value: "inactive" }, { label: "On leave", value: "on_leave" }, { label: "Terminated", value: "terminated" }] }], columns: EMPLOYEE_COLUMNS, archive: true },
     suppliers: { title: "Suppliers", fields: [{ key: "name", label: "Name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact" }, { key: "email", label: "Email", type: "email" }, { key: "address", label: "Address", half: true }, { key: "notes", label: "Notes", half: true }], columns: ["supplier_code", "name", "contact_name", "phone", "status"], archive: true },
     customers: { title: "Customers", fields: [{ key: "customer_type", label: "Customer type", type: "select", required: true, options: CUSTOMER_TYPES }, { key: "name", label: "Full name", required: true }, { key: "phone", label: "Phone", required: true }, { key: "contact_name", label: "Contact name", required: true }, { key: "contact_phone", label: "Contact phone", required: true }, { key: "register_date", label: "Register date", type: "date", required: true, defaultToday: true }], columns: ["customer_code", "name", "customer_type", "phone", "contact_name", "contact_phone", "register_date"], archive: true },
     warehouses: { title: "Warehouses", fields: [{ key: "name", label: "Name", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "location", label: "Location" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "project_id", "location", "is_active"] },
@@ -223,6 +226,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const paymentMethods = usePaymentMethods(resource === "revenues");
 
     const [projectSections, setProjectSections] = useState<ResourceRow[]>([]);
+    const [newCategoryName, setNewCategoryName] = useState("");
+    const canAddCategory = resource === "construction-expenses" && hasPermission("create expense categories");
     const expenseProjectId = resource === "construction-expenses" && formOpen ? String(form.project_id ?? "") : "";
 
     const endpoint = useMemo(() => `/construction/${resource}`, [resource]);
@@ -377,7 +382,11 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             return { ...field, options: [{ label: form.project_id ? "No section" : "Select a project first", value: "" }, ...projectSections.map((row) => ({ label: String(row.name ?? ""), value: String(row.id) }))] };
         }
         if (resource === "construction-expenses" && field.key === "expense_category_id") {
-            return { ...field, options: [{ label: "Select expense category", value: "" }, ...relatedRows.expenseCategories.map((row) => ({ label: `${row.code ? `${row.code} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
+            return { ...field, options: [
+                { label: "Select expense category", value: "" },
+                ...relatedRows.expenseCategories.map((row) => ({ label: `${row.code ? `${row.code} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) })),
+                ...(canAddCategory ? [{ label: "Other (add new category)", value: OTHER_CATEGORY }] : []),
+            ] };
         }
         return field;
     });
@@ -393,6 +402,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const openCreate = () => {
         setEditingId(null);
         setForm({ ...emptyForm(formFields), ...(isCustomers ? { customer_type: customerType || "company" } : {}) });
+        setNewCategoryName("");
         setFormOpen(true);
         setError("");
     };
@@ -403,6 +413,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             const value = row[field.key];
             return [field.key, field.type === "checkbox" ? Boolean(value) : value == null ? "" : String(value)];
         })));
+        setNewCategoryName("");
         setFormOpen(true);
         setError("");
     };
@@ -415,9 +426,35 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             setError(`${missing.label} is required.`);
             return;
         }
+        const addingCategory = resource === "construction-expenses" && form.expense_category_id === OTHER_CATEGORY;
+        const categoryName = newCategoryName.trim().replace(/\s+/g, " ");
+        if (addingCategory && !categoryName) {
+            setError("Type a name for the new expense category.");
+            return;
+        }
         setSaving(true);
         setError("");
-        const payload: Record<string, unknown> = Object.fromEntries(Object.entries(form).map(([key, value]) => {
+        let values = form;
+        if (addingCategory) {
+            // A category with the same name is reused, so saving again after an error does not add it twice.
+            const existing = relatedRows.expenseCategories.find((row) => String(row.name ?? "").trim().toLowerCase() === categoryName.toLowerCase());
+            try {
+                const category = existing ?? (await axiosInstance.post("/construction/expense-categories", { name: categoryName, is_active: true })).data?.data;
+                if (!category?.id) throw new Error("The new expense category could not be saved.");
+                if (!existing) {
+                    setRelatedRows((current) => ({ ...current, expenseCategories: [...current.expenseCategories, category] }));
+                    toast.success(`Expense category "${categoryName}" added.`);
+                }
+                values = { ...form, expense_category_id: String(category.id) };
+                setForm(values);
+                setNewCategoryName("");
+            } catch (requestError) {
+                setError(errorMessage(requestError));
+                setSaving(false);
+                return;
+            }
+        }
+        const payload: Record<string, unknown> = Object.fromEntries(Object.entries(values).map(([key, value]) => {
             const field = formFields.find((item) => item.key === key);
             if (field?.type === "select" && key.endsWith("_id")) {
                 return [key, value === "" ? null : Number(value)];
@@ -534,7 +571,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         return typeof candidate === "string" && candidate.trim() ? candidate : null;
     };
     const baseColumns = isEmployees
-        ? EMPLOYEE_COLUMNS.filter((column) => column !== "salary_amount" || seesSalary)
+        ? EMPLOYEE_COLUMNS.filter((column) => !SALARY_COLUMNS.includes(column) || seesSalary)
         : isDepartments
             ? DEPARTMENT_COLUMNS
             : definition.columns;
@@ -558,10 +595,13 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             return Number.isFinite(joined) && joined >= Date.now() - 30 * 24 * 60 * 60 * 1000;
         }).length,
     };
-    const columnLabel = (column: string) => ({
+    const columnLabel = (column: string) => (isCustomers && column === "name" && customerType
+        ? (customerType === "company" ? "Company Name" : "Full Name")
+        : undefined) ?? ({
         customer_type: "Type",
         method_type: "Type",
         employee_no: "ID",
+        salary_type: "Salary Type",
         salary_amount: "Salary",
         first_name: "Employee",
         position_id: "Title",
@@ -593,7 +633,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         if (column === "who") return String(row.who ?? "") || "System";
         if (isEmployees && column === "first_name") return employeeName(row);
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) ?? "";
-        if (column === "salary_amount") return row.salary_amount ? `${money(Number(row.salary_amount), "USD")} ${salaryTypeLabel(row.salary_type)}` : "";
+        if (column === "salary_type") return salaryTypeLabel(row.salary_type);
+        if (column === "salary_amount") return row.salary_amount ? money(Number(row.salary_amount), "USD") : "";
         if (column === "customer_type") return CUSTOMER_TYPES.find((type) => type.value === row[column])?.label ?? "";
         if (column === "method_type") return methodTypeLabel(row[column]);
         if (column === "department_id") return departmentNames.get(Number(row.department_id)) ?? "";
@@ -637,7 +678,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
         if (["code", "employee_no", "supplier_code", "customer_code", "asset_no", "expense_no", "revenue_no"].includes(column)) return <span className="record-id">{String(row[column] ?? "—")}</span>;
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) || "—";
-        if (column === "salary_amount") return row.salary_amount ? <span>{money(Number(row.salary_amount), "USD")} <small>/ {salaryTypeLabel(row.salary_type)}</small></span> : "Not set";
+        if (column === "salary_type") return salaryTypeLabel(row.salary_type) || "—";
+        if (column === "salary_amount") return row.salary_amount ? <b>{money(Number(row.salary_amount), "USD")}</b> : "Not set";
         if (column === "customer_type") return CUSTOMER_TYPES.find((type) => type.value === row[column])?.label ?? "—";
         if (column === "method_type") return methodTypeLabel(row[column]) || "—";
         if (column === "department_id") return departmentNames.get(Number(row.department_id)) || "—";
@@ -828,7 +870,13 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     {formFields.filter((field) => field.key !== "customer_type").map((field) => {
                         const isLongText = ["description", "notes", "address"].includes(field.key);
                         const placeholder = placeholderForField(field);
-                        return <label className={`field${(isLongText && !field.half) || field.key === "register_date" ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`} key={field.key}>
+                        const newCategoryField = field.key === "expense_category_id" && form.expense_category_id === OTHER_CATEGORY && (
+                            <label className="field" key="new-expense-category">
+                                <span>New category name<i>*</i></span>
+                                <input autoFocus value={newCategoryName} maxLength={150} onChange={(event) => setNewCategoryName(event.target.value)} placeholder="e.g. Transport"/>
+                            </label>
+                        );
+                        return <React.Fragment key={field.key}><label className={`field${(isLongText && !field.half) || field.key === "register_date" ? " full" : ""}${field.type === "checkbox" ? " checkbox-field" : ""}`}>
                             <span>{field.label}{field.required && <i>*</i>}</span>
                             {field.type === "checkbox" ? (
                                 <input type="checkbox" checked={Boolean(form[field.key])} onChange={(event) => setForm((current) => ({ ...current, [field.key]: event.target.checked }))} />
@@ -868,7 +916,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     placeholder={placeholder}
                                 />
                             )}
-                        </label>;
+                        </label>{newCategoryField}</React.Fragment>;
                     })}
                     {error && <div role="alert" className="alert alert-danger">{error}</div>}
                 </form>

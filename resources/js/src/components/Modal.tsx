@@ -10,6 +10,9 @@ const FOCUSABLE_SELECTOR = [
     "[tabindex]:not([tabindex='-1'])",
 ].join(",");
 
+/** Open modals, newest last. Only the top one answers Escape and Tab, so a modal opened from another closes on its own. */
+const openModals: symbol[] = [];
+
 type ModalProps = {
     open: boolean;
     title: string;
@@ -43,6 +46,8 @@ export default function Modal({
         if (!open) return;
 
         previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+        const self = Symbol("modal");
+        openModals.push(self);
         document.body.classList.add("modal-open");
 
         const focusTimer = window.setTimeout(() => {
@@ -54,6 +59,7 @@ export default function Modal({
         }, 10);
 
         const handleKeyDown = (event: KeyboardEvent) => {
+            if (openModals[openModals.length - 1] !== self) return;
             if (event.key === "Escape") {
                 event.preventDefault();
                 onCloseRef.current();
@@ -82,7 +88,8 @@ export default function Modal({
         return () => {
             window.clearTimeout(focusTimer);
             document.removeEventListener("keydown", handleKeyDown);
-            document.body.classList.remove("modal-open");
+            openModals.splice(openModals.indexOf(self), 1);
+            if (!openModals.length) document.body.classList.remove("modal-open");
             previousFocusRef.current?.focus();
         };
     }, [open]);

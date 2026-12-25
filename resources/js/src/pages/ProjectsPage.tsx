@@ -4,16 +4,20 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
-import DatePicker from "../components/DatePicker";
+import DatePicker, { isoDate } from "../components/DatePicker";
+import Icon from "../components/Icon";
 import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
 import SearchSelect from "../components/SearchSelect";
 import StatusBadge from "../components/StatusBadge";
 import { useRowFilters } from "../components/TableFilters";
 import { whoColumn } from "../components/whoColumn";
+import { usePermission } from "../hooks/usePermission";
 import { money } from "../lib/constructionFigures";
 import axiosInstance from "../utils/axios";
 import { currencyChoices } from "../utils/currencies";
+// The customer form's Company / Person tabs look the same as on the Customers page.
+import "./construction-resource-people.css";
 
 type Project = {
     id: string;
@@ -59,6 +63,11 @@ const getErrorMessage = (err: unknown): string => {
 
 const BUILDING_TYPES = ["Sar", "Dabaq"].map(type => ({ value: type, label: type }));
 
+/** The customer choice that opens the quick add form instead of picking a customer. */
+const NEW_CUSTOMER = "__new__";
+const CUSTOMER_TYPES = [{ value: "company", label: "Company" }, { value: "person", label: "Person" }];
+const emptyCustomer = (name = "") => ({ customer_type: "company", name, phone: "", contact_name: "", contact_phone: "", register_date: isoDate(new Date()) });
+
 const emptyForm = () => ({
     name: "",
     building_type: "",
@@ -93,6 +102,12 @@ const ProjectsPage: React.FC = () => {
     const [nextStatus, setNextStatus] = useState("active");
     const [statusReason, setStatusReason] = useState("");
     const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+
+    const { hasPermission } = usePermission();
+    const canAddCustomer = hasPermission("create customers");
+    const [quickCustomer, setQuickCustomer] = useState<ReturnType<typeof emptyCustomer> | null>(null);
+    const [quickSaving, setQuickSaving] = useState(false);
+    const [quickError, setQuickError] = useState("");
 
     const loadData = useCallback(async () => {
         setLoading(true);
@@ -138,8 +153,48 @@ const ProjectsPage: React.FC = () => {
         if (editing?.customer_id && !customers.some((c) => c.id === editing.customer_id)) {
             choices.unshift({ value: String(editing.customer_id), label: editing.client_name || `Customer #${editing.customer_id}`, hint: "" });
         }
-        return [{ value: "", label: "No customer", hint: "" }, ...choices];
-    }, [customers, editing]);
+        return [
+            { value: "", label: "No customer", hint: "" },
+            ...choices,
+            ...(canAddCustomer ? [{ value: NEW_CUSTOMER, label: "+ Add new customer", hint: "new create quick add" }] : []),
+        ];
+    }, [customers, editing, canAddCustomer]);
+
+    const pickCustomer = (value: string) => {
+        if (value === NEW_CUSTOMER) {
+            setQuickCustomer(emptyCustomer());
+            setQuickError("");
+            return;
+        }
+        setForm((current) => ({ ...current, customer_id: value }));
+    };
+
+    /** Saves the new customer on its own, then picks it for this project. */
+    const saveQuickCustomer = async () => {
+        if (!quickCustomer || quickSaving) return;
+        const values = Object.fromEntries(Object.entries(quickCustomer).map(([key, value]) => [key, value.trim()])) as ReturnType<typeof emptyCustomer>;
+        const labels = { name: values.customer_type === "person" ? "Full name" : "Company name", phone: "Phone", contact_name: "Contact name", contact_phone: "Contact phone", register_date: "Register date" };
+        const missing = (Object.keys(labels) as (keyof typeof labels)[]).find((key) => !values[key]);
+        if (missing) {
+            setQuickError(`${labels[missing]} is required.`);
+            return;
+        }
+        setQuickSaving(true);
+        setQuickError("");
+        try {
+            const res = await axiosInstance.post("/construction/customers", values);
+            const customer = res.data?.data as CustomerOption | undefined;
+            if (!customer?.id) throw new Error("The customer could not be saved.");
+            setCustomers((current) => [customer, ...current]);
+            setForm((current) => ({ ...current, customer_id: String(customer.id) }));
+            setQuickCustomer(null);
+            toast.success(`Customer "${customer.name}" added.`);
+        } catch (err) {
+            setQuickError(getErrorMessage(err));
+        } finally {
+            setQuickSaving(false);
+        }
+    };
     const districtChoices = useMemo(() => districts.map((d) => ({ value: d.name, label: d.name, image: d.flag })), [districts]);
     const statusChoices = useMemo(
         () => STATUS_OPTIONS.map((s) => ({ value: s, label: s.replace("_", " ").toUpperCase() })),
@@ -233,6 +288,7 @@ const ProjectsPage: React.FC = () => {
     const openCreate = () => {
         setEditing(null);
         setForm(emptyForm());
+        setQuickCustomer(null);
         setError("");
         setFormOpen(true);
     };
@@ -253,6 +309,7 @@ const ProjectsPage: React.FC = () => {
             manager_user_id: p.manager_user_id != null ? String(p.manager_user_id) : "",
             description: p.description || "",
         });
+        setQuickCustomer(null);
         setError("");
         setFormOpen(true);
     };
@@ -380,7 +437,7 @@ const ProjectsPage: React.FC = () => {
                     </label>
                     <label className="field">
                         <span>Customer</span>
-                        <SearchSelect value={form.customer_id} choices={customerChoices} onChange={(val) => setForm({ ...form, customer_id: val })} placeholder="Select customer" />
+                        <SearchSelect value={form.customer_id} choices={customerChoices} onChange={pickCustomer} placeholder="Select customer" />
                     </label>
                     <label className="field">
                         <span>Building Type *</span>
@@ -429,6 +486,63 @@ const ProjectsPage: React.FC = () => {
                     </label>
                 </form>
                 {error && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{error}</div>}
+            </Modal>
+
+            {/* Opened from the project form's customer list; it sits on top of that form. */}
+            <Modal
+                open={!!quickCustomer}
+                title="Add Customer"
+                subtitle="The customer is saved and picked for this project."
+                onClose={() => { if (!quickSaving) setQuickCustomer(null); }}
+                footer={
+                    <>
+                        <button type="button" className="btn btn-light" onClick={() => setQuickCustomer(null)} disabled={quickSaving}>Cancel</button>
+                        <button type="submit" form="quick-customer-form" className="btn btn-primary" disabled={quickSaving}>
+                            {quickSaving ? "Saving…" : "Add Customer"}
+                        </button>
+                    </>
+                }
+            >
+                {quickCustomer && (
+                    <form id="quick-customer-form" className="clean-form form-grid construction-resource-form" onSubmit={(e) => { e.preventDefault(); void saveQuickCustomer(); }}>
+                        {/* The same Company / Person tabs as the Customers page. */}
+                        <div className="field full module-tabs customer-type-tabs" role="group" aria-label="Customer type">
+                            {CUSTOMER_TYPES.map((type) => (
+                                <button
+                                    key={type.value}
+                                    type="button"
+                                    className={quickCustomer.customer_type === type.value ? "active" : ""}
+                                    aria-pressed={quickCustomer.customer_type === type.value}
+                                    onClick={() => setQuickCustomer({ ...quickCustomer, customer_type: type.value })}
+                                >
+                                    <Icon name={type.value === "company" ? "building" : "user"} size={15} />
+                                    <span>{type.label}</span>
+                                </button>
+                            ))}
+                        </div>
+                        <label className="field">
+                            <span>{quickCustomer.customer_type === "person" ? "Full Name" : "Company Name"} *</span>
+                            <input required maxLength={180} value={quickCustomer.name} onChange={(e) => setQuickCustomer({ ...quickCustomer, name: e.target.value })} placeholder={quickCustomer.customer_type === "person" ? "e.g. Ahmed Hassan Ali" : "e.g. Hodan Trading Company"} />
+                        </label>
+                        <label className="field">
+                            <span>Phone *</span>
+                            <input required maxLength={40} value={quickCustomer.phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
+                        </label>
+                        <label className="field">
+                            <span>Contact Name *</span>
+                            <input required maxLength={150} value={quickCustomer.contact_name} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_name: e.target.value })} placeholder="e.g. Mohamed Ali" />
+                        </label>
+                        <label className="field">
+                            <span>Contact Phone *</span>
+                            <input required maxLength={40} value={quickCustomer.contact_phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
+                        </label>
+                        <label className="field full">
+                            <span>Register Date *</span>
+                            <DatePicker value={quickCustomer.register_date} onChange={(val) => setQuickCustomer({ ...quickCustomer, register_date: val })} placeholder="Select register date" ariaLabel="Register Date" />
+                        </label>
+                    </form>
+                )}
+                {quickError && <div role="alert" className="alert alert-danger" style={{ marginTop: "0.75rem" }}>{quickError}</div>}
             </Modal>
 
             <Modal

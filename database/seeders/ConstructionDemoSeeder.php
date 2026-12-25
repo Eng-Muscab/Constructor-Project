@@ -187,7 +187,7 @@ class ConstructionDemoSeeder extends Seeder
                         'user_id' => $users[$index],
                         'department_id' => $departments[$index],
                         'position_id' => $positions[$index],
-                        'employee_no' => sprintf('SOM-EMP-%03d', $index + 1),
+                        'employee_no' => sprintf('EMP%04d', $index + 1),
                         'first_name' => $person[0],
                         'last_name' => $person[1],
                         'email' => sprintf('demo.user%02d@example.test', $index + 1),
