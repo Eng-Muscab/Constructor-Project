@@ -46,7 +46,7 @@ html[data-theme="dark"] .ov-page { --ov-series-4: #c98500; --dp-border: #334155;
 .ov-panel__figures p { color: var(--dp-body); font-size: 13px; }
 .ov-panel__figures strong { display: block; margin: 4px 0; color: var(--dp-title); font-size: 20px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .ov-panel__figures small { color: var(--dp-body); font-size: 12px; }
-.ov-strip { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.ov-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 .ov-strip a { display: grid; justify-items: center; gap: 4px; padding: 18px 8px; box-shadow: 1px 0 0 var(--dp-border), 0 1px 0 var(--dp-border); color: var(--dp-body); font-size: 13px; text-align: center; text-decoration: none; transition: background .2s; }
 .ov-strip a:hover, .ov-strip a:focus-visible { background: color-mix(in srgb, var(--tone) 8%, transparent); }
 .ov-strip strong { margin-top: 6px; color: var(--dp-title); font-size: 20px; font-weight: 700; line-height: 1.2; }
