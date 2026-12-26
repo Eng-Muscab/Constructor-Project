@@ -158,6 +158,67 @@ class RecordRulesTest extends TestCase
         }
     }
 
+    public function test_salary_is_charged_by_month_and_year_then_paid_and_listed(): void
+    {
+        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
+        $method = $this->create('payment-methods', ['name' => 'EVC Plus', 'method_type' => 'mobile'])['id'];
+        $employee = $this->create('employees', ['full_name' => 'Ahmed Ali', 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260])['id'];
+
+        $this->postJson(self::API . 'payroll-charges', ['mode' => 'single', 'employee_id' => $employee, 'basic_amount' => 100])
+            ->assertUnprocessable()->assertJsonValidationErrors(['month', 'year']);
+        $this->postJson(self::API . 'payroll-charges', ['month' => 11, 'year' => 2026, 'charged_at' => '2026-11-30 09:15', 'mode' => 'single', 'employee_id' => $employee, 'basic_amount' => 100, 'allowances' => 20])->assertCreated();
+        // A second charge for the same month reuses the month and updates the charge; the charge date defaults to now.
+        $this->postJson(self::API . 'payroll-charges', ['month' => 11, 'year' => 2026, 'mode' => 'single', 'employee_id' => $employee, 'basic_amount' => 150])->assertCreated();
+
+        $this->assertSame(['November 2026'], DB::table('payroll_periods')->pluck('name')->all());
+        $charge = $this->getJson(self::API . 'payroll-records')->assertOk()->json('data.0');
+        $this->assertSame(['November 2026', 'approved', 150.0], [$charge['period_name'], $charge['status'], (float) $charge['net_amount']]);
+        $this->assertSame(now()->toDateString(), substr($charge['charged_at'], 0, 10));
+
+        $this->postJson(self::API . "payroll-records/{$charge['id']}/payments", ['payment_date' => '2026-12-01', 'payment_method_id' => $method])->assertCreated();
+        $this->getJson(self::API . 'payroll-payments')->assertOk()
+            ->assertJsonPath('data.0.employee_name', 'Ahmed Ali')->assertJsonPath('data.0.period_name', 'November 2026')
+            ->assertJsonPath('data.0.payment_method', 'EVC Plus')->assertJsonPath('data.0.who', 'Amina');
+
+        $category = $this->create('expense-categories', ['name' => 'Government'])['id'];
+        $expense = $this->create('construction-expenses', ['description' => 'Permit', 'amount' => 80, 'expense_date' => '2026-12-01', 'expense_category_id' => $category])['id'];
+        $this->postJson(self::API . "construction-expenses/{$expense}/decision", ['decision' => 'approved'])->assertOk();
+        $this->postJson(self::API . "construction-expenses/{$expense}/payments", ['payment_date' => '2026-12-02', 'amount' => 30, 'payment_method_id' => $method])->assertCreated();
+        $this->getJson(self::API . 'expense-payments')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.description', 'Permit')->assertJsonPath('data.0.category', 'Government')
+            ->assertJsonPath('data.0.payment_method', 'EVC Plus')->assertJsonPath('data.0.who', 'Amina');
+        $this->assertEquals(30, $this->getJson(self::API . 'expense-payments')->json('data.0.amount'));
+    }
+
+    public function test_a_salary_charge_can_be_paid_in_parts_up_to_its_balance(): void
+    {
+        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
+        $method = $this->create('payment-methods', ['name' => 'EVC Plus', 'method_type' => 'mobile'])['id'];
+        $ids = [];
+        foreach (['Ahmed Ali' => 300, 'Ayaan Omar' => 200] as $name => $salary) {
+            $ids[] = $employee = $this->create('employees', ['full_name' => $name, 'phone' => '615550000', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => $salary])['id'];
+            $this->postJson(self::API . 'payroll-charges', ['month' => 12, 'year' => 2026, 'mode' => 'single', 'employee_id' => $employee, 'basic_amount' => $salary])->assertCreated();
+        }
+        $charge = collect($this->getJson(self::API . 'payroll-records')->json('data'))->firstWhere('employee_id', $ids[0]);
+        $this->assertSame(['615550000', '2026-12-01', 0.0], [$charge['phone'], substr($charge['period_start'], 0, 10), (float) $charge['paid_amount']]);
+        $pay = fn (array $extra) => $this->postJson(self::API . "payroll-records/{$charge['id']}/payments", ['payment_date' => '2026-12-26', 'payment_method_id' => $method] + $extra);
+
+        $pay(['amount' => 301])->assertStatus(422);
+        $pay(['amount' => 100])->assertCreated();
+        $charge = collect($this->getJson(self::API . 'payroll-records')->json('data'))->firstWhere('employee_id', $ids[0]);
+        $this->assertSame(['approved', 100.0], [$charge['status'], (float) $charge['paid_amount']]);
+        // Re-charging the month leaves a charge with payments as it is.
+        $this->postJson(self::API . 'payroll-charges', ['month' => 12, 'year' => 2026, 'mode' => 'single', 'employee_id' => $ids[0], 'basic_amount' => 999])->assertCreated();
+        $this->assertEquals(300, DB::table('payroll_records')->where('id', $charge['id'])->value('net_amount'));
+
+        // Pay all pays what is left: 200 of the first charge and all 200 of the second.
+        $this->postJson(self::API . "payroll-periods/{$charge['payroll_period_id']}/pay-all", ['payment_date' => '2026-12-26', 'payment_method_id' => $method])
+            ->assertCreated()->assertJsonPath('data.total_amount', 400);
+        $this->assertSame(['paid', 'paid'], DB::table('payroll_records')->orderBy('id')->pluck('status')->all());
+        $this->assertEquals(300, DB::table('payroll_payments')->where('payroll_record_id', $charge['id'])->sum('amount'));
+        $pay([])->assertStatus(409);
+    }
+
     public function test_material_request_and_budget_numbers_are_automatic(): void
     {
         $project = $this->create('projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])['id'];

@@ -558,7 +558,15 @@ class ProjectBreakdownController extends Controller
                 $upTo = (int) round($contractCents * $percentSoFar / 100);
                 $allocated = ($upTo - $centsSoFar) / 100;
                 $centsSoFar = $upTo;
-                $tree = $this->tree($items->get($section->id, collect())->groupBy(fn ($item) => $item->parent_id ?? 0), 0);
+                $byParent = $items->get($section->id, collect())->groupBy(fn ($item) => $item->parent_id ?? 0);
+                // The parts follow config/construction.php (also ones added there later), then parts added by name, Material last.
+                $position = array_flip(array_column(config("construction.project_parts.{$section->code}", []), 'code'));
+                $byParent->put(0, $byParent->get(0, collect())->sortBy(fn ($part) => [
+                    $part->code === 'material' ? 2 : ($part->code === null ? 1 : 0),
+                    $position[$part->code] ?? PHP_INT_MAX,
+                    $part->id,
+                ])->values());
+                $tree = $this->tree($byParent, 0);
 
                 return [
                     'id' => $section->id,

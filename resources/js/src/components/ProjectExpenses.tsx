@@ -93,7 +93,7 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
                 <td className="project-breakdown__amount"><b>{money(data.total)}</b></td>
             </tr></tfoot>
         </table></div>
-        {data.pending_amount > 0 && <p className="project-breakdown__note">{money(data.pending_amount)} of this total is still awaiting approval. Rejected expenses are not listed.</p>}
+        {data.pending_amount > 0 && <p className="project-breakdown__note">{`${money(data.pending_amount)} of this total is still awaiting approval. Rejected expenses are not listed.`}</p>}
         {data.other_currency_count > 0 && <p className="project-breakdown__note">{counted(data.other_currency_count, "expense")} in another currency are listed but not added to the subtotals.</p>}
     </div>;
 }

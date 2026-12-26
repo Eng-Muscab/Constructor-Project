@@ -1,9 +1,7 @@
-import { dateText } from "../lib/dates";
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import DataTable, { Column } from "../components/DataTable";
-import DatePicker from "../components/DatePicker";
 import Icon from "../components/Icon";
 import Modal from "../components/Modal";
 import PageHead from "../components/PageHead";
@@ -12,23 +10,21 @@ import StatusBadge from "../components/StatusBadge";
 import { useRowFilters } from "../components/TableFilters";
 import { whoColumn } from "../components/whoColumn";
 import { usePermission } from "../hooks/usePermission";
+import { dateText } from "../lib/dates";
 import axiosInstance from "../utils/axios";
 import { methodTypeLabel } from "../utils/paymentMethods";
+import { salaryTypeLabel } from "../utils/salaries";
 import "./construction-resource-people.css";
 
-type PayrollPeriod = {
-    id: string;
-    name: string;
-    start_date: string;
-    end_date: string;
-    payment_date?: string | null;
-    status: string;
-};
-
-type PayrollRecord = {
+/** A salary charge: what an employee is owed for a month. Draft and approved charges are still unpaid. */
+type Charge = {
     id: string;
     payroll_period_id: number;
     period_name: string;
+    /** First day of the month charged. */
+    period_start?: string | null;
+    phone?: string | null;
+    paid_amount?: number | string;
     employee_id: number;
     employee_no: string;
     employee_name: string;
@@ -37,40 +33,63 @@ type PayrollRecord = {
     deductions: number | string;
     net_amount: number | string;
     status: string;
+    charged_at?: string | null;
     created_at?: string | null;
+    who?: string;
+    who_action?: string | null;
 };
 
-const PERIOD_FILTERS = {
-    selects: [{ key: "status", all: "All statuses", value: (row: PayrollPeriod) => row.status }],
-    dateLabel: "Start date",
-    date: (row: PayrollPeriod) => row.start_date,
-};
-const RECORD_FILTERS = {
-    selects: [
-        { key: "period", all: "All periods", value: (row: PayrollRecord) => row.payroll_period_id, label: (row: PayrollRecord) => row.period_name },
-        { key: "employee", all: "All employees", value: (row: PayrollRecord) => row.employee_id, label: (row: PayrollRecord) => row.employee_name },
-        { key: "status", all: "All statuses", value: (row: PayrollRecord) => row.status },
-    ],
-    dateLabel: "Date added",
-    date: (row: PayrollRecord) => row.created_at,
-};
-
-type EmployeeOption = {
-    id: number;
+type Payment = {
+    id: string;
+    record_id?: number;
+    payment_no: string | null;
     employee_no: string;
-    first_name: string;
-    last_name: string;
-    status: string;
+    employee_name: string;
+    period_name: string;
+    amount: number | string;
+    paid_at: string;
+    payment_method: string | null;
+    reference: string | null;
+    created_at: string | null;
+    who: string;
+    who_action: string | null;
 };
 
-type ProjectOption = { id: number; reference?: string; name: string };
+type EmployeeOption = { id: number; employee_no: string; first_name: string; last_name: string; status: string; salary_type?: string | null; salary_amount?: number | string | null };
+/** One row of the "All employees" table; salary is the employee's saved salary, if any. */
+type BulkItem = { employee_id: number; label: string; salary_type: string; salary: string; basic_amount: string; allowances: string; deductions: string };
+const savedSalary = (employee?: EmployeeOption) => (employee && Number(employee.salary_amount) > 0 ? String(Number(employee.salary_amount)) : "");
+const CHARGE_MODES: Choice[] = [{ value: "single", label: "Single Employee" }, { value: "all", label: "All Employees" }];
 
-type BulkItem = {
-    employee_id: number;
-    label: string;
-    basic_amount: string;
-    allowances: string;
-    deductions: string;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTH_CHOICES: Choice[] = MONTHS.map((name, index) => ({ value: String(index + 1), label: name }));
+const yearChoices = (): Choice[] => {
+    const year = new Date().getFullYear();
+    return [year - 2, year - 1, year, year + 1].map(value => ({ value: String(value), label: String(value) }));
+};
+/** Now, as the value of a datetime-local input. */
+const nowLocal = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const dateTimeText = (value?: string | null) => {
+    const date = value ? new Date(value.replace(" ", "T")) : null;
+    return date && !Number.isNaN(date.getTime())
+        ? date.toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+        : "—";
+};
+const isPaid = (charge: Charge) => charge.status === "paid";
+/** What is still owed; a charge can be paid in parts. */
+const balanceOf = (charge: Charge) => (isPaid(charge) ? 0 : Math.max(0, Math.round((Number(charge.net_amount || 0) - Number(charge.paid_amount || 0)) * 100) / 100));
+const paymentState = (charge: Charge) => (isPaid(charge) ? "paid" : Number(charge.paid_amount || 0) > 0 ? "partially paid" : "unpaid");
+/** "Dec, 2026" */
+const monthText = (charge: Charge) => {
+    const date = charge.period_start ? new Date(`${String(charge.period_start).slice(0, 10)}T00:00:00`) : null;
+    return date && !Number.isNaN(date.getTime()) ? `${date.toLocaleString("en", { month: "short" })}, ${date.getFullYear()}` : charge.period_name;
+};
+const todayIso = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
 const extractList = (payload: any): any[] => {
@@ -79,93 +98,76 @@ const extractList = (payload: any): any[] => {
     if (Array.isArray(body?.data)) return body.data;
     return [];
 };
-
-const errorMsg = (err: unknown): string => {
-    if (err && typeof err === "object" && "message" in err && typeof (err as any).message === "string") {
-        return (err as any).message;
-    }
-    return "Request could not be completed.";
-};
-
+const errorMsg = (err: unknown): string =>
+    err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string" ? (err as { message: string }).message : "Request could not be completed.";
 const money = (value: number | string) => {
     const num = Number(value);
     return Number.isFinite(num) ? num.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "0.00";
 };
 
+const CHARGE_FILTERS = {
+    selects: [
+        { key: "month", all: "All months", value: (row: Charge) => row.payroll_period_id, label: (row: Charge) => monthText(row) },
+        { key: "employee", all: "All employees", value: (row: Charge) => row.employee_id, label: (row: Charge) => row.employee_name },
+        { key: "status", all: "All statuses", value: (row: Charge) => paymentState(row) },
+    ],
+    dateLabel: "Charge date",
+    date: (row: Charge) => row.charged_at ?? row.created_at,
+};
+const PAYMENT_FILTERS = {
+    selects: [{ key: "month", all: "All months", value: (row: Payment) => row.period_name }],
+    dateLabel: "Paid on",
+    date: (row: Payment) => row.paid_at,
+};
+
+/** Payroll: charge salaries for a month, then pay each charge (or every unpaid charge of a month). */
 const PayrollPage: React.FC = () => {
     const { hasPermission } = usePermission();
-    const [activeTab, setActiveTab] = useState<"periods" | "records">("periods");
-    const [periods, setPeriods] = useState<PayrollPeriod[]>([]);
-    const [records, setRecords] = useState<PayrollRecord[]>([]);
+    const canCharge = hasPermission("create payroll");
+    const canPay = hasPermission("pay payroll");
+    const [activeTab, setActiveTab] = useState<"charges" | "payments">("charges");
+    const [charges, setCharges] = useState<Charge[]>([]);
+    const [payments, setPayments] = useState<Payment[]>([]);
     const [employees, setEmployees] = useState<EmployeeOption[]>([]);
-    const [projects, setProjects] = useState<ProjectOption[]>([]);
     const [methodChoices, setMethodChoices] = useState<Choice[]>([]);
     const [loading, setLoading] = useState(false);
     const [saving, setSaving] = useState(false);
 
-    // Period Add/Edit Modal
-    const [periodModalOpen, setPeriodModalOpen] = useState(false);
-    const [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
-    const [periodForm, setPeriodForm] = useState({ name: "", start_date: "", end_date: "", payment_date: "" });
-
-    // Record Salary Modal (Single vs All tabs inside modal)
-    const [salaryModalOpen, setSalaryModalOpen] = useState(false);
-    const [salaryTab, setSalaryTab] = useState<"single" | "all">("single");
-    const [selectedPeriodId, setSelectedPeriodId] = useState("");
-    const [singleForm, setSingleForm] = useState({
-        employee_id: "",
-        project_id: "",
-        basic_amount: "",
-        allowances: "0",
-        deductions: "0",
-    });
-    const [bulkBasicDefault, setBulkBasicDefault] = useState("");
+    // Charge modal: month, year and charge date, for one employee or all of them.
+    const [chargeOpen, setChargeOpen] = useState(false);
+    const [chargeMode, setChargeMode] = useState<"single" | "all">("single");
+    const [chargeWhen, setChargeWhen] = useState({ month: "", year: "", charged_at: "" });
+    const [singleForm, setSingleForm] = useState({ employee_id: "", basic_amount: "", allowances: "0", deductions: "0" });
+    const [allBulkItems, setAllBulkItems] = useState<BulkItem[]>([]);
     const [bulkItems, setBulkItems] = useState<BulkItem[]>([]);
 
-    // Pay Salaries Modal (Single vs All tabs inside modal)
-    const [payModalOpen, setPayModalOpen] = useState(false);
-    const [payTab, setPayTab] = useState<"single" | "all">("single");
+    // Pay modal: one charge (from its row) or every unpaid charge of a month.
+    const [payOpen, setPayOpen] = useState(false);
+    const [payCharge, setPayCharge] = useState<Charge | null>(null);
+    const [payMode, setPayMode] = useState<"single" | "all">("single");
+    const [payChargeId, setPayChargeId] = useState("");
     const [payPeriodId, setPayPeriodId] = useState("");
-    const [payRecordId, setPayRecordId] = useState("");
-    const [payForm, setPayForm] = useState({
-        payment_date: new Date().toISOString().slice(0, 10),
-        payment_method_id: "",
-        reference: "",
-    });
+    const [payForm, setPayForm] = useState({ payment_date: todayIso(), paid_at: "", amount: "", payment_method_id: "", reference: "" });
 
     const loadAll = useCallback(async () => {
         setLoading(true);
         try {
-            const [perRes, recRes, empRes, projRes, methodRes] = await Promise.allSettled([
-                axiosInstance.get("/construction/payroll-periods", { params: { per_page: 100 } }),
+            const [chargeRes, paymentRes, empRes, methodRes] = await Promise.allSettled([
                 axiosInstance.get("/construction/payroll-records", { params: { per_page: 100 } }),
+                axiosInstance.get("/construction/payroll-payments"),
                 axiosInstance.get("/construction/employees", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/projects", { params: { per_page: 100 } }),
                 axiosInstance.get("/construction/payment-method-options"),
             ]);
-
-            if (perRes.status === "fulfilled") {
-                setPeriods(extractList(perRes.value).map((p) => ({ ...p, id: String(p.id) })));
-            }
-            if (recRes.status === "fulfilled") {
-                setRecords(extractList(recRes.value).map((r) => ({ ...r, id: String(r.id) })));
-            }
+            if (chargeRes.status === "fulfilled") setCharges(extractList(chargeRes.value).map(row => ({ ...row, id: String(row.id) })));
+            if (paymentRes.status === "fulfilled") setPayments(extractList(paymentRes.value).map(row => ({ ...row, id: String(row.id) })));
             if (empRes.status === "fulfilled") {
-                const emps: EmployeeOption[] = extractList(empRes.value);
-                setEmployees(emps);
-                setBulkItems(
-                    emps
-                        .filter((e) => e.status === "active")
-                        .map((e) => ({
-                            employee_id: e.id,
-                            label: `${e.employee_no} — ${e.first_name} ${e.last_name}`.trim(),
-                            basic_amount: "",
-                            allowances: "0",
-                            deductions: "0",
-                        }))
-                );
+                const list: EmployeeOption[] = extractList(empRes.value);
+                setEmployees(list);
+                setAllBulkItems(list.filter(e => e.status === "active").map(e => ({
+                    employee_id: e.id, label: `${e.employee_no} — ${e.first_name} ${e.last_name}`.trim(), salary_type: salaryTypeLabel(e.salary_type),
+                    salary: savedSalary(e), basic_amount: savedSalary(e), allowances: "0", deductions: "0",
+                })));
             }
-            if (projRes.status === "fulfilled") setProjects(extractList(projRes.value));
             if (methodRes.status === "fulfilled") {
                 setMethodChoices(extractList(methodRes.value).map((m: { id: number; name: string; account_number: string | null; method_type: string }) => ({
                     value: String(m.id),
@@ -177,145 +179,67 @@ const PayrollPage: React.FC = () => {
         }
     }, []);
 
-    useEffect(() => {
-        void loadAll();
-    }, [loadAll]);
+    useEffect(() => { void loadAll(); }, [loadAll]);
 
-    const activeEmployees = useMemo(() => employees.filter((e) => e.status === "active"), [employees]);
-    const periodChoices = useMemo(
-        () => periods.filter((p) => p.status !== "paid").map((p) => ({ value: p.id, label: `${p.name} (${p.status})` })),
-        [periods]
-    );
-    const employeeChoices = useMemo(
-        () => [{ value: "", label: "Select employee" }, ...activeEmployees.map((e) => ({ value: String(e.id), label: `${e.employee_no} — ${e.first_name} ${e.last_name}` }))],
-        [activeEmployees]
-    );
-    const projectChoices = useMemo(
-        () => [{ value: "", label: "No specific project" }, ...projects.map((p) => ({ value: String(p.id), label: `${p.reference ? `${p.reference} — ` : ""}${p.name}` }))],
-        [projects]
-    );
-    const unpaidRecordChoices = useMemo(
-        () => [
-            { value: "", label: "Select salary record" },
-            ...records
-                .filter((r) => r.status !== "paid")
-                .map((r) => ({ value: r.id, label: `${r.employee_name} — ${r.period_name} (${money(r.net_amount)})` })),
-        ],
-        [records]
-    );
-    const shownPeriods = useRowFilters(periods, PERIOD_FILTERS);
-    const shownRecords = useRowFilters(records, RECORD_FILTERS);
-
-    const payrollStats = useMemo(() => {
-        const totalNet = records.reduce((s, r) => s + Number(r.net_amount || 0), 0);
-        const paidNet = records.filter((r) => r.status === "paid").reduce((s, r) => s + Number(r.net_amount || 0), 0);
-        return {
-            periods: periods.length,
-            records: records.length,
-            totalNet,
-            paidNet,
-        };
-    }, [periods, records]);
-
-    const openPeriodCreate = () => {
-        setEditingPeriodId(null);
-        setPeriodForm({ name: "", start_date: "", end_date: "", payment_date: "" });
-        setPeriodModalOpen(true);
-    };
-
-    const openPeriodEdit = (row: PayrollPeriod) => {
-        setEditingPeriodId(row.id);
-        setPeriodForm({
-            name: row.name || "",
-            start_date: String(row.start_date || "").slice(0, 10),
-            end_date: String(row.end_date || "").slice(0, 10),
-            payment_date: row.payment_date ? String(row.payment_date).slice(0, 10) : "",
+    const activeEmployees = useMemo(() => employees.filter(e => e.status === "active"), [employees]);
+    const employeeChoices = useMemo(() => [{ value: "", label: "Select employee" }, ...activeEmployees.map(e => ({ value: String(e.id), label: `${e.employee_no} — ${e.first_name} ${e.last_name}` }))], [activeEmployees]);
+    /** Months that still have unpaid charges, for "Pay all". */
+    const unpaidMonths = useMemo(() => {
+        const months = new Map<number, { name: string; total: number; count: number }>();
+        charges.filter(charge => !isPaid(charge)).forEach(charge => {
+            const month = months.get(charge.payroll_period_id) ?? { name: monthText(charge), total: 0, count: 0 };
+            months.set(charge.payroll_period_id, { ...month, total: month.total + balanceOf(charge), count: month.count + 1 });
         });
-        setPeriodModalOpen(true);
+        return [...months.entries()].map(([id, month]) => ({ value: String(id), label: `${month.name} — ${month.count} unpaid (${money(month.total)})` }));
+    }, [charges]);
+    const unpaidChoices = useMemo(() => charges.filter(charge => !isPaid(charge)).map(charge => ({
+        value: charge.id, label: `${charge.employee_no} — ${charge.employee_name} — ${monthText(charge)} (${money(balanceOf(charge))})`,
+    })), [charges]);
+    const shownCharges = useRowFilters(charges, CHARGE_FILTERS);
+    const shownPayments = useRowFilters(payments, PAYMENT_FILTERS);
+
+    const stats = useMemo(() => {
+        const total = charges.reduce((sum, row) => sum + Number(row.net_amount || 0), 0);
+        const paid = charges.reduce((sum, row) => sum + Number(row.net_amount || 0) - balanceOf(row), 0);
+        return { count: charges.length, total, paid, unpaid: total - paid };
+    }, [charges]);
+
+    const openCharge = () => {
+        const today = new Date();
+        setChargeWhen({ month: String(today.getMonth() + 1), year: String(today.getFullYear()), charged_at: nowLocal() });
+        setChargeMode("single");
+        setSingleForm({ employee_id: "", basic_amount: "", allowances: "0", deductions: "0" });
+        setBulkItems(allBulkItems.map(item => ({ ...item, basic_amount: item.salary, allowances: "0", deductions: "0" })));
+        setChargeOpen(true);
     };
 
-    const savePeriod = async (e: FormEvent) => {
-        e.preventDefault();
-        if (!periodForm.name.trim() || !periodForm.start_date || !periodForm.end_date) {
-            return void toast.error("Name, start date, and end date are required.");
-        }
-        setSaving(true);
-        try {
-            const payload = {
-                name: periodForm.name.trim(),
-                start_date: periodForm.start_date,
-                end_date: periodForm.end_date,
-                payment_date: periodForm.payment_date || null,
+    const submitCharge = async (event: FormEvent) => {
+        event.preventDefault();
+        if (!chargeWhen.month || !chargeWhen.year) return void toast.error("Choose the month and year.");
+        const when = { month: Number(chargeWhen.month), year: Number(chargeWhen.year) };
+        let body: Record<string, unknown>;
+        if (chargeMode === "single") {
+            if (!singleForm.employee_id) return void toast.error("Select an employee.");
+            body = {
+                ...when, mode: "single",
+                employee_id: Number(singleForm.employee_id),
+                basic_amount: Number(singleForm.basic_amount || 0),
+                allowances: Number(singleForm.allowances || 0),
+                deductions: Number(singleForm.deductions || 0),
             };
-            if (editingPeriodId) {
-                await axiosInstance.patch(`/construction/payroll-periods/${editingPeriodId}`, payload);
-                toast.success("Payroll period updated.");
-            } else {
-                await axiosInstance.post("/construction/payroll-periods", payload);
-                toast.success("Payroll period created.");
-            }
-            setPeriodModalOpen(false);
-            await loadAll();
-        } catch (err) {
-            toast.error(errorMsg(err));
-        } finally {
-            setSaving(false);
+        } else {
+            const items = bulkItems.filter(item => Number(item.basic_amount || 0) > 0).map(item => ({
+                employee_id: item.employee_id, basic_amount: Number(item.basic_amount || 0), allowances: Number(item.allowances || 0), deductions: Number(item.deductions || 0),
+            }));
+            if (!items.length) return void toast.error("Enter basic salary for at least one employee.");
+            body = { ...when, mode: "all", items };
         }
-    };
-
-    const openSalaryModal = (periodId?: string) => {
-        const targetId = periodId || periodChoices[0]?.value || "";
-        setSelectedPeriodId(targetId);
-        setSalaryTab("single");
-        setSingleForm({ employee_id: "", project_id: "", basic_amount: "", allowances: "0", deductions: "0" });
-        setBulkBasicDefault("");
-        setSalaryModalOpen(true);
-    };
-
-    const applyBulkDefault = (value: string) => {
-        setBulkBasicDefault(value);
-        setBulkItems((prev) => prev.map((item) => ({ ...item, basic_amount: value })));
-    };
-
-    const submitSalary = async (e: FormEvent) => {
-        e.preventDefault();
-        if (!selectedPeriodId) return void toast.error("Create or select a payroll period first.");
         setSaving(true);
         try {
-            if (salaryTab === "single") {
-                if (!singleForm.employee_id) {
-                    setSaving(false);
-                    return void toast.error("Select an employee.");
-                }
-                const res = await axiosInstance.post(`/construction/payroll-periods/${selectedPeriodId}/records`, {
-                    mode: "single",
-                    employee_id: Number(singleForm.employee_id),
-                    project_id: singleForm.project_id ? Number(singleForm.project_id) : null,
-                    basic_amount: Number(singleForm.basic_amount || 0),
-                    allowances: Number(singleForm.allowances || 0),
-                    deductions: Number(singleForm.deductions || 0),
-                });
-                toast.success(res?.data?.message || "Employee salary recorded.");
-            } else {
-                const items = bulkItems
-                    .filter((item) => Number(item.basic_amount || 0) > 0)
-                    .map((item) => ({
-                        employee_id: item.employee_id,
-                        basic_amount: Number(item.basic_amount || 0),
-                        allowances: Number(item.allowances || 0),
-                        deductions: Number(item.deductions || 0),
-                    }));
-                if (!items.length) {
-                    setSaving(false);
-                    return void toast.error("Enter basic salary for at least one employee.");
-                }
-                const res = await axiosInstance.post(`/construction/payroll-periods/${selectedPeriodId}/records`, {
-                    mode: "all",
-                    items,
-                });
-                toast.success(res?.data?.message || "Salaries recorded for all selected employees.");
-            }
-            setSalaryModalOpen(false);
+            const response = await axiosInstance.post("/construction/payroll-charges", body);
+            toast.success(response?.data?.message || "Salary charged.");
+            setChargeOpen(false);
+            setActiveTab("charges");
             await loadAll();
         } catch (err) {
             toast.error(errorMsg(err));
@@ -324,46 +248,45 @@ const PayrollPage: React.FC = () => {
         }
     };
 
-    const openPayModal = (opts?: { tab?: "single" | "all"; periodId?: string; recordId?: string }) => {
+    /** From a row the charge is fixed; from "Add Payment" one unpaid charge or a whole month is chosen. */
+    const openPay = (charge: Charge | null) => {
         // With a single method there is nothing to choose.
-        if (methodChoices.length === 1) setPayForm((current) => ({ ...current, payment_method_id: methodChoices[0].value }));
-        setPayTab(opts?.tab || "single");
-        setPayPeriodId(opts?.periodId || periodChoices[0]?.value || "");
-        setPayRecordId(opts?.recordId || "");
-        setPayModalOpen(true);
+        setPayForm(current => ({
+            ...current, payment_date: todayIso(), paid_at: nowLocal(), reference: "", amount: charge ? String(balanceOf(charge)) : "",
+            payment_method_id: methodChoices.length === 1 ? methodChoices[0].value : current.payment_method_id,
+        }));
+        setPayCharge(charge);
+        setPayMode("single");
+        setPayChargeId("");
+        setPayPeriodId(unpaidMonths[0]?.value ?? "");
+        setPayOpen(true);
     };
 
-    const submitPayment = async (e: FormEvent) => {
-        e.preventDefault();
+    const submitPay = async (event: FormEvent) => {
+        event.preventDefault();
         if (!payForm.payment_method_id) return void toast.error("Select a payment method.");
+        const target = payCharge ?? (payMode === "single" ? charges.find(charge => charge.id === payChargeId) ?? null : null);
+        if (!payCharge && payMode === "single" && !target) return void toast.error("Choose an unpaid charge to pay.");
+        if (!target && !payPeriodId) return void toast.error("Choose a month with unpaid salaries.");
+        const payload: Record<string, unknown> = { payment_date: todayIso(), payment_method_id: Number(payForm.payment_method_id), reference: payForm.reference.trim() || null };
+        if (target) {
+            const amount = Number(payForm.amount);
+            if (!(amount > 0)) return void toast.error("Enter the amount to pay.");
+            if (amount > balanceOf(target)) return void toast.error(`The amount is more than the balance of ${money(balanceOf(target))}.`);
+            payload.amount = amount;
+        }
         setSaving(true);
         try {
-            const payload = {
-                payment_date: payForm.payment_date,
-                payment_method_id: Number(payForm.payment_method_id),
-                reference: payForm.reference.trim() || null,
-            };
-
-            if (payTab === "single") {
-                if (!payRecordId) {
-                    setSaving(false);
-                    return void toast.error("Select a salary record to pay.");
-                }
-                const targetRecord = records.find((r) => r.id === payRecordId);
-                if (targetRecord && targetRecord.status === "draft") {
-                    await axiosInstance.post(`/construction/payroll-periods/${targetRecord.payroll_period_id}/approve`).catch(() => undefined);
-                }
-                await axiosInstance.post(`/construction/payroll-records/${payRecordId}/payments`, payload);
-                toast.success("Single employee salary paid.");
+            if (target) {
+                // Charges from before months opened for payment by themselves are approved first.
+                if (target.status === "draft") await axiosInstance.post(`/construction/payroll-periods/${target.payroll_period_id}/approve`).catch(() => undefined);
+                await axiosInstance.post(`/construction/payroll-records/${target.id}/payments`, payload);
+                toast.success(Number(payload.amount) < balanceOf(target) ? `${money(Number(payload.amount))} paid to ${target.employee_name}.` : `${target.employee_name} is paid.`);
             } else {
-                if (!payPeriodId) {
-                    setSaving(false);
-                    return void toast.error("Select a payroll period to pay all employees.");
-                }
-                const res = await axiosInstance.post(`/construction/payroll-periods/${payPeriodId}/pay-all`, payload);
-                toast.success(res?.data?.message || "All employee salaries paid.");
+                const response = await axiosInstance.post(`/construction/payroll-periods/${payPeriodId}/pay-all`, payload);
+                toast.success(response?.data?.message || "Salaries paid.");
             }
-            setPayModalOpen(false);
+            setPayOpen(false);
             await loadAll();
         } catch (err) {
             toast.error(errorMsg(err));
@@ -372,324 +295,148 @@ const PayrollPage: React.FC = () => {
         }
     };
 
-    const approvePeriod = async (periodId: string) => {
-        try {
-            await axiosInstance.post(`/construction/payroll-periods/${periodId}/approve`);
-            toast.success("Payroll period approved.");
-            await loadAll();
-        } catch (err) {
-            toast.error(errorMsg(err));
-        }
-    };
+    const chargeColumns: Column<Charge>[] = useMemo(() => [
+        { key: "employee_no", header: "Emp ID", sortable: true, render: row => <span className="record-id">{row.employee_no}</span> },
+        { key: "employee_name", header: "Name", sortable: true, render: row => <strong>{row.employee_name}</strong> },
+        { key: "phone", header: "Phone", sortable: true, value: row => row.phone ?? "" },
+        { key: "period_start", header: "Month", sortable: true, value: row => String(row.period_start ?? ""), render: row => monthText(row) },
+        { key: "basic_amount", header: "Basic", align: "right", sortable: true, render: row => money(row.basic_amount) },
+        { key: "allowances", header: "Allowances", align: "right", sortable: true, render: row => money(row.allowances) },
+        { key: "deductions", header: "Deductions", align: "right", sortable: true, render: row => money(row.deductions) },
+        { key: "net_amount", header: "Net Salary", align: "right", sortable: true, value: row => Number(row.net_amount), render: row => <strong>{money(row.net_amount)}</strong> },
+        { key: "balance", header: "Balance", align: "right", sortable: true, value: row => balanceOf(row), render: row => money(balanceOf(row)) },
+        { key: "charged_at", header: "Charge Date", sortable: true, value: row => String(row.charged_at ?? row.created_at ?? ""), render: row => dateTimeText(row.charged_at ?? row.created_at) },
+        { key: "status", header: "Status", sortable: true, value: row => paymentState(row), render: row => <StatusBadge value={paymentState(row)}/> },
+        whoColumn(),
+    ], []);
 
-    const periodColumns: Column<PayrollPeriod>[] = useMemo(
-        () => [
-            { key: "name", header: "Period Name", sortable: true, render: (row) => <strong>{row.name}</strong> },
-            { key: "start_date", header: "Start Date", sortable: true, value: (row) => String(row.start_date || "").slice(0, 10), render: (row) => dateText(row.start_date) || "—" },
-            { key: "end_date", header: "End Date", sortable: true, value: (row) => String(row.end_date || "").slice(0, 10), render: (row) => dateText(row.end_date) || "—" },
-            { key: "payment_date", header: "Payment Date", sortable: true, value: (row) => (row.payment_date ? String(row.payment_date).slice(0, 10) : "—"), render: (row) => dateText(row.payment_date) || "—" },
-            { key: "status", header: "Status", sortable: true, render: (row) => <StatusBadge value={row.status} /> },
-            whoColumn(),
-        ],
-        []
-    );
+    const paymentColumns: Column<Payment>[] = useMemo(() => [
+        { key: "payment_no", header: "Payment", sortable: true, render: row => <span className="record-id">{row.payment_no ?? "—"}</span> },
+        { key: "employee_name", header: "Employee", sortable: true, render: row => <strong>{row.employee_name}</strong> },
+        { key: "period_name", header: "Month", sortable: true },
+        { key: "amount", header: "Amount", align: "right", sortable: true, value: row => Number(row.amount), render: row => <strong>{money(row.amount)}</strong> },
+        { key: "paid_at", header: "Paid On", sortable: true, render: row => dateText(row.paid_at) || "—" },
+        { key: "payment_method", header: "Payment Method", sortable: true, value: row => row.payment_method ?? "" },
+        { key: "reference", header: "Reference", value: row => row.reference ?? "" },
+        { key: "status", header: "Status", render: () => <StatusBadge value="paid"/> },
+        whoColumn(),
+    ], []);
 
-    const recordColumns: Column<PayrollRecord>[] = useMemo(
-        () => [
-            { key: "employee_no", header: "Emp ID", sortable: true, render: (row) => <span className="record-id">{row.employee_no}</span> },
-            { key: "employee_name", header: "Employee", sortable: true, render: (row) => <strong>{row.employee_name}</strong> },
-            { key: "period_name", header: "Payroll Period", sortable: true },
-            { key: "basic_amount", header: "Basic", align: "right", sortable: true, render: (row) => money(row.basic_amount) },
-            { key: "allowances", header: "Allowances", align: "right", sortable: true, render: (row) => money(row.allowances) },
-            { key: "deductions", header: "Deductions", align: "right", sortable: true, render: (row) => money(row.deductions) },
-            { key: "net_amount", header: "Net Salary", align: "right", sortable: true, render: (row) => <strong>{money(row.net_amount)}</strong> },
-            { key: "status", header: "Status", sortable: true, render: (row) => <StatusBadge value={row.status} /> },
-            whoColumn(),
-        ],
-        []
-    );
-
-    const singleNet = Math.max(
-        0,
-        Number(singleForm.basic_amount || 0) + Number(singleForm.allowances || 0) - Number(singleForm.deductions || 0)
-    );
-
-    const bulkTotalNet = bulkItems.reduce(
-        (sum, item) => sum + Math.max(0, Number(item.basic_amount || 0) + Number(item.allowances || 0) - Number(item.deductions || 0)),
-        0
-    );
+    const payTarget = payCharge ?? (payMode === "single" ? charges.find(charge => charge.id === payChargeId) ?? null : null);
+    const singleEmployee = activeEmployees.find(e => String(e.id) === singleForm.employee_id);
+    const singleSalary = savedSalary(singleEmployee);
+    const singleNet = Math.max(0, Number(singleForm.basic_amount || 0) + Number(singleForm.allowances || 0) - Number(singleForm.deductions || 0));
+    const bulkTotalNet = bulkItems.reduce((sum, item) => sum + Math.max(0, Number(item.basic_amount || 0) + Number(item.allowances || 0) - Number(item.deductions || 0)), 0);
+    const setBulk = (index: number, change: Partial<BulkItem>) => setBulkItems(prev => prev.map((row, at) => (at === index ? { ...row, ...change } : row)));
 
     return (
         <section className="construction-page construction-page--flat">
-            <PageHead
-                title="Payroll & Salaries"
-                description="Manage payroll periods, record single or all employee salaries, and post salary payments."
-                onRefresh={() => void loadAll()}
-            >
-                <button type="button" className="btn btn-light" onClick={() => openSalaryModal()}>
-                    <Icon name="users" size={15} /> Record Salary
-                </button>
-                <button type="button" className="btn btn-light" onClick={() => openPayModal({ tab: "all" })}>
-                    <Icon name="wallet" size={15} /> Pay Salaries
-                </button>
-                <button type="button" className="btn btn-primary" onClick={openPeriodCreate}>
-                    <Icon name="plus" size={16} /> Add Payroll Period
-                </button>
+            <PageHead title="Payroll" description="Charge salaries for a month, then pay each charge." onRefresh={() => void loadAll()}>
+                {activeTab === "charges"
+                    ? canCharge && <button type="button" className="btn btn-primary" onClick={openCharge}><Icon name="plus" size={16}/> Charge Salary</button>
+                    : canPay && <button type="button" className="btn btn-primary" onClick={() => openPay(null)}><Icon name="plus" size={16}/> Add Payment</button>}
             </PageHead>
 
             <nav className="module-tabs" role="tablist" aria-label="Payroll sections">
-                <button type="button" role="tab" aria-selected={activeTab === "periods"} className={activeTab === "periods" ? "active" : ""} onClick={() => setActiveTab("periods")}>
-                    <Icon name="calendar" size={15} />
-                    <span>Payroll Periods ({periods.length})</span>
+                <button type="button" role="tab" aria-selected={activeTab === "charges"} className={activeTab === "charges" ? "active" : ""} onClick={() => setActiveTab("charges")}>
+                    <Icon name="receipt" size={15}/><span>Salary Charges</span><span>({charges.length})</span>
                 </button>
-                <button type="button" role="tab" aria-selected={activeTab === "records"} className={activeTab === "records" ? "active" : ""} onClick={() => setActiveTab("records")}>
-                    <Icon name="money" size={15} />
-                    <span>Salary Records ({records.length})</span>
+                <button type="button" role="tab" aria-selected={activeTab === "payments"} className={activeTab === "payments" ? "active" : ""} onClick={() => setActiveTab("payments")}>
+                    <Icon name="wallet" size={15}/><span>Salary Payments</span><span>({payments.length})</span>
                 </button>
             </nav>
 
             <div className="payroll-summary-grid">
-                <article className="employee-summary-card employee-summary-card--total">
-                    <span>Payroll Periods</span>
-                    <strong>{payrollStats.periods}</strong>
-                    <Icon name="calendar" size={22} />
-                </article>
-                <article className="employee-summary-card employee-summary-card--new">
-                    <span>Salary Records</span>
-                    <strong>{payrollStats.records}</strong>
-                    <Icon name="users" size={22} />
-                </article>
-                <article className="employee-summary-card employee-summary-card--inactive">
-                    <span>Total Net Payroll</span>
-                    <strong>{money(payrollStats.totalNet)}</strong>
-                    <Icon name="money" size={22} />
-                </article>
-                <article className="employee-summary-card employee-summary-card--active">
-                    <span>Paid Salaries</span>
-                    <strong>{money(payrollStats.paidNet)}</strong>
-                    <Icon name="wallet" size={22} />
-                </article>
+                <article className="employee-summary-card employee-summary-card--total"><span>Charges</span><strong>{stats.count}</strong><Icon name="receipt" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--new"><span>Total Charged</span><strong>{money(stats.total)}</strong><Icon name="money" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--active"><span>Paid</span><strong>{money(stats.paid)}</strong><Icon name="wallet" size={22}/></article>
+                <article className="employee-summary-card employee-summary-card--inactive"><span>Unpaid</span><strong>{money(stats.unpaid)}</strong><Icon name="clock" size={22}/></article>
             </div>
 
-            {activeTab === "periods" ? (
+            {activeTab === "charges" ? (
                 <DataTable
-                    title="Payroll Periods"
-                    key="periods"
-                    rows={shownPeriods.rows}
-                    filters={shownPeriods.filters}
-                    columns={periodColumns}
+                    title="Salary Charges"
+                    key="charges"
+                    rows={shownCharges.rows}
+                    filters={shownCharges.filters}
+                    columns={chargeColumns}
                     loading={loading}
-                    emptyText="No payroll periods found."
-                    actions={(row) => (
-                        <>
-                            <button type="button" title="Record Salary (Single / All)" aria-label="Record Salary" onClick={() => openSalaryModal(row.id)}>
-                                <Icon name="users" size={15} />
-                            </button>
-                            {row.status === "draft" && (
-                                <button type="button" title="Approve Period" aria-label="Approve Period" onClick={() => void approvePeriod(row.id)}>
-                                    <Icon name="check" size={15} />
-                                </button>
-                            )}
-                            {row.status !== "paid" && (
-                                <button type="button" title="Pay Salaries (Single / All)" aria-label="Pay Salaries" onClick={() => openPayModal({ tab: "all", periodId: row.id })}>
-                                    <Icon name="wallet" size={15} />
-                                </button>
-                            )}
-                            <button type="button" title="Edit Period" aria-label="Edit Period" onClick={() => openPeriodEdit(row)}>
-                                <Icon name="edit" size={15} />
-                            </button>
-                        </>
-                    )}
+                    emptyText="No salaries charged yet."
+                    actions={row => (canPay && !isPaid(row)
+                        ? <button type="button" title="Pay" aria-label={`Pay ${row.employee_name}`} onClick={() => openPay(row)}><Icon name="wallet" size={15}/></button>
+                        : <button type="button" title="Paid" aria-label={`${row.employee_name} is paid`} disabled><Icon name="check" size={15}/></button>)}
                 />
             ) : (
-                <DataTable
-                    title="Salary Records"
-                    key="records"
-                    rows={shownRecords.rows}
-                    filters={shownRecords.filters}
-                    columns={recordColumns}
-                    loading={loading}
-                    emptyText="No salary records found."
-                    actions={(row) =>
-                        row.status !== "paid" ? (
-                            <button
-                                type="button"
-                                title="Pay Employee"
-                                aria-label={`Pay ${row.employee_name}`}
-                                onClick={() => openPayModal({ tab: "single", recordId: row.id, periodId: String(row.payroll_period_id) })}
-                            >
-                                <Icon name="wallet" size={15} />
-                            </button>
-                        ) : null
-                    }
-                />
+                <DataTable title="Salary Payments" key="payments" rows={shownPayments.rows} filters={shownPayments.filters} columns={paymentColumns} loading={loading} emptyText="No salary payments yet."/>
             )}
 
-            {/* Add/Edit Payroll Period Modal */}
             <Modal
-                open={periodModalOpen}
-                title={editingPeriodId ? "Edit Payroll Period" : "Add Payroll Period"}
-                onClose={() => setPeriodModalOpen(false)}
-                footer={
-                    <>
-                        <button type="button" className="btn btn-light" onClick={() => setPeriodModalOpen(false)}>Cancel</button>
-                        <button type="submit" form="payroll-period-form" className="btn btn-primary" disabled={saving}>
-                            {saving ? "Saving…" : editingPeriodId ? "Save Changes" : "Add Payroll Period"}
-                        </button>
-                    </>
-                }
-            >
-                <form id="payroll-period-form" className="clean-form form-grid" onSubmit={savePeriod}>
-                    <label className="field">
-                        <span>Name *</span>
-                        <input required value={periodForm.name} onChange={(e) => setPeriodForm({ ...periodForm, name: e.target.value })} placeholder="e.g. December 2026" />
-                    </label>
-                    <label className="field">
-                        <span>Start date *</span>
-                        <DatePicker value={periodForm.start_date} onChange={(val) => setPeriodForm({ ...periodForm, start_date: val })} placeholder="Select start date" ariaLabel="Start date" />
-                    </label>
-                    <label className="field">
-                        <span>End date *</span>
-                        <DatePicker value={periodForm.end_date} min={periodForm.start_date || undefined} onChange={(val) => setPeriodForm({ ...periodForm, end_date: val })} placeholder="Select end date" ariaLabel="End date" />
-                    </label>
-                    <label className="field">
-                        <span>Payment date</span>
-                        <DatePicker value={periodForm.payment_date} onChange={(val) => setPeriodForm({ ...periodForm, payment_date: val })} placeholder="Select payment date" ariaLabel="Payment date" />
-                    </label>
-                </form>
-            </Modal>
-
-            {/* Record Salary Modal: Single vs All tabs inside the modal */}
-            <Modal
-                open={salaryModalOpen}
+                open={chargeOpen}
                 size="wide"
-                title="Record Employee Salaries"
-                subtitle="Choose whether to record salary for a single employee or all active employees."
-                onClose={() => setSalaryModalOpen(false)}
-                footer={
-                    <>
-                        <button type="button" className="btn btn-light" onClick={() => setSalaryModalOpen(false)}>Cancel</button>
-                        <button type="submit" form="payroll-salary-form" className="btn btn-primary" disabled={saving}>
-                            {saving ? "Saving…" : salaryTab === "single" ? "Save Single Salary" : "Save All Salaries"}
-                        </button>
-                    </>
-                }
+                title="Charge Salary"
+                subtitle="Choose the month and year. Each employee's saved salary is filled in."
+                onClose={() => setChargeOpen(false)}
+                footer={<>
+                    <button type="button" className="btn btn-light" onClick={() => setChargeOpen(false)}>Cancel</button>
+                    <button type="submit" form="payroll-charge-form" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save Charge"}</button>
+                </>}
             >
-                <form id="payroll-salary-form" className="clean-form" onSubmit={submitSalary}>
-                    <div className="activity-tabs" role="tablist" aria-label="Salary recording mode" style={{ marginBottom: "16px" }}>
-                        <button type="button" role="tab" aria-selected={salaryTab === "single"} className={salaryTab === "single" ? "active" : ""} onClick={() => setSalaryTab("single")}>
-                            <Icon name="user" size={15} />
-                            <span>Single Employee</span>
-                        </button>
-                        <button type="button" role="tab" aria-selected={salaryTab === "all"} className={salaryTab === "all" ? "active" : ""} onClick={() => setSalaryTab("all")}>
-                            <Icon name="users" size={15} />
-                            <span>All Employees ({activeEmployees.length})</span>
-                        </button>
-                    </div>
-
-                    <div className="form-grid" style={{ marginBottom: "14px" }}>
-                        <label className="field full">
-                            <span>Payroll Period *</span>
-                            <SearchSelect value={selectedPeriodId} choices={periodChoices} onChange={setSelectedPeriodId} placeholder="Select payroll period" />
+                <form id="payroll-charge-form" className="clean-form" onSubmit={submitCharge}>
+                    <div className="form-grid" style={{ marginBottom: "14px", gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+                        <label className="field"><span>Month *</span>
+                            <SearchSelect value={chargeWhen.month} choices={MONTH_CHOICES} onChange={value => setChargeWhen({ ...chargeWhen, month: value })} placeholder="Select month"/>
+                        </label>
+                        <label className="field"><span>Year *</span>
+                            <SearchSelect value={chargeWhen.year} choices={yearChoices()} onChange={value => setChargeWhen({ ...chargeWhen, year: value })} placeholder="Select year"/>
+                        </label>
+                        <label className="field"><span>Charge date</span>
+                            <input readOnly value={dateTimeText(chargeWhen.charged_at)} aria-label="Charge date" title="Filled in automatically"/>
+                        </label>
+                        <label className="field"><span>Employees *</span>
+                            <SearchSelect value={chargeMode} choices={CHARGE_MODES} onChange={value => setChargeMode(value === "all" ? "all" : "single")} placeholder="Single Employee"/>
                         </label>
                     </div>
 
-                    {salaryTab === "single" ? (
+                    {chargeMode === "single" ? (
                         <div className="form-grid">
-                            <label className="field">
-                                <span>Employee *</span>
-                                <SearchSelect value={singleForm.employee_id} choices={employeeChoices} onChange={(val) => setSingleForm({ ...singleForm, employee_id: val })} placeholder="Select employee" />
+                            <label className="field"><span>Employee *</span>
+                                <SearchSelect value={singleForm.employee_id} choices={employeeChoices} placeholder="Select employee" onChange={value => {
+                                    const employee = activeEmployees.find(e => String(e.id) === value);
+                                    setSingleForm({ ...singleForm, employee_id: value, basic_amount: savedSalary(employee) });
+                                }}/>
                             </label>
-                            <label className="field">
-                                <span>Project (Optional)</span>
-                                <SearchSelect value={singleForm.project_id} choices={projectChoices} onChange={(val) => setSingleForm({ ...singleForm, project_id: val })} placeholder="Select project" />
+                            <label className="field"><span>Basic Salary *</span>
+                                <input type="number" step="0.01" min="0" required value={singleForm.basic_amount} placeholder={singleEmployee && !singleSalary ? "No salary saved — enter it" : "0.00"}
+                                    readOnly={Boolean(singleSalary)} title={singleSalary ? "The employee's saved salary" : undefined}
+                                    onChange={e => setSingleForm({ ...singleForm, basic_amount: e.target.value })}/>
                             </label>
-                            <label className="field">
-                                <span>Basic Salary *</span>
-                                <input type="number" step="0.01" min="0" required value={singleForm.basic_amount} onChange={(e) => setSingleForm({ ...singleForm, basic_amount: e.target.value })} placeholder="0.00" />
+                            <label className="field"><span>Allowances</span>
+                                <input type="number" step="0.01" min="0" value={singleForm.allowances} onChange={e => setSingleForm({ ...singleForm, allowances: e.target.value })} placeholder="0.00"/>
                             </label>
-                            <label className="field">
-                                <span>Allowances</span>
-                                <input type="number" step="0.01" min="0" value={singleForm.allowances} onChange={(e) => setSingleForm({ ...singleForm, allowances: e.target.value })} placeholder="0.00" />
+                            <label className="field"><span>Deductions</span>
+                                <input type="number" step="0.01" min="0" value={singleForm.deductions} onChange={e => setSingleForm({ ...singleForm, deductions: e.target.value })} placeholder="0.00"/>
                             </label>
-                            <label className="field">
-                                <span>Deductions</span>
-                                <input type="number" step="0.01" min="0" value={singleForm.deductions} onChange={(e) => setSingleForm({ ...singleForm, deductions: e.target.value })} placeholder="0.00" />
-                            </label>
-                            <div className="field">
-                                <span>Net Salary</span>
-                                <input readOnly value={money(singleNet)} aria-label="Net Salary" />
-                            </div>
+                            <div className="field"><span>Net Salary</span><input readOnly value={money(singleNet)} aria-label="Net Salary"/></div>
                         </div>
                     ) : (
                         <div style={{ display: "grid", gap: "12px" }}>
-                            <div className="form-grid">
-                                <label className="field">
-                                    <span>Apply Basic Salary to All Employees</span>
-                                    <input type="number" step="0.01" min="0" value={bulkBasicDefault} onChange={(e) => applyBulkDefault(e.target.value)} placeholder="e.g. 500.00" />
-                                </label>
-                                <div className="field">
-                                    <span>Total Net Payroll</span>
-                                    <input readOnly value={money(bulkTotalNet)} aria-label="Total Net Payroll" />
-                                </div>
-                            </div>
-
                             <div className="activity-kv-table-wrap">
                                 <table className="activity-kv-table payroll-bulk-table">
-                                    <thead>
-                                        <tr>
-                                            <th>Employee</th>
-                                            <th>Basic</th>
-                                            <th>Allowances</th>
-                                            <th>Deductions</th>
-                                        </tr>
-                                    </thead>
+                                    <thead><tr><th>Employee</th><th>Salary Type</th><th>Basic Salary</th><th>Allowances</th><th>Deductions</th><th>Net Salary</th><th aria-label="Remove"/></tr></thead>
                                     <tbody>
-                                        {bulkItems.map((item, idx) => (
-                                            <tr key={item.employee_id}>
-                                                <td>{item.label}</td>
-                                                <td>
-                                                    <input
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
-                                                        value={item.basic_amount}
-                                                        placeholder="0.00"
-                                                        onChange={(e) =>
-                                                            setBulkItems((prev) => prev.map((row, i) => (i === idx ? { ...row, basic_amount: e.target.value } : row)))
-                                                        }
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
-                                                        value={item.allowances}
-                                                        onChange={(e) =>
-                                                            setBulkItems((prev) => prev.map((row, i) => (i === idx ? { ...row, allowances: e.target.value } : row)))
-                                                        }
-                                                    />
-                                                </td>
-                                                <td>
-                                                    <input
-                                                        type="number"
-                                                        step="0.01"
-                                                        min="0"
-                                                        value={item.deductions}
-                                                        onChange={(e) =>
-                                                            setBulkItems((prev) => prev.map((row, i) => (i === idx ? { ...row, deductions: e.target.value } : row)))
-                                                        }
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-                                        {!bulkItems.length && (
-                                            <tr>
-                                                <td colSpan={4} style={{ textAlign: "center" }}>No active employees found.</td>
-                                            </tr>
-                                        )}
+                                        {bulkItems.map((item, index) => <tr key={item.employee_id}>
+                                            <td>{item.label}</td>
+                                            <td>{item.salary_type || "—"}</td>
+                                            <td><input type="number" step="0.01" min="0" value={item.basic_amount} placeholder={item.salary ? "0.00" : "No salary saved"} readOnly={Boolean(item.salary)} aria-label={`Basic, ${item.label}`} onChange={e => setBulk(index, { basic_amount: e.target.value })}/></td>
+                                            <td><input type="number" step="0.01" min="0" value={item.allowances} aria-label={`Allowances, ${item.label}`} onChange={e => setBulk(index, { allowances: e.target.value })}/></td>
+                                            <td><input type="number" step="0.01" min="0" value={item.deductions} aria-label={`Deductions, ${item.label}`} onChange={e => setBulk(index, { deductions: e.target.value })}/></td>
+                                            <td><strong>{money(Math.max(0, Number(item.basic_amount || 0) + Number(item.allowances || 0) - Number(item.deductions || 0)))}</strong></td>
+                                            <td><button type="button" className="payroll-bulk-remove" title="Remove from this charge" aria-label={`Remove ${item.label} from this charge`}
+                                                onClick={() => setBulkItems(prev => prev.filter(row => row.employee_id !== item.employee_id))}><Icon name="trash" size={15}/></button></td>
+                                        </tr>)}
+                                        {!bulkItems.length && <tr><td colSpan={7} style={{ textAlign: "center" }}>No employees in this charge.</td></tr>}
                                     </tbody>
+                                    {bulkItems.length > 0 && <tfoot><tr><td colSpan={5}><strong>Total Net Payroll</strong></td><td><strong>{money(bulkTotalNet)}</strong></td><td/></tr></tfoot>}
                                 </table>
                             </div>
                         </div>
@@ -697,60 +444,52 @@ const PayrollPage: React.FC = () => {
                 </form>
             </Modal>
 
-            {/* Pay Salaries Modal: Single vs All tabs inside the modal */}
             <Modal
-                open={payModalOpen}
-                size="wide"
-                title="Pay Employee Salaries"
-                subtitle="Pay a single employee's salary record or pay all unpaid salaries in a period."
-                onClose={() => setPayModalOpen(false)}
-                footer={
-                    <>
-                        <button type="button" className="btn btn-light" onClick={() => setPayModalOpen(false)}>Cancel</button>
-                        <button type="submit" form="payroll-pay-form" className="btn btn-primary" disabled={saving}>
-                            {saving ? "Posting…" : payTab === "single" ? "Pay Single Employee" : "Pay All Employees"}
-                        </button>
-                    </>
-                }
+                open={payOpen}
+                title={payCharge || payMode === "single" ? "Pay Salary" : "Pay All Unpaid Salaries"}
+                subtitle={payCharge ? `${payCharge.employee_name} — ${monthText(payCharge)}` : payMode === "single" ? "Choose an unpaid charge to pay." : "Pays the balance of every unpaid charge of the month you choose."}
+                onClose={() => setPayOpen(false)}
+                footer={<>
+                    <button type="button" className="btn btn-light" onClick={() => setPayOpen(false)}>Cancel</button>
+                    <button type="submit" form="payroll-pay-form" className="btn btn-primary" disabled={saving}>{saving ? "Posting…" : "Pay"}</button>
+                </>}
             >
-                <form id="payroll-pay-form" className="clean-form" onSubmit={submitPayment}>
-                    <div className="activity-tabs" role="tablist" aria-label="Payment mode" style={{ marginBottom: "16px" }}>
-                        <button type="button" role="tab" aria-selected={payTab === "single"} className={payTab === "single" ? "active" : ""} onClick={() => setPayTab("single")}>
-                            <Icon name="user" size={15} />
-                            <span>Single Employee</span>
+                <form id="payroll-pay-form" className="clean-form form-grid" onSubmit={submitPay}>
+                    {!payCharge && <div className="activity-tabs field full" role="tablist" aria-label="Payment mode">
+                        <button type="button" role="tab" aria-selected={payMode === "single"} className={payMode === "single" ? "active" : ""} onClick={() => setPayMode("single")}>
+                            <Icon name="user" size={15}/><span>Single Charge</span>
                         </button>
-                        <button type="button" role="tab" aria-selected={payTab === "all"} className={payTab === "all" ? "active" : ""} onClick={() => setPayTab("all")}>
-                            <Icon name="users" size={15} />
-                            <span>All Employees</span>
+                        <button type="button" role="tab" aria-selected={payMode === "all"} className={payMode === "all" ? "active" : ""} onClick={() => setPayMode("all")}>
+                            <Icon name="users" size={15}/><span>Pay All</span>
                         </button>
-                    </div>
-
-                    <div className="form-grid">
-                        {payTab === "single" ? (
-                            <label className="field full">
-                                <span>Employee Salary Record *</span>
-                                <SearchSelect value={payRecordId} choices={unpaidRecordChoices} onChange={setPayRecordId} placeholder="Select salary record" />
-                            </label>
-                        ) : (
-                            <label className="field full">
-                                <span>Payroll Period (Pays all unpaid employees) *</span>
-                                <SearchSelect value={payPeriodId} choices={periodChoices} onChange={setPayPeriodId} placeholder="Select payroll period" />
-                            </label>
-                        )}
-                        <label className="field">
-                            <span>Payment Date *</span>
-                            <DatePicker value={payForm.payment_date} onChange={(val) => setPayForm({ ...payForm, payment_date: val })} placeholder="Select payment date" ariaLabel="Payment Date" />
+                    </div>}
+                    {!payCharge && payMode === "single" && <label className="field full"><span>Charge *</span>
+                        <SearchSelect value={payChargeId} choices={unpaidChoices} placeholder={unpaidChoices.length ? "Select charge" : "No unpaid charges."} onChange={value => {
+                            setPayChargeId(value);
+                            const charge = charges.find(row => row.id === value);
+                            setPayForm(current => ({ ...current, amount: charge ? String(balanceOf(charge)) : "" }));
+                        }}/>
+                    </label>}
+                    {!payCharge && payMode === "all" && <label className="field full"><span>Month *</span>
+                        <SearchSelect value={payPeriodId} choices={unpaidMonths} onChange={setPayPeriodId} placeholder={unpaidMonths.length ? "Select month" : "No unpaid charges."}/>
+                    </label>}
+                    {payTarget && <>
+                        <label className="field"><span>Employee</span><input readOnly value={`${payTarget.employee_no} — ${payTarget.employee_name}`} aria-label="Employee"/></label>
+                        <label className="field"><span>Balance</span><input readOnly value={money(balanceOf(payTarget))} aria-label="Balance"/></label>
+                        <label className="field"><span>Amount *</span>
+                            <input type="number" step="0.01" min="0.01" max={balanceOf(payTarget)} required value={payForm.amount} onChange={e => setPayForm({ ...payForm, amount: e.target.value })} placeholder="0.00"/>
                         </label>
-                        <label className="field">
-                            <span>Payment Method *</span>
-                            <SearchSelect value={payForm.payment_method_id} choices={methodChoices} onChange={(val) => setPayForm({ ...payForm, payment_method_id: val })} placeholder={methodChoices.length ? "Select payment method" : "No payment methods yet"} />
-                        </label>
-                        {!methodChoices.length && <p className="field full">Salaries are paid through your payment methods. {hasPermission("create payment methods") ? <Link to="/construction/payment-methods">Add a payment method</Link> : "Ask your administrator to add one."}</p>}
-                        <label className="field full">
-                            <span>Reference / Notes</span>
-                            <input value={payForm.reference} onChange={(e) => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Optional payment reference" />
-                        </label>
-                    </div>
+                    </>}
+                    <label className="field"><span>Payment Date & Time</span>
+                        <input readOnly value={dateTimeText(payForm.paid_at)} aria-label="Payment Date & Time" title="Filled in automatically"/>
+                    </label>
+                    <label className="field"><span>Payment Method *</span>
+                        <SearchSelect value={payForm.payment_method_id} choices={methodChoices} onChange={value => setPayForm({ ...payForm, payment_method_id: value })} placeholder={methodChoices.length ? "Select payment method" : "No payment methods yet"}/>
+                    </label>
+                    {!methodChoices.length && <p className="field full">Salaries are paid through your payment methods. {hasPermission("create payment methods") ? <Link to="/construction/payment-methods">Add a payment method</Link> : "Ask your administrator to add one."}</p>}
+                    <label className="field full"><span>Reference / Notes</span>
+                        <input value={payForm.reference} onChange={e => setPayForm({ ...payForm, reference: e.target.value })} placeholder="Optional payment reference"/>
+                    </label>
                 </form>
             </Modal>
         </section>

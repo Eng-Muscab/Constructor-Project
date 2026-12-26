@@ -76,6 +76,7 @@ export const constructionSections: MenuSection[] = [
                 matchRoutes: [
                     "/construction/construction-expenses",
                     "/construction/expense-categories",
+                    "/construction/expense-payments",
                 ],
             },
             {

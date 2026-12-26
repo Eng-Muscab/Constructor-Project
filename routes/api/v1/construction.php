@@ -62,6 +62,9 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/weekly-salaries', [WeeklySalaryController::class, 'index']);
     Route::post('/weekly-salaries/payments', [WeeklySalaryController::class, 'pay']);
     Route::get('/payroll-records', [ConstructionWorkflowController::class, 'listPayrollRecords']);
+    Route::post('/payroll-charges', [ConstructionWorkflowController::class, 'chargePayroll']);
+    Route::get('/payroll-payments', [ConstructionWorkflowController::class, 'listPayrollPayments']);
+    Route::get('/expense-payments', [ConstructionWorkflowController::class, 'listExpensePayments']);
     Route::post('/payroll-periods/{periodId}/records', [ConstructionWorkflowController::class, 'recordPayroll']);
     Route::post('/payroll-periods/{periodId}/approve', [ConstructionWorkflowController::class, 'approvePayroll']);
     Route::post('/payroll-periods/{periodId}/pay-all', [ConstructionWorkflowController::class, 'payAllPayrollRecords']);

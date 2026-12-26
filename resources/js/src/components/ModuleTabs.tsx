@@ -17,6 +17,13 @@ export const ATTENDANCE_TABS: ModuleTab[] = [
     { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet", permission: "view payroll periods" },
 ];
 
+/** Pages behind Expense in the menu: the categories, the charges (the expenses themselves) and their payments. */
+export const EXPENSE_TABS: ModuleTab[] = [
+    { label: "Expense Categories", path: "/construction/expense-categories", icon: "filter", permission: "view expense categories" },
+    { label: "Expense Charges", path: "/construction/construction-expenses", icon: "receipt", permission: "view construction expenses" },
+    { label: "Expense Payments", path: "/construction/expense-payments", icon: "wallet", permission: "view construction expenses" },
+];
+
 /** Tabs between pages that share one menu entry. */
 export default function ModuleTabs({ tabs }: { tabs: ModuleTab[] }) {
     const { hasPermission } = usePermission();

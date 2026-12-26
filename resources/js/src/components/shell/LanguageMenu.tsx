@@ -9,7 +9,7 @@ export default function LanguageMenu({ language, setLanguage }: Props) {
     const { tr } = useT();
     return <div className="header-dropdown">
         <button className="nav-language-trigger" onClick={() => setLanguageOpen(!languageOpen)} aria-label={`${tr("Language")}: ${tr(language.label)}`}>
-            <span className={`flag-icon flag-${language.flag}`}/>
+            <span className={`flag-icon flag-${language.flag}`} aria-hidden="true">{language.flag === "so" ? "★" : ""}</span>
         </button>
         {languageOpen && <div className="control-menu navbar-language-menu">
             {LANGUAGES.map(item => <button key={item.code} className={language.code === item.code ? "active" : ""} onClick={() => { setLanguage(item); setLanguageOpen(false); }}>

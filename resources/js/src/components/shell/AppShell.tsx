@@ -13,7 +13,7 @@ interface AppShellProps {
 const AppShell: React.FC<AppShellProps> = ({ children }) => {
     const [mobileOpen, setMobileOpen] = useState(false);
     const [collapsed, setCollapsed] = useState(false);
-    const { theme, cycleTheme } = usePreferences();
+    const { theme, cycleTheme, language, setLanguage } = usePreferences();
     useApplyTheme(theme);
 
     useEffect(() => {
@@ -40,6 +40,8 @@ const AppShell: React.FC<AppShellProps> = ({ children }) => {
                 openMobile={() => setMobileOpen(true)}
                 theme={theme}
                 cycleTheme={cycleTheme}
+                language={language}
+                setLanguage={setLanguage}
             />
             <main className="content-area"><DatabaseUpdateBanner/><DataGate>{children}</DataGate></main>
             <AppFooter/>

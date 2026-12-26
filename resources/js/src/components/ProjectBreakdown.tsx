@@ -7,6 +7,7 @@ import AppLoader from "./AppLoader";
 import DeleteDialog from "./DeleteDialog";
 import Icon, { type IconName } from "./Icon";
 import Modal from "./Modal";
+import OtherExpenses from "./OtherExpenses";
 import { ProgressBar, progressLabel } from "./ProgressBar";
 import SearchSelect from "./SearchSelect";
 import { WhoCell } from "./whoColumn";
@@ -450,7 +451,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <button type="button" className="danger" title="Delete line" aria-label={`Delete ${line.name}`} onClick={() => setDeleteTarget(line)}><Icon name="delete" size={15}/></button>
                 </div></td>}
             </tr>)}
-            {!workerLines.length && <tr><td colSpan={canEdit ? 10 : 9} className="construction-record-detail__empty">Nothing entered for {part?.name} yet.</td></tr>}
+            {!workerLines.length && <tr><td colSpan={canEdit ? 10 : 9} className="construction-record-detail__empty">{`Nothing entered for ${part?.name} yet.`}</td></tr>}
         </tbody>
     </table></div>;
 
@@ -478,7 +479,8 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         {unassigned > 0 && <p className="project-breakdown__note">{money(unassigned)} of this project's expenses have no section yet. Edit them in Project Expenses to choose one.</p>}
         {data.other_currency_expense_count > 0 && <p className="project-breakdown__note">{data.other_currency_expense_count} expense(s) in another currency are not included in these totals.</p>}
 
-        <div className="project-breakdown__items">
+        {/* Other Expenses has no parts: just the project's expenses in that section. */}
+        {section.code === "other" ? <OtherExpenses key={section.id} projectId={projectId} sectionId={section.id} currencyCode={data.currency_code} onChange={() => { onChange?.(); void load(); }}/> : <div className="project-breakdown__items">
             <div className="project-breakdown__parts" role="tablist" aria-label={`${section.name} parts`}>
                 {section.items.map((entry, index) => <button key={entry.id} type="button" role="tab" aria-selected={entry.id === part?.id} className={entry.id === part?.id ? "active" : ""} onClick={() => { setActivePart(entry.id); setMaterialSearch(""); }}>
                     <Icon name={entry.type === "material" ? "store" : "building"} size={15}/>
@@ -488,7 +490,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                 {canEdit && <button type="button" className="project-breakdown__add-part" onClick={() => openItem(null, null)}><Icon name="plus" size={15}/> Add part</button>}
             </div>
 
-            {!part ? <p className="construction-record-detail__empty">No {section.name.toLowerCase()} parts yet.</p> : <>
+            {!part ? <p className="construction-record-detail__empty">{`No ${section.name.toLowerCase()} parts yet.`}</p> : <>
                 <div className="project-breakdown__bar">
                     <h4>{part.name}{part.notes && <small>{part.notes}</small>}</h4>
                     <div className="project-breakdown__tools">
@@ -512,9 +514,9 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                         <thead><tr><th>Item</th><th className="project-breakdown__minor">Type</th><th>Quantity</th><th>Progress</th><th className="project-breakdown__amount">Planned cost</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
                         <tbody>{renderItems(part.children)}</tbody>
                     </table></div>
-                    : <p className="construction-record-detail__empty">Nothing inside {part.name} yet.</p>}
+                    : <p className="construction-record-detail__empty">{`Nothing inside ${part.name} yet.`}</p>}
             </>}
-        </div>
+        </div>}
 
         <Modal
             open={!!itemModal}

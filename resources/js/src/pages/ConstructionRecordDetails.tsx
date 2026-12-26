@@ -232,11 +232,11 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
     return <section className="construction-record-detail">
         <header className="construction-record-detail__heading">
             <div>
-                <h1>{title} Details</h1>
-                <p>Review {title.toLowerCase()} information and records.</p>
+                <h1>{`${title} Details`}</h1>
+                <p>{`Review ${title.toLowerCase()} information and records.`}</p>
             </div>
             <button type="button" className="btn btn-light" onClick={() => navigate(`/construction/${resource}`)}>
-                <Icon name="arrowLeft" size={15}/> Back to {resource}
+                <Icon name="arrowLeft" size={15}/>{` Back to ${resource}`}
             </button>
         </header>
 

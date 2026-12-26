@@ -861,3 +861,7 @@ html[data-theme="dark"] body .topbar .fullscreen-glyph {
 html[data-theme="dark"] body .topbar .profile-menu .profile-summary {
     background: var(--surface-2) !important;
 }
+
+/* Remove an employee from an "All employees" salary charge. */
+.payroll-bulk-remove { width: 32px; height: 32px; display: inline-grid; place-items: center; border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, #ef4444 10%, transparent); color: #dc2626; cursor: pointer; }
+.payroll-bulk-remove:hover { background: color-mix(in srgb, #ef4444 18%, transparent); border-color: color-mix(in srgb, #ef4444 30%, transparent); }

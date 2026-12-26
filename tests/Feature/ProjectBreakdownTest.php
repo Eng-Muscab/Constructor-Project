@@ -64,7 +64,7 @@ class ProjectBreakdownTest extends TestCase
         $names = fn (array $items) => array_column($items, 'name');
         [$structural, $finishing, $other] = $this->sections();
         $this->assertSame(['Faryamo', 'Feyrole', 'Material'], $names($structural['items']));
-        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Mutuleeliste', 'Rinjiile', 'Material'], $names($finishing['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Material'], $names($finishing['items']));
         $this->assertSame([], $other['items']);
         $this->assertSame([], $structural['items'][0]['children']);
 
@@ -88,7 +88,7 @@ class ProjectBreakdownTest extends TestCase
 
         // An added part comes before Material.
         $this->postJson($this->url('items'), ['project_section_id' => $finishing['id'], 'type' => 'work', 'name' => 'Painting'])->assertCreated();
-        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Mutuleeliste', 'Rinjiile', 'Painting', 'Material'], $names($this->sections()[1]['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Painting', 'Material'], $names($this->sections()[1]['items']));
 
         // The project can still be deleted with everything in its breakdown.
         $this->signIn(['view projects', 'delete projects']);
@@ -425,6 +425,24 @@ class ProjectBreakdownTest extends TestCase
         $this->assertEquals(50.5, $data['pending_amount']);
         $this->assertSame(1, $data['other_currency_count']);
         $this->assertNotContains('rejected', array_column(array_merge(...array_column($data['categories'], 'expenses')), 'status'));
+    }
+
+    public function test_the_other_expenses_section_lists_and_adds_plain_expenses(): void
+    {
+        $this->signIn(['view projects', 'view construction expenses', 'create construction expenses']);
+        $other = $this->sections()[2];
+        $this->assertSame([], $other['items']);
+        $type = DB::table('expense_categories')->insertGetId(['company_id' => $this->company->id, 'name' => 'Government', 'code' => 'GOV', 'created_at' => now(), 'updated_at' => now()]);
+        $expenses = '/api/v1/construction/construction-expenses';
+
+        $this->postJson($expenses, ['project_id' => $this->project->id, 'project_section_id' => $other['id'], 'expense_category_id' => $type, 'description' => 'Building permit', 'amount' => 250, 'expense_date' => '2026-12-20'])
+            ->assertCreated()->assertJsonPath('data.status', 'pending');
+        $this->postJson($expenses, ['project_id' => $this->project->id, 'expense_category_id' => $type, 'description' => 'No section', 'amount' => 10, 'expense_date' => '2026-12-20'])->assertCreated();
+
+        // The section shows only its own expenses, and counts them as awaiting approval.
+        $listed = $this->getJson("{$expenses}?project_id={$this->project->id}&project_section_id={$other['id']}")->assertOk()->json('data');
+        $this->assertSame(['Building permit'], array_column($listed, 'description'));
+        $this->assertEquals(250, $this->sections()[2]['pending_amount']);
     }
 
     private function url(string $path): string

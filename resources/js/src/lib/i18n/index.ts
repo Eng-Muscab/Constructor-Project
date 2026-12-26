@@ -2,13 +2,15 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useSelector } from "react-redux";
 import type { IRootState } from "../../store";
 import { AR_DICT } from "./dictionaries/ar";
-import { SO_DICT } from "./dictionaries/so";
+import { SO_APP_DICT } from "./dictionaries/so-app";
+import { SO_DICT as SO_BASE_DICT } from "./dictionaries/so";
 import { isRtlLang, LangCode, normalizeLang } from "./types";
 
 export { isRtlLang, normalizeLang };
 export type { LangCode };
 
 const STORAGE_KEY = "construction-language";
+const SO_DICT: Record<string, string> = { ...SO_BASE_DICT, ...SO_APP_DICT };
 
 const DICTS: Record<Exclude<LangCode, "en">, Record<string, string>> = {
     so: SO_DICT,
@@ -21,15 +23,24 @@ const LOWER_DICTS: Record<Exclude<LangCode, "en">, Map<string, string>> = {
 };
 
 const listeners = new Set<() => void>();
-let currentLang: LangCode = "en";
+const storedLanguage = (): LangCode => {
+    try {
+        return normalizeLang(localStorage.getItem(STORAGE_KEY));
+    } catch {
+        return "en";
+    }
+};
 
-export const getLanguage = (): LangCode => "en";
+/** English or Somali, chosen in the header. Kept on this computer and on the user's account (preferences.language). */
+let currentLang: LangCode = storedLanguage();
 
-export const applyLanguageDocument = (_code: LangCode = "en") => {
-    const normalized: LangCode = "en";
+export const getLanguage = (): LangCode => currentLang;
+
+export const applyLanguageDocument = (code: LangCode = "en") => {
+    const normalized = normalizeLang(code);
     if (typeof document !== "undefined") {
         document.documentElement.lang = normalized;
-        document.documentElement.dir = "ltr";
+        document.documentElement.dir = isRtlLang(normalized) ? "rtl" : "ltr";
     }
     try {
         localStorage.setItem(STORAGE_KEY, normalized);
@@ -43,7 +54,7 @@ export const applyLanguageDocument = (_code: LangCode = "en") => {
 };
 
 // Apply initial language direction on load.
-applyLanguageDocument(currentLang);
+if (typeof document !== "undefined") document.documentElement.lang = currentLang; // not saved: a new computer follows the account
 
 const subscribe = (listener: () => void) => {
     listeners.add(listener);
@@ -59,7 +70,8 @@ const substitute = (text: string, vars?: Record<string, string | number>): strin
     );
 };
 
-const lookupPhrase = (lang: Exclude<LangCode, "en">, text: string): string | undefined =>
+/** The translation of a whole phrase, or undefined when the dictionary does not have it. */
+export const lookupPhrase = (lang: Exclude<LangCode, "en">, text: string): string | undefined =>
     DICTS[lang][text] ?? LOWER_DICTS[lang].get(text.toLowerCase());
 
 /**
@@ -164,7 +176,7 @@ export const MONTHS_BY_LANG: Record<LangCode, string[]> = {
 export function useT() {
     const storeLang = useSyncExternalStore(subscribe, getLanguage, getLanguage);
     const userPrefLang = useSelector((state: IRootState) => state.auth.user?.preferences?.language);
-    const lang = normalizeLang(userPrefLang || storeLang);
+    const lang = normalizeLang(storeLang || userPrefLang);
 
     useEffect(() => {
         applyLanguageDocument(lang);

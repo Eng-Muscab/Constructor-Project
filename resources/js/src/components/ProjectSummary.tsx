@@ -56,7 +56,7 @@ export default function ProjectSummary({ projectId, version }: { projectId: stri
                 <div className="panel">
                     <span>Contract</span>
                     <strong>{money(finance.contract_amount)}</strong>
-                    <small>{money(finance.to_receive_amount)} still to receive</small>
+                    <small>{`${money(finance.to_receive_amount)} still to receive`}</small>
                 </div>
                 <div className="panel">
                     <span>Received</span>
@@ -68,7 +68,7 @@ export default function ProjectSummary({ projectId, version }: { projectId: stri
                     <strong>{money(finance.spent_amount)}</strong>
                     <small>{overBudget ? `${money(-finance.left_of_contract)} over the contract` : `${money(finance.left_of_contract)} left of the contract`}</small>
                     {finance.costs.length > 1 && <small>{finance.costs.map(cost => `${cost.label} ${money(cost.amount)}`).join(" · ")}</small>}
-                    {finance.pending_expenses_amount > 0 && <small>{money(finance.pending_expenses_amount)} more awaiting approval</small>}
+                    {finance.pending_expenses_amount > 0 && <small>{`${money(finance.pending_expenses_amount)} more awaiting approval`}</small>}
                 </div>
                 <div className={`panel ${finance.profit_amount < 0 ? "is-loss" : finance.profit_amount > 0 ? "is-profit" : ""}`}>
                     <span>{finance.profit_amount < 0 ? "Loss so far" : "Profit so far"}</span>

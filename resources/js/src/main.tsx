@@ -2,6 +2,7 @@ import React, { Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
 import AppLoader from "./components/AppLoader";
+import PageTranslator from "./lib/i18n/PageTranslator";
 
 import "./styles/app.css";
 import "./styles/dreampos.css";
@@ -70,6 +71,7 @@ root.render(
                     <RouterProvider router={router} />
                 </OrganizationProvider>
                 <Toaster richColors position="top-center" />
+                <PageTranslator />
             </QueryClientProvider>
         </Provider>
     </Suspense>

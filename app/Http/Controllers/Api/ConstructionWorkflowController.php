@@ -1150,7 +1150,7 @@ class ConstructionWorkflowController extends BaseController
     public function payPayrollRecord(Request $request, int $recordId)
     {
         $companyId = $this->authorizeCompany($request, 'pay payroll');
-        [$data, $method] = $this->paymentFields($request, $companyId);
+        [$data, $method] = $this->paymentFields($request, $companyId, ['amount' => ['nullable', 'numeric', 'min:0.01']]);
 
         $paymentId = DB::transaction(function () use ($companyId, $recordId, $data, $method, $request) {
             $record = DB::table('payroll_records')
@@ -1161,6 +1161,11 @@ class ConstructionWorkflowController extends BaseController
                 ->lockForUpdate()->first();
             abort_if(! $record, 404, 'Payroll record not found.');
             abort_unless($record->status === 'approved' && $record->period_status === 'approved', 409, 'Only approved payroll records can be paid.');
+            $balance = $this->payrollBalance($record);
+            abort_if($balance <= 0, 409, 'This salary is already paid.');
+            $amount = round((float) ($data['amount'] ?? $balance), 2);
+            abort_if($amount > $balance, 422, 'The amount is more than the balance of ' . number_format($balance, 2) . '.');
+            $fullyPaid = $amount >= $balance;
 
             $now = now();
             $paymentId = DB::table('payments')->insertGetId([
@@ -1168,7 +1173,7 @@ class ConstructionWorkflowController extends BaseController
                 'payment_method_id' => $method->id,
                 'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
                 'payment_date' => $data['payment_date'],
-                'amount' => $record->net_amount,
+                'amount' => $amount,
                 'payment_method' => $method->method_type,
                 'reference' => $data['reference'] ?? null,
                 'status' => 'posted',
@@ -1181,7 +1186,7 @@ class ConstructionWorkflowController extends BaseController
             DB::table('payroll_payments')->insert([
                 'payroll_record_id' => $recordId,
                 'payment_id' => $paymentId,
-                'amount' => $record->net_amount,
+                'amount' => $amount,
                 'paid_at' => $data['payment_date'],
                 'reference' => $data['reference'] ?? null,
                 'paid_by' => $request->user()->id,
@@ -1192,12 +1197,14 @@ class ConstructionWorkflowController extends BaseController
                 'payment_id' => $paymentId,
                 'target_type' => 'payroll_record',
                 'target_id' => $recordId,
-                'amount' => $record->net_amount,
+                'amount' => $amount,
                 'created_at' => $now,
                 'updated_at' => $now,
             ]);
-            DB::table('payroll_records')->where('id', $recordId)->update(['status' => 'paid', 'updated_at' => $now]);
-            $this->audit($companyId, $request, 'paid', 'payroll_records', $recordId, ['status' => 'approved'], ['status' => 'paid', 'payment_id' => $paymentId]);
+            if ($fullyPaid) {
+                DB::table('payroll_records')->where('id', $recordId)->update(['status' => 'paid', 'updated_at' => $now]);
+            }
+            $this->audit($companyId, $request, 'paid', 'payroll_records', $recordId, ['status' => 'approved'], ['status' => $fullyPaid ? 'paid' : 'approved', 'amount' => $amount, 'payment_id' => $paymentId]);
 
             return $paymentId;
         });
@@ -1216,8 +1223,11 @@ class ConstructionWorkflowController extends BaseController
             ->select(
                 'payroll_records.*',
                 'payroll_periods.name as period_name',
+                'payroll_periods.start_date as period_start',
                 'payroll_periods.payment_date',
                 'employees.employee_no',
+                'employees.phone',
+                DB::raw('(select coalesce(sum(payroll_payments.amount), 0) from payroll_payments where payroll_payments.payroll_record_id = payroll_records.id) as paid_amount'),
                 DB::raw("CONCAT(employees.first_name, ' ', employees.last_name) as employee_name")
             )
             ->orderByDesc('payroll_records.id');
@@ -1238,6 +1248,7 @@ class ConstructionWorkflowController extends BaseController
             'basic_amount' => ['nullable', 'numeric', 'min:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
             'deductions' => ['nullable', 'numeric', 'min:0'],
+            'charged_at' => ['nullable', 'date'],
             'items' => ['nullable', 'array'],
             'items.*.employee_id' => ['required', 'integer'],
             'items.*.basic_amount' => ['required', 'numeric', 'min:0'],
@@ -1303,6 +1314,7 @@ class ConstructionWorkflowController extends BaseController
 
             $now = now();
             $saved = 0;
+            $chargedAt = isset($data['charged_at']) ? \Illuminate\Support\Carbon::parse($data['charged_at']) : $now;
             foreach ($rowsToSave as $entry) {
                 $net = max(0, round($entry['basic_amount'] + $entry['allowances'] - $entry['deductions'], 2));
                 $existing = DB::table('payroll_records')
@@ -1311,7 +1323,7 @@ class ConstructionWorkflowController extends BaseController
                     ->first();
 
                 if ($existing) {
-                    if ($existing->status === 'paid') {
+                    if ($existing->status === 'paid' || DB::table('payroll_payments')->where('payroll_record_id', $existing->id)->exists()) {
                         continue;
                     }
                     DB::table('payroll_records')->where('id', $existing->id)->update([
@@ -1320,6 +1332,7 @@ class ConstructionWorkflowController extends BaseController
                         'allowances' => $entry['allowances'],
                         'deductions' => $entry['deductions'],
                         'net_amount' => $net,
+                        'charged_at' => $chargedAt,
                         'updated_at' => $now,
                     ]);
                 } else {
@@ -1333,6 +1346,7 @@ class ConstructionWorkflowController extends BaseController
                         'allowances' => $entry['allowances'],
                         'deductions' => $entry['deductions'],
                         'net_amount' => $net,
+                        'charged_at' => $chargedAt,
                         'status' => $period->status === 'approved' ? 'approved' : 'draft',
                         'created_at' => $now,
                         'updated_at' => $now,
@@ -1350,6 +1364,108 @@ class ConstructionWorkflowController extends BaseController
         return $this->createdResponse(['recorded' => $count], "{$count} payroll record(s) saved.");
     }
 
+    /**
+     * Charges salaries for a month: the month's payroll period is found or created (and opened for payment),
+     * then the salaries are recorded as in recordPayroll. charged_at defaults to now.
+     */
+    public function chargePayroll(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'create payroll');
+        $data = $request->validate([
+            'month' => ['required', 'integer', 'between:1,12'],
+            'year' => ['required', 'integer', 'between:2000,2100'],
+        ]);
+        $start = \Illuminate\Support\Carbon::create((int) $data['year'], (int) $data['month'], 1)->startOfDay();
+        $end = $start->copy()->endOfMonth();
+
+        $periodId = DB::transaction(function () use ($companyId, $start, $end, $request) {
+            $period = DB::table('payroll_periods')->where('company_id', $companyId)
+                ->whereDate('start_date', $start->toDateString())->whereDate('end_date', $end->toDateString())
+                ->lockForUpdate()->first();
+            $now = now();
+            if (! $period) {
+                $id = DB::table('payroll_periods')->insertGetId([
+                    'company_id' => $companyId,
+                    'name' => $start->format('F Y'),
+                    'start_date' => $start->toDateString(),
+                    'end_date' => $end->toDateString(),
+                    'payment_date' => $end->toDateString(),
+                    'status' => 'approved',
+                    'created_by' => $request->user()->id,
+                    'approved_by' => $request->user()->id,
+                    'approved_at' => $now,
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+                $this->audit($companyId, $request, 'created', 'payroll_periods', $id, [], ['name' => $start->format('F Y')]);
+
+                return $id;
+            }
+            // A charge is ready to pay at once, so the month is open for payment (also a month that was fully paid before).
+            if ($period->status !== 'approved') {
+                DB::table('payroll_records')->where('payroll_period_id', $period->id)->where('status', 'draft')->update(['status' => 'approved', 'updated_at' => $now]);
+                DB::table('payroll_periods')->where('id', $period->id)->update([
+                    'status' => 'approved',
+                    'approved_by' => $period->approved_by ?? $request->user()->id,
+                    'approved_at' => $period->approved_at ?? $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            return $period->id;
+        });
+
+        return $this->recordPayroll($request, $periodId);
+    }
+
+    /** Every salary payment: who was paid, for which month, how much, when and how. */
+    public function listPayrollPayments(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view payroll periods');
+        $rows = DB::table('payroll_payments')
+            ->join('payroll_records', 'payroll_records.id', '=', 'payroll_payments.payroll_record_id')
+            ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
+            ->join('employees', 'employees.id', '=', 'payroll_records.employee_id')
+            ->leftJoin('payments', 'payments.id', '=', 'payroll_payments.payment_id')
+            ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
+            ->leftJoin('users', 'users.id', '=', 'payroll_payments.paid_by')
+            ->where('payroll_periods.company_id', $companyId)
+            ->orderByDesc('payroll_payments.id')
+            ->get([
+                'payroll_payments.id', 'payroll_payments.amount', 'payroll_payments.paid_at', 'payroll_payments.reference', 'payroll_payments.created_at',
+                'payroll_payments.payroll_record_id', 'payroll_periods.name as period_name', 'employees.employee_no',
+                DB::raw("CONCAT(employees.first_name, ' ', employees.last_name) as employee_name"),
+                'payments.payment_no', 'payments.status', 'payment_methods.name as payment_method',
+                DB::raw("COALESCE(users.name, 'System') as who"), DB::raw("'paid' as who_action"),
+            ]);
+
+        return response()->json(['data' => $rows]);
+    }
+
+    /** Every payment made against a project expense (expense charge). */
+    public function listExpensePayments(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view construction expenses');
+        $rows = DB::table('payment_allocations')
+            ->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
+            ->join('construction_expenses', 'construction_expenses.id', '=', 'payment_allocations.target_id')
+            ->leftJoin('expense_categories', 'expense_categories.id', '=', 'construction_expenses.expense_category_id')
+            ->leftJoin('projects', 'projects.id', '=', 'construction_expenses.project_id')
+            ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
+            ->leftJoin('users', 'users.id', '=', 'payments.created_by')
+            ->where('payment_allocations.target_type', 'construction_expense')
+            ->where('payments.company_id', $companyId)
+            ->orderByDesc('payments.id')
+            ->get([
+                'payments.id', 'payments.payment_no', 'payments.payment_date', 'payments.status', 'payments.reference', 'payments.currency_code', 'payments.created_at',
+                'payment_allocations.amount', 'construction_expenses.id as expense_id', 'construction_expenses.expense_no', 'construction_expenses.description',
+                'expense_categories.name as category', 'projects.name as project_name', 'payment_methods.name as payment_method',
+                DB::raw("COALESCE(users.name, 'System') as who"), DB::raw("'paid' as who_action"),
+            ]);
+
+        return response()->json(['data' => $rows]);
+    }
+
     public function payAllPayrollRecords(Request $request, int $periodId)
     {
         $companyId = $this->authorizeCompany($request, 'pay payroll');
@@ -1365,10 +1481,11 @@ class ConstructionWorkflowController extends BaseController
                 ->lockForUpdate()
                 ->get();
 
+            $records = $records->each(fn ($record) => $record->balance = $this->payrollBalance($record))->filter(fn ($record) => $record->balance > 0)->values();
             abort_if($records->isEmpty(), 422, 'No unpaid payroll records found in this period.');
 
             $now = now();
-            $totalAmount = round((float) $records->sum('net_amount'), 2);
+            $totalAmount = round((float) $records->sum('balance'), 2);
             $paymentId = DB::table('payments')->insertGetId([
                 'company_id' => $companyId,
                 'payment_method_id' => $method->id,
@@ -1389,7 +1506,7 @@ class ConstructionWorkflowController extends BaseController
                 DB::table('payroll_payments')->insert([
                     'payroll_record_id' => $record->id,
                     'payment_id' => $paymentId,
-                    'amount' => $record->net_amount,
+                    'amount' => $record->balance,
                     'paid_at' => $data['payment_date'],
                     'reference' => $data['reference'] ?? null,
                     'paid_by' => $request->user()->id,
@@ -1400,7 +1517,7 @@ class ConstructionWorkflowController extends BaseController
                     'payment_id' => $paymentId,
                     'target_type' => 'payroll_record',
                     'target_id' => $record->id,
-                    'amount' => $record->net_amount,
+                    'amount' => $record->balance,
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
@@ -1421,6 +1538,12 @@ class ConstructionWorkflowController extends BaseController
         });
 
         return $this->createdResponse($result, "Paid {$result['paid_count']} employee salary record(s).");
+    }
+
+    /** What is still owed on a salary charge. */
+    private function payrollBalance(object $record): float
+    {
+        return max(0, round((float) $record->net_amount - (float) DB::table('payroll_payments')->where('payroll_record_id', $record->id)->sum('amount'), 2));
     }
 
     /** The checked form of a payment and the payment method it goes through. */

@@ -13,6 +13,7 @@ const ConstructionAnalysis = lazyPage(() => import("../pages/ConstructionAnalysi
 const ConstructionReports = lazyPage(() => import("../pages/ConstructionReports"));
 const ProjectsPage = lazyPage(() => import("../pages/ProjectsPage"));
 const PayrollPage = lazyPage(() => import("../pages/PayrollPage"));
+const ExpensePaymentsPage = lazyPage(() => import("../pages/ExpensePaymentsPage"));
 const WaafiPage = lazyPage(() => import("../pages/WaafiPage"));
 const AttendancePage = lazyPage(() => import("../pages/AttendancePage"));
 const WeeklySalariesPage = lazyPage(() => import("../pages/WeeklySalariesPage"));
@@ -165,6 +166,12 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<ConstructionReports />),
         layout: "default",
         permissions: ["view dashboard"],
+    },
+    {
+        path: "/construction/expense-payments",
+        element: page(<ExpensePaymentsPage />),
+        layout: "default",
+        permissions: ["view construction expenses"],
     },
     {
         path: "/construction/payroll-periods",

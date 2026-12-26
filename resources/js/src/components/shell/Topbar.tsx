@@ -3,6 +3,8 @@ import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
 import Icon, { IconName } from "../Icon";
 import { useNotifications } from "../../hooks/useNotifications";
+import LanguageMenu from "./LanguageMenu";
+import { Language } from "./languages";
 import ProfileMenu from "./ProfileMenu";
 
 type Props = {
@@ -11,6 +13,8 @@ type Props = {
     openMobile: () => void;
     theme: string;
     cycleTheme: () => void;
+    language: Language;
+    setLanguage: (item: { code: string }) => void;
 };
 
 type SearchItem = {
@@ -69,7 +73,7 @@ const toggleFullscreen = async () => {
     else await document.documentElement.requestFullscreen();
 };
 
-export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme }: Props) {
+export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme, language, setLanguage }: Props) {
     const navigate = useNavigate();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
@@ -214,6 +218,7 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
                     <button className="icon-button fullscreen-button" onClick={toggleFullscreen} aria-label="Toggle fullscreen" title="Fullscreen">
                         <span className="fullscreen-glyph" />
                     </button>
+                    <LanguageMenu language={language} setLanguage={setLanguage}/>
                     <div className="topbar-theme-wrap">
                         <button
                             className={`icon-button direct-theme ${theme}`}

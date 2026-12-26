@@ -6,7 +6,7 @@ import Avatar from "../components/Avatar";
 import DatePicker, { isoDate } from "../components/DatePicker";
 import Icon, { type IconName } from "../components/Icon";
 import Modal from "../components/Modal";
-import ModuleTabs, { ACCOUNTS_TABS, type ModuleTab } from "../components/ModuleTabs";
+import ModuleTabs, { ACCOUNTS_TABS, EXPENSE_TABS, type ModuleTab } from "../components/ModuleTabs";
 import { MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
 import PayModal, { type PaymentFields } from "../components/PayModal";
 import SearchSelect from "../components/SearchSelect";
@@ -97,7 +97,7 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     "cash-accounts": { title: "Cash accounts", fields: [{ key: "name", label: "Name", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "currency_code", "opening_balance", "is_active"] },
     "bank-accounts": { title: "Bank accounts", fields: [{ key: "bank_name", label: "Bank", required: true }, { key: "account_name", label: "Account name", required: true }, { key: "account_number", label: "Account number" }, { key: "currency_code", label: "Currency", type: "select" }, { key: "opening_balance", label: "Opening balance", type: "number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "bank_name", "account_name", "account_number"] },
     "expense-categories": { title: "Expense categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "is_active"] },
-    "construction-expenses": { title: "Project expenses", fields: [{ key: "description", label: "Description", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "project_section_id", label: "Project section", type: "select" }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "expense_date", label: "Expense date", type: "date", required: true }], columns: ["expense_no", "description", "project_id", "amount", "expense_date", "status"] },
+    "construction-expenses": { title: "Expense charges", fields: [{ key: "description", label: "Description", required: true }, { key: "project_id", label: "Project", type: "select" }, { key: "project_section_id", label: "Project section", type: "select" }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "expense_date", label: "Expense date", type: "date", required: true }], columns: ["expense_no", "description", "project_id", "amount", "expense_date", "status"] },
     revenues: { title: "Revenues", description: "Money received from customers for their projects", fields: [{ key: "project_id", label: "Project", type: "select", required: true }, { key: "revenue_date", label: "Date received", type: "date", required: true, defaultToday: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "payment_method_id", label: "Payment method", type: "select", required: true }, { key: "notes", label: "Notes" }], columns: ["revenue_no", "project_id", "client_name", "amount", "payment_method", "revenue_date"], archive: true },
     "fiscal-periods": { title: "Fiscal periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }], columns: ["name", "start_date", "end_date", "status"] },
     "payroll-periods": { title: "Payroll periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }, { key: "payment_date", label: "Payment date", type: "date" }], columns: ["name", "start_date", "end_date", "status"] },
@@ -121,14 +121,6 @@ const STATUSES: Record<string, FilterOption[]> = {
     "fiscal-periods": words("open", "closed"),
 };
 
-const EXPENSE_TABS: ModuleTab[] = [
-    { label: "Project Expenses", path: "/construction/construction-expenses", icon: "receipt" },
-    { label: "Expense Categories", path: "/construction/expense-categories", icon: "filter" },
-];
-
-const PAYROLL_TABS: ModuleTab[] = [
-    { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "calendar" },
-];
 
 const EMPLOYEE_TABS: ModuleTab[] = [
     { label: "Employees", path: "/construction/employees", icon: "users", permission: "view employees" },
@@ -143,7 +135,6 @@ const GROUP_TABS: Record<string, ModuleTab[]> = {
     "payment-methods": ACCOUNTS_TABS,
     "construction-expenses": EXPENSE_TABS,
     "expense-categories": EXPENSE_TABS,
-    "payroll-periods": PAYROLL_TABS,
 };
 
 const emptyForm = (fields: Field[]): Record<string, string | boolean> =>

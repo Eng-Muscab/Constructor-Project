@@ -18,7 +18,7 @@ html[data-theme="dark"] .header-profile .profile-copy b { color: #fff; }
 .nav-language-trigger { width: 36px; height: 36px; padding: 0; border: 1px solid transparent; border-radius: 50%; background: #f1f3f6; display: grid; place-items: center; cursor: pointer; }
 .nav-language-trigger:hover { border-color: transparent; background: #e8ecf2; }
 .nav-language-trigger .flag-icon { width: 20px; height: 20px; box-shadow: none; }
-.nav-language-trigger .flag-so{font-size:10px!important}
+.nav-language-trigger .flag-so{font-size:12px!important;line-height:1;color:#fff}
 .topbar .icon-button{border-radius:50%}
 .navbar-language-menu { width: 282px; display: grid; grid-template-columns: 1fr 1fr; padding: 10px 14px; top: 45px; }
 .navbar-language-menu button { grid-template-columns: 25px 1fr; min-height: 40px; }
