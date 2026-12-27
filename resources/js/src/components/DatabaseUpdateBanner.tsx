@@ -1,40 +1,31 @@
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { Link, useLocation } from "react-router-dom";
 import Icon from "./Icon";
 import axiosInstance from "../utils/axios";
-import { useT } from "../lib/i18n";
-import { apiError } from "../utils/apiError";
 
 /**
  * Shown when the code is newer than the database (migrations not run yet): pages would fail with
- * "table / column not found". An administrator can apply the updates with one click.
+ * "table / column not found". An administrator is sent to Settings, where the updates are run.
  */
 export default function DatabaseUpdateBanner() {
     const [pending, setPending] = useState<string[]>([]);
     const [canUpdate, setCanUpdate] = useState(false);
-    const [busy, setBusy] = useState(false);
-    const { tr } = useT();
+    const { pathname, search } = useLocation();
+    const onPage = pathname === "/settings" && search.includes("section=database");
 
+    // Asked again when the updates page is opened or left, so it goes away once they have run.
     useEffect(() => {
         axiosInstance.get("/system/status").then(r => {
             setPending(r.data?.data?.pending_migrations || []);
             setCanUpdate(!!r.data?.data?.can_update);
         }).catch(() => undefined);
-    }, []);
+    }, [onPage]);
 
-    if (!pending.length) return null;
-    const update = async () => {
-        setBusy(true);
-        try {
-            const r = await axiosInstance.post("/system/migrate");
-            toast.success(r.data?.message || "Database updated");
-            window.setTimeout(() => window.location.reload(), 800);
-        } catch (error) { toast.error(apiError(error)); setBusy(false); }
-    };
+    if (!pending.length || onPage) return null;
     return <div className="db-update-banner" role="alert">
         <Icon name="alert" size={18}/>
         <div><b>The database needs {pending.length} update{pending.length === 1 ? "" : "s"}.</b>
             <span>{canUpdate ? " Some pages will show errors until it is updated." : " Ask an administrator to update it (or run php artisan migrate)."}</span></div>
-        {canUpdate && <button className="btn btn-primary" disabled={busy} onClick={() => void update()}>{busy ? tr("Updating…") : tr("Update now")}</button>}
+        {canUpdate && <Link className="btn btn-primary" to="/settings?section=database">Open Database Updates</Link>}
     </div>;
 }

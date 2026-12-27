@@ -4,7 +4,7 @@ import TableEntries from "../components/TableEntries";
 import TablePages from "../components/TablePages";
 import AppLoader from "../components/AppLoader";
 import TableFilters, { type FilterValues } from "../components/TableFilters";
-import { money } from "../lib/constructionFigures";
+import { dateTimeText, money } from "../lib/constructionFigures";
 import { useDebounced } from "../hooks/useDebounced";
 import axiosInstance from "../utils/axios";
 
@@ -69,7 +69,7 @@ export default function WaafiTransactions({ refresh }: { refresh: number }) {
                     <tbody>
                         {state === "ready" && rows.map((row) => (
                             <tr key={row.id}>
-                                <td>{String(row.created_at).slice(0, 16)}</td>
+                                <td>{dateTimeText(row.created_at)}</td>
                                 <td><span className="record-id">{row.reference}</span></td>
                                 <td>{row.invoice_no || "—"}</td>
                                 <td>{row.wallet}</td>

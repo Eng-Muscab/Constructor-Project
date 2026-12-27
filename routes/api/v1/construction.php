@@ -5,9 +5,12 @@ use App\Http\Controllers\Api\ConstructionResourceController;
 use App\Http\Controllers\Api\ConstructionRecordDetailsController;
 use App\Http\Controllers\Api\ConstructionCompanyController;
 use App\Http\Controllers\Api\ConstructionWorkflowController;
+use App\Http\Controllers\Api\PaymentCancelController;
 use App\Http\Controllers\Api\ProjectBreakdownController;
 use App\Http\Controllers\Api\ProjectEngineerController;
+use App\Http\Controllers\Api\ProjectPaymentController;
 use App\Http\Controllers\Api\RecordImageController;
+use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\WaafiSettingsController;
 use App\Http\Controllers\Api\WeeklySalaryController;
@@ -25,10 +28,12 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/waafi-transactions', [WaafiSettingsController::class, 'transactions']);
 
     Route::get('/overview', [ConstructionResourceController::class, 'overview']);
+    Route::get('/reports/project-profit', [ReportController::class, 'projectProfit']);
     Route::get('/transactions', [TransactionController::class, 'index']);
+    Route::delete('/payments/{paymentId}', PaymentCancelController::class)->whereNumber('paymentId');
     // What can be picked in a payment form, for people who may record payments but not manage the methods.
     Route::get('/payment-method-options', function (Request $request) {
-        abort_unless($request->user()->canAny(['pay payroll', 'pay construction expenses', 'pay supplier invoices', 'create revenues', 'edit revenues', 'view payment methods']), 403);
+        abort_unless($request->user()->canAny(['pay payroll', 'pay construction expenses', 'create revenues', 'edit revenues', 'view payment methods']), 403);
 
         return response()->json(['data' => DB::table('payment_methods')->where('company_id', $request->user()->company_id)->where('is_active', true)
             ->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'method_type', 'account_number'])]);
@@ -75,10 +80,18 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/projects/{projectId}/summary', [ProjectBreakdownController::class, 'summary'])->whereNumber('projectId');
     Route::get('/projects/{projectId}/expenses', [ProjectBreakdownController::class, 'expenses'])->whereNumber('projectId');
     Route::put('/projects/{projectId}/sections', [ProjectBreakdownController::class, 'updateSections'])->whereNumber('projectId');
+    Route::post('/projects/{projectId}/contract-additions', [ProjectBreakdownController::class, 'storeContractAddition'])->whereNumber('projectId');
+    Route::delete('/project-contract-additions/{additionId}', [ProjectBreakdownController::class, 'destroyContractAddition'])->whereNumber('additionId');
+    Route::post('/projects/{projectId}/contract-files', [ProjectBreakdownController::class, 'storeContractFiles'])->whereNumber('projectId');
+    Route::delete('/project-contract-files/{fileId}', [ProjectBreakdownController::class, 'destroyContractFile'])->whereNumber('fileId');
+    Route::post('/projects/{projectId}/budget-extras', [ProjectBreakdownController::class, 'storeBudgetExtra'])->whereNumber('projectId');
+    Route::delete('/project-budget-extras/{extraId}', [ProjectBreakdownController::class, 'destroyBudgetExtra'])->whereNumber('extraId');
     Route::post('/projects/{projectId}/items', [ProjectBreakdownController::class, 'storeItem'])->whereNumber('projectId');
     Route::post('/projects/{projectId}/material-invoices', [ProjectBreakdownController::class, 'storeMaterialInvoice'])->whereNumber('projectId');
     Route::patch('/project-items/{itemId}', [ProjectBreakdownController::class, 'updateItem'])->whereNumber('itemId');
     Route::delete('/project-items/{itemId}', [ProjectBreakdownController::class, 'destroyItem'])->whereNumber('itemId');
+    Route::post('/project-items/{itemId}/payments', [ProjectPaymentController::class, 'payWork'])->whereNumber('itemId');
+    Route::post('/project-material-invoices/{invoiceId}/payments', [ProjectPaymentController::class, 'payInvoice'])->whereNumber('invoiceId');
 
     Route::get('/districts', fn () => response()->json(['data' => collect(config('construction.districts'))->map(fn ($flag, $name) => ['name' => $name, 'flag' => $flag])->values()]));
     Route::get('/projects/{projectId}/engineers', [ProjectEngineerController::class, 'index'])->whereNumber('projectId');

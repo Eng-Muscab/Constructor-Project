@@ -21,7 +21,8 @@ class DeletedRecords
     private const NEVER_REMOVED_ALONG = ['model_has_roles', 'inventory_balances'];
 
     /** Payments point at what they paid by type and id, without a database link. */
-    private const PAID_AS = ['construction_expenses' => 'construction_expense', 'supplier_invoices' => 'supplier_invoice'];
+    private const PAID_AS = ['construction_expenses' => 'construction_expense', 'supplier_invoices' => 'supplier_invoice',
+        'project_items' => ProjectPayments::WORK, 'project_material_invoices' => ProjectPayments::INVOICE];
 
     private const LABELS = [
         'work_categories' => 'Project Departments',
@@ -31,10 +32,14 @@ class DeletedRecords
         'audit_logs' => 'Activity Logs',
         'record_images' => 'Images',
         'attendance_details' => 'Attendance Days',
+        'project_contract_additions' => 'Contract Additions',
+        'project_budget_extras' => 'Extra Money',
+        'project_items' => 'Work Lines',
+        'project_contract_files' => 'Contract Files',
     ];
 
     /** Records with an active/inactive switch, which is what to use instead of deleting. */
-    private const CAN_BE_INACTIVE = ['users', 'employees', 'customers', 'suppliers'];
+    private const CAN_BE_INACTIVE = ['users', 'employees', 'customers', 'suppliers', 'materials'];
 
     private const NAME_FIELDS = ['name', 'title', 'reference', 'code', 'employee_no', 'supplier_code', 'customer_code', 'expense_no', 'asset_no', 'description'];
 
@@ -120,11 +125,14 @@ class DeletedRecords
         }
 
         if ($type = self::PAID_AS[$table] ?? null) {
-            $count('payment_allocations', DB::table('payment_allocations')->where('target_type', $type)->where('target_id', $id)->count());
+            $count('payment_allocations', CancelledPayments::leaveOut(DB::table('payment_allocations'))->where('target_type', $type)->where('target_id', $id)->count());
         }
 
         // What would go along may itself be in use, e.g. a budget of the project.
         self::walk($table, [$id], function (string $part, array $ids) use ($count) {
+            if ($type = self::PAID_AS[$part] ?? null) {
+                $count('payment_allocations', CancelledPayments::leaveOut(DB::table('payment_allocations'))->where('target_type', $type)->whereIn('target_id', $ids)->count());
+            }
             foreach (self::linksTo($part) as $link) {
                 if (! self::goesAlong($link) && $link->rule !== 'SET NULL') {
                     $count($link->table, DB::table($link->table)->whereIn($link->column, $ids)->count());

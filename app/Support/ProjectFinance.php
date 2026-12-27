@@ -12,6 +12,28 @@ class ProjectFinance
     /** Salaries are kept in US dollars. */
     private const SALARY_CURRENCY = 'USD';
 
+    /** Profit gives away revenue, expenses and salaries, so it is only for those who may see all three. */
+    public static function visibleTo($user): bool
+    {
+        return $user->can('view revenues') && $user->can('view construction expenses') && WorkWeek::salariesVisibleTo($user);
+    }
+
+    /** Office costs: approved expenses and salaries that belong to no project, per currency. */
+    public static function withoutProject(int $companyId): array
+    {
+        $costs = DB::table('construction_expenses')->where('company_id', $companyId)->whereNull('project_id')->whereNull('deleted_at')
+            ->whereIn('status', self::OWED)->groupBy('currency_code')->selectRaw('currency_code, SUM(amount) as amount')->get()
+            ->map(fn ($row) => ['label' => 'Expenses', 'currency_code' => $row->currency_code, 'amount' => round((float) $row->amount, 2)]);
+        $salaries = (float) DB::table('payroll_records')->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
+            ->where('payroll_periods.company_id', $companyId)->whereNull('payroll_periods.deleted_at')
+            ->whereNull('payroll_records.project_id')->whereIn('payroll_records.status', ['approved', 'paid'])->sum('payroll_records.net_amount');
+        if ($salaries > 0) {
+            $costs->push(['label' => 'Payroll', 'currency_code' => self::SALARY_CURRENCY, 'amount' => round($salaries, 2)]);
+        }
+
+        return $costs->all();
+    }
+
     public static function of(object $project): array
     {
         $left = 0;
@@ -24,7 +46,11 @@ class ProjectFinance
         $expenses = fn (array $statuses) => DB::table('construction_expenses')->where('project_id', $project->id)->whereNull('deleted_at')->whereIn('status', $statuses);
 
         $received = $sum(DB::table('revenues')->where('project_id', $project->id)->whereNull('deleted_at'), 'amount', 'currency_code');
+        // Workers paid per m² and material invoices, both entered in the project's own currency.
+        $work = ProjectBudget::work($project->id);
         $costs = [
+            'Workers' => $work['workers'],
+            'Materials' => $work['materials'],
             'Expenses' => $sum($expenses(self::OWED), 'amount', 'currency_code'),
             // Each present day was charged to the project it was worked on.
             'Wages' => self::salaries($project, DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
@@ -43,6 +69,8 @@ class ProjectFinance
             'to_receive_amount' => round(max(0, $contract - $received), 2),
             'spent_amount' => $spent,
             'costs' => collect($costs)->filter()->map(fn ($amount, $label) => ['label' => $label, 'amount' => $amount])->values()->all(),
+            // Counted in full above; this is what is still owed to them.
+            'workers_not_paid_amount' => $work['workers_not_paid'],
             'pending_expenses_amount' => $sum($expenses(['pending']), 'amount', 'currency_code'),
             // Below zero means more was spent than the contract is worth.
             'left_of_contract' => round($contract - $spent, 2),

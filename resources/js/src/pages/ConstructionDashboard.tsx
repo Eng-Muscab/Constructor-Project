@@ -1,3 +1,4 @@
+import { dateText } from "../lib/dates";
 import { useMemo } from "react";
 import { useSelector } from "react-redux";
 import { Link } from "react-router-dom";
@@ -145,7 +146,7 @@ export default function ConstructionDashboard() {
                     {showExpenses && <OverviewCard className="ov-span-4" icon={Receipt} title="Recent Expenses" link={{ to: "/construction/construction-expenses" }}>
                         {!expenses.length ? <EmptyNote>No expenses yet.</EmptyNote> : <ul className="ov-list">
                             {newest(expenses).map((expense) => <li key={expense.id}>
-                                <div><b>{expense.description || expense.expense_no}</b><small>{shortDate(expense.expense_date)}</small></div>
+                                <div><b>{expense.description || expense.expense_no}</b><small>{dateText(expense.expense_date)}</small></div>
                                 <div className="is-end"><b>{money(amountOf(expense.amount), currencyOf(expense))}</b><StatusBadge value={statusLabel(expense.status)} /></div>
                             </li>)}
                         </ul>}

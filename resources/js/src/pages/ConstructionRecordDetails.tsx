@@ -3,12 +3,14 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import Icon, { type IconName } from "../components/Icon";
 import ProjectBreakdown from "../components/ProjectBreakdown";
+import ProjectEngineers from "../components/ProjectEngineers";
+import { ProjectContracts } from "../components/ProjectBudget";
 import ProjectExpenses from "../components/ProjectExpenses";
 import { usePermission } from "../hooks/usePermission";
-import ProjectSummary from "../components/ProjectSummary";
 import RecordImages from "../components/RecordImages";
 import { WhoCell } from "../components/whoColumn";
 import { currencySign, money } from "../lib/constructionFigures";
+import { dateText, utcTime } from "../lib/dates";
 import AppLoader from "../components/AppLoader";
 import axiosInstance from "../utils/axios";
 import "./construction-record-details.css";
@@ -19,7 +21,7 @@ type DetailTab = {
     label: string;
     icon: IconName;
     fields?: DetailField[];
-    kind?: RelatedKind | "images" | "breakdown" | "expenses";
+    kind?: RelatedKind | "images" | "breakdown" | "expenses" | "contracts" | "engineers";
 };
 type DetailRow = Record<string, unknown>;
 type RelatedDetails = Record<RelatedKind, DetailRow[]>;
@@ -46,15 +48,13 @@ const DETAIL_TABS: Record<string, DetailTab[]> = {
             { key: "district", label: "District", icon: "map" },
             { key: "location", label: "Site location", icon: "mapPin" },
             { key: "status", label: "Status", icon: "flag" },
-        ] },
-        { label: "Breakdown", icon: "layers", kind: "breakdown" },
-        { label: "Expenses", icon: "receipt", kind: "expenses" },
-        { label: "Contract & Team", icon: "briefcase", fields: [
-            { key: "contract_amount", label: "Contract amount", icon: "money" },
-            { key: "currency_code", label: "Currency", icon: "coins" },
             { key: "manager_user_id", label: "Manager user ID", icon: "user" },
             { key: "description", label: "Description", icon: "file" },
         ] },
+        { label: "Breakdown", icon: "layers", kind: "breakdown" },
+        { label: "Engineers", icon: "users", kind: "engineers" },
+        { label: "Expenses", icon: "receipt", kind: "expenses" },
+        { label: "Contracts", icon: "briefcase", kind: "contracts" },
     ],
 };
 
@@ -104,8 +104,7 @@ const displayValue = (key: string, value: unknown): string => {
     if (key === "is_active") return value === true || value === 1 || value === "1" ? "Active" : "Inactive";
     if (key === "currency_code") return currencySign(value);
     if (key.endsWith("_date") || key === "created_at" || key === "updated_at") {
-        const date = new Date(String(value));
-        return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+        return dateText(key.endsWith("_date") ? value : utcTime(String(value))) || String(value);
     }
     if (["contract_amount", "salary_amount"].includes(key) || key === "default_unit_cost") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
     if (["status", "approval_status", "salary_type"].includes(key)) return String(value).replaceAll("_", " ");
@@ -178,6 +177,16 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
 
         return () => { current = false; };
     }, [id, resource, title]);
+
+    // The breakdown can change the project's floors and contract amount.
+    useEffect(() => {
+        if (!breakdownVersion) return;
+        let current = true;
+        axiosInstance.get(`/construction/${resource}/${id}`)
+            .then(response => { if (current && response.data?.data) setRecord(response.data.data); })
+            .catch(() => undefined); // The details already on screen stay.
+        return () => { current = false; };
+    }, [breakdownVersion, id, resource]);
 
     if (!tabs.length) return <section className="construction-record-detail"><div role="alert" className="alert alert-danger">Unknown record type.</div></section>;
 
@@ -252,8 +261,6 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
                         {record.status != null && <span className={`status-pill ${{ success: "", danger: "inactive", warning: "pending", info: "pending" }[statusTone(String(record.status).replaceAll("_", " "))]}`}><i/>{String(record.status).replaceAll("_", " ")}</span>}
                     </section>
 
-                    {resource === "projects" && id && <ProjectSummary key={id} projectId={id} version={breakdownVersion}/>}
-
                     <nav className="construction-record-detail__tabs" aria-label={`${title} details`}>
                         {tabs.map((tab, index) => <button key={tab.label} type="button" className={index === activeTab ? "active" : ""} aria-current={index === activeTab ? "page" : undefined} onClick={() => setActiveTab(index)}>
                             <Icon name={tab.icon} size={15}/>{tab.label}
@@ -262,7 +269,7 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
 
                     <section className="construction-record-detail__card panel">
                         <h3><Icon name={activeDetailTab.icon} size={17}/>{activeDetailTab.label}</h3>
-                        {activeDetailTab.kind === "breakdown" && id ? <ProjectBreakdown projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "expenses" && id ? <ProjectExpenses key={`${id}-${breakdownVersion}`} projectId={id}/> : activeDetailTab.kind === "images" && id ? <RecordImages key={`${resource}-${id}`} resource={resource} recordId={id} onPrimary={url => setRecord(current => current && { ...current, image_url: url })}/> : activeDetailTab.kind
+                        {activeDetailTab.kind === "breakdown" && id ? <ProjectBreakdown projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "engineers" && id ? <ProjectEngineers projectId={id}/> : activeDetailTab.kind === "contracts" && id ? <ProjectContracts projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "expenses" && id ? <ProjectExpenses key={`${id}-${breakdownVersion}`} projectId={id}/> : activeDetailTab.kind === "images" && id ? <RecordImages key={`${resource}-${id}`} resource={resource} recordId={id} onPrimary={url => setRecord(current => current && { ...current, image_url: url })}/> : activeDetailTab.kind
                             ? renderRelatedTab(activeDetailTab)
                             : <dl>
                                 {(activeDetailTab.fields ?? []).map(field => <div key={field.key}>

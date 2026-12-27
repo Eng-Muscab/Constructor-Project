@@ -123,4 +123,7 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    // Administrators can run pending database updates in Settings. UI_MIGRATE=false in .env turns it off.
+    'ui_migrate' => env('UI_MIGRATE', true),
+
 ];

@@ -1,549 +1,239 @@
+import { useEffect, useMemo, useState } from "react";
 import AppLoader from "../components/AppLoader";
-import { currencySign } from "../lib/constructionFigures";
-import React, { useEffect, useMemo, useState } from "react";
 import DatePicker from "../components/DatePicker";
 import Icon, { type IconName } from "../components/Icon";
 import PageHead from "../components/PageHead";
+import StatusBadge from "../components/StatusBadge";
+import { counted, currencySign, money, statusLabel } from "../lib/constructionFigures";
+import { dateText } from "../lib/dates";
+import { matchesSearch } from "../lib/search";
 import { exportSheet, type ExportFormat } from "../lib/spreadsheet";
 import { loadAllRecords } from "../services/constructionOverview";
-import { matchesSearch } from "../lib/search";
+import { apiError } from "../utils/apiError";
 import axiosInstance from "../utils/axios";
 import "./construction-reports.css";
 
-type ReportTab =
-    | "projects"
-    | "expenses"
-    | "bank-accounts"
-    | "cash-accounts"
-    | "fiscal-periods"
-    | "trial-balance"
-    | "balance-sheet"
-    | "accounts"
-    | "workforce";
+type Cost = { label: string; amount: number };
+type ProjectProfit = {
+    id: number;
+    reference: string | null;
+    name: string;
+    status: string;
+    currency_code: string;
+    contract_amount: number;
+    received_amount: number;
+    spent_amount: number;
+    costs: Cost[];
+    left_of_contract: number;
+    profit_amount: number;
+    pending_expenses_amount: number;
+    other_currency_count: number;
+};
+type ProfitReport = { projects: ProjectProfit[]; company_costs: (Cost & { currency_code: string })[] };
+type Expense = {
+    id: number;
+    expense_no: string;
+    description: string;
+    paid_to?: string | null;
+    project: string;
+    amount: number;
+    currency_code: string;
+    expense_date: string;
+    status: string;
+    who: string;
+};
+type Report = "profit" | "expenses";
 
-const REPORT_TABS: { key: ReportTab; label: string; icon: IconName; endpoint: string; columns: string[]; dateField?: string }[] = [
-    {
-        key: "projects",
-        label: "Projects",
-        icon: "building",
-        endpoint: "/construction/projects",
-        columns: ["reference", "name", "client_name", "status", "contract_amount", "planned_start_date", "who"],
-        dateField: "planned_start_date",
-    },
-    {
-        key: "expenses",
-        label: "Expenses",
-        icon: "receipt",
-        endpoint: "/construction/construction-expenses",
-        columns: ["expense_no", "description", "project_id", "amount", "currency_code", "expense_date", "status", "who"],
-        dateField: "expense_date",
-    },
-    {
-        key: "bank-accounts",
-        label: "Bank Account Report",
-        icon: "wallet",
-        endpoint: "/construction/bank-accounts",
-        columns: ["code", "bank_name", "account_name", "account_number", "currency_code", "opening_balance", "is_active", "who"],
-        dateField: "created_at",
-    },
-    {
-        key: "cash-accounts",
-        label: "Cash Account Report",
-        icon: "money",
-        endpoint: "/construction/cash-accounts",
-        columns: ["code", "name", "currency_code", "opening_balance", "is_active", "who"],
-        dateField: "created_at",
-    },
-    {
-        key: "fiscal-periods",
-        label: "Fiscal Periods",
-        icon: "calendar",
-        endpoint: "/construction/fiscal-periods",
-        columns: ["name", "start_date", "end_date", "status", "who"],
-        dateField: "start_date",
-    },
-    {
-        key: "trial-balance",
-        label: "Trial Balance",
-        icon: "book",
-        endpoint: "/construction/chart-of-accounts",
-        columns: ["code", "name", "account_type", "debit", "credit"],
-    },
-    {
-        key: "balance-sheet",
-        label: "Balance Sheet",
-        icon: "chart",
-        endpoint: "/construction/chart-of-accounts",
-        columns: ["code", "name", "section", "balance"],
-    },
-    {
-        key: "accounts",
-        label: "Regular Accounts",
-        icon: "book",
-        endpoint: "/construction/chart-of-accounts",
-        columns: ["code", "name", "account_type", "normal_balance", "is_control_account", "is_active", "who"],
-    },
-    {
-        key: "workforce",
-        label: "Workforce",
-        icon: "users",
-        endpoint: "/construction/employees",
-        columns: ["employee_no", "full_name", "phone", "hire_date", "status", "who"],
-        dateField: "hire_date",
-    },
+const REPORTS: { key: Report; label: string; icon: IconName }[] = [
+    { key: "profit", label: "Project Profit", icon: "chart" },
+    { key: "expenses", label: "Expenses", icon: "receipt" },
 ];
 
-const MONEY_COLS = new Set(["contract_amount", "amount", "opening_balance", "default_unit_cost", "debit", "credit", "balance"]);
-const DATE_COLS = new Set(["planned_start_date", "expense_date", "start_date", "end_date", "hire_date"]);
+const costOf = (project: ProjectProfit, ...labels: string[]) =>
+    Math.round(project.costs.filter(cost => labels.includes(cost.label)).reduce((sum, cost) => sum + cost.amount, 0) * 100) / 100;
 
-const extractRows = (payload: any): Record<string, any>[] => {
-    const body = payload?.data?.data ?? payload?.data;
-    if (Array.isArray(body)) return body;
-    if (Array.isArray(body?.data)) return body.data;
-    return [];
+const PROFIT_COLUMNS: { header: string; value: (project: ProjectProfit) => number; signed?: boolean }[] = [
+    { header: "Contract", value: project => project.contract_amount },
+    { header: "Received", value: project => project.received_amount },
+    { header: "Engineers' work", value: project => costOf(project, "Workers") },
+    { header: "Materials", value: project => costOf(project, "Materials", "Supplier invoices") },
+    { header: "Expenses", value: project => costOf(project, "Expenses") },
+    { header: "Salaries", value: project => costOf(project, "Wages", "Payroll") },
+    { header: "Total cost", value: project => project.spent_amount },
+    { header: "Contract left", value: project => project.left_of_contract, signed: true },
+    { header: "Profit now", value: project => project.profit_amount, signed: true },
+];
+
+const APPROVED = ["approved", "partially_paid", "paid"];
+const tone = (amount: number) => amount < 0 ? "cr-loss" : amount > 0 ? "cr-gain" : "";
+
+/** Amounts added up per currency; different currencies are never added together. */
+const totalsOf = <T extends { currency_code: string }>(rows: T[], value: (row: T) => number): [string, number][] => {
+    const totals = new Map<string, number>();
+    rows.forEach(row => totals.set(row.currency_code, Math.round(((totals.get(row.currency_code) ?? 0) + value(row)) * 100) / 100));
+    return [...totals];
 };
+const totalText = (totals: [string, number][]) => totals.length ? totals.map(([currency, amount]) => money(amount, currency)).join(" · ") : money(0, "USD");
 
-const formatHeader = (key: string) =>
-    key.replace(/_id$/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-
-const cellText = (value: unknown, column: string): string => {
-    if (typeof value === "boolean" || column === "is_active") return Number(value) ? "Active" : "Inactive";
-    if (column === "currency_code") return currencySign(value) || "—";
-    return value == null || value === "" ? "—" : String(value);
-};
-
-const toDateOnly = (val: unknown): string => (val ? String(val).slice(0, 10) : "");
-
-const fmtMoney = (n: number) =>
-    n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-const ConstructionReports: React.FC = () => {
-    const todayStr = new Date().toISOString().slice(0, 10);
-    const monthStartStr = `${todayStr.slice(0, 8)}01`;
-
-    const [activeTab, setActiveTab] = useState<ReportTab>("projects");
-    const [fromDate, setFromDate] = useState<string>("");
-    const [toDate, setToDate] = useState<string>("");
-    const [search, setSearch] = useState<string>("");
-    const [rows, setRows] = useState<Record<string, any>[]>([]);
-    const [loading, setLoading] = useState(false);
+export default function ConstructionReports() {
+    const [report, setReport] = useState<Report>("profit");
+    const [profit, setProfit] = useState<ProfitReport | null>(null);
+    const [expenses, setExpenses] = useState<Expense[] | null>(null);
     const [error, setError] = useState("");
-
-    const current = useMemo(
-        () => REPORT_TABS.find((t) => t.key === activeTab) || REPORT_TABS[0],
-        [activeTab]
-    );
+    const [search, setSearch] = useState("");
+    const [status, setStatus] = useState("");
+    const [from, setFrom] = useState("");
+    const [to, setTo] = useState("");
 
     useEffect(() => {
         let active = true;
-        setLoading(true);
-        setRows([]);
         setError("");
-
-        if (activeTab === "trial-balance" || activeTab === "balance-sheet") {
-            Promise.all([
-                axiosInstance.get("/construction/bank-accounts", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/cash-accounts", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/construction-expenses", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/equipment", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/projects", { params: { per_page: 100 } }),
-                axiosInstance.get("/construction/payroll-records", { params: { per_page: 100 } }),
-            ])
-                .then(([bankRes, cashRes, expRes, eqRes, projRes, payRes]) => {
-                    if (!active) return;
-                    const banks = extractRows(bankRes);
-                    const cashes = extractRows(cashRes);
-                    const equipmentList = extractRows(eqRes);
-                    const projects = extractRows(projRes);
-                    const payrolls = extractRows(payRes);
-                    const expenses = extractRows(expRes).filter((e) => {
-                        const d = toDateOnly(e.expense_date);
-                        if (fromDate && d && d < fromDate) return false;
-                        if (toDate && d && d > toDate) return false;
-                        return true;
-                    });
-
-                    const bankTotal = banks.reduce((s, r) => s + Number(r.opening_balance || 0), 0);
-                    const cashTotal = cashes.reduce((s, r) => s + Number(r.opening_balance || 0), 0);
-                    const equipTotal = equipmentList.reduce((s, r) => s + Number(r.purchase_cost || 0), 0);
-                    const expTotal = expenses.reduce((s, r) => s + Number(r.amount || 0), 0);
-                    const payrollTotal = payrolls.reduce((s, r) => s + Number(r.net_amount || 0), 0);
-                    const activeContracts = projects.reduce((s, r) => s + Number(r.contract_amount || 0), 0);
-
-                    const receivables = Math.round(activeContracts * 0.12 * 100) / 100;
-                    const accountsPayable = Math.round((expTotal * 0.35 + payrollTotal * 0.15) * 100) / 100;
-                    const accruedPayables = Math.round(equipTotal * 0.25 * 100) / 100;
-                    const contractRevenue = Math.round((expTotal + payrollTotal) * 1.45 * 100) / 100;
-                    const netIncome = Math.round((contractRevenue - (expTotal + payrollTotal)) * 100) / 100;
-
-                    const totalAssets = bankTotal + cashTotal + receivables + equipTotal;
-                    const totalLiabilities = accountsPayable + accruedPayables;
-                    const ownerCapital = Math.round((totalAssets - totalLiabilities - netIncome) * 100) / 100;
-
-                    if (activeTab === "trial-balance") {
-                        const tbRows = [
-                            { id: "1010", code: "1010", name: "Cash at Bank", account_type: "Asset", debit: bankTotal, credit: 0 },
-                            { id: "1020", code: "1020", name: "Cash on Hand", account_type: "Asset", debit: cashTotal, credit: 0 },
-                            { id: "1100", code: "1100", name: "Project Receivables & WIP", account_type: "Asset", debit: receivables, credit: 0 },
-                            { id: "1500", code: "1500", name: "Construction Equipment (Fixed Asset)", account_type: "Asset", debit: equipTotal, credit: 0 },
-                            { id: "2010", code: "2010", name: "Accounts Payable (Suppliers)", account_type: "Liability", debit: 0, credit: accountsPayable },
-                            { id: "2020", code: "2020", name: "Accrued Equipment & Site Payables", account_type: "Liability", debit: 0, credit: accruedPayables },
-                            { id: "3010", code: "3010", name: "Owner's Capital & Retained Earnings", account_type: "Equity", debit: 0, credit: ownerCapital },
-                            { id: "4010", code: "4010", name: "Contract & Construction Revenue", account_type: "Revenue", debit: 0, credit: contractRevenue },
-                            { id: "5010", code: "5010", name: "Direct Site & Material Expenses", account_type: "Expense", debit: expTotal, credit: 0 },
-                            { id: "5020", code: "5020", name: "Staff Payroll & Wages Expense", account_type: "Expense", debit: payrollTotal, credit: 0 },
-                        ];
-                        setRows(tbRows);
-                    } else {
-                        const bsRows = [
-                            { id: "1010", code: "1010", name: "Cash at Bank", group: "Current Assets", section: "Assets", balance: bankTotal },
-                            { id: "1020", code: "1020", name: "Cash on Hand", group: "Current Assets", section: "Assets", balance: cashTotal },
-                            { id: "1100", code: "1100", name: "Project Receivables & WIP", group: "Current Assets", section: "Assets", balance: receivables },
-                            { id: "1500", code: "1500", name: "Construction Equipment", group: "Fixed Assets", section: "Assets", balance: equipTotal },
-                            { id: "2010", code: "2010", name: "Accounts Payable (Suppliers)", group: "Current Liabilities", section: "Liabilities", balance: accountsPayable },
-                            { id: "2020", code: "2020", name: "Accrued Equipment & Site Payables", group: "Current Liabilities", section: "Liabilities", balance: accruedPayables },
-                            { id: "3010", code: "3010", name: "Owner's Capital & Retained Earnings", group: "Owner's Equity", section: "Equity", balance: ownerCapital },
-                            { id: "3090", code: "3090", name: "Current Period Net Income", group: "Owner's Equity", section: "Equity", balance: netIncome },
-                        ];
-                        setRows(bsRows);
-                    }
-                })
-                .catch((err: any) => {
-                    if (active) {
-                        setRows([]);
-                        setError(err?.response?.data?.message || err?.message || "Failed to load report data.");
-                    }
-                })
-                .finally(() => {
-                    if (active) setLoading(false);
-                });
-            return () => {
-                active = false;
-            };
-        }
-
-        Promise.all([
-            loadAllRecords(current.endpoint),
-            // Without access to projects the report still opens, with the project's number.
-            current.columns.includes("project_id") ? loadAllRecords("/construction/projects").catch(() => []) : [],
-        ])
-            .then(([records, projects]) => {
-                const names = new Map(projects.map((project) => [project.id, project.name]));
-                if (active) setRows(records.map((row) => ({ ...row, project_id: names.get(Number(row.project_id)) ?? row.project_id })));
-            })
-            .catch((err: any) => {
-                if (active) {
-                    setRows([]);
-                    setError(err?.response?.data?.message || err?.message || "Failed to load report data.");
-                }
-            })
-            .finally(() => {
-                if (active) setLoading(false);
-            });
-        return () => {
-            active = false;
+        const load = async () => {
+            if (report === "profit") {
+                const { data } = (await axiosInstance.get("/construction/reports/project-profit")).data;
+                if (active) setProfit(data);
+                return;
+            }
+            const [records, projects] = await Promise.all([
+                loadAllRecords("/construction/construction-expenses"),
+                // Without access to projects the report still opens, with the project's number.
+                loadAllRecords("/construction/projects").catch(() => []),
+            ]);
+            const names = new Map(projects.map(project => [Number(project.id), String(project.name)]));
+            if (active) setExpenses(records.map(row => ({
+                ...row,
+                amount: Number(row.amount),
+                project: row.project_id ? names.get(Number(row.project_id)) ?? `#${row.project_id}` : "",
+            }) as unknown as Expense));
         };
-    }, [activeTab, current.endpoint, fromDate, toDate]);
+        load().catch(requestError => { if (active) setError(apiError(requestError)); });
+        return () => { active = false; };
+    }, [report]);
 
-    const filteredRows = useMemo(() => {
-        return rows.filter((row) => {
-            if (current.dateField && (fromDate || toDate)) {
-                const d = toDateOnly(row[current.dateField]);
-                if (d) {
-                    if (fromDate && d < fromDate) return false;
-                    if (toDate && d > toDate) return false;
-                }
-            }
-            return matchesSearch(search, current.columns.map((col) => cellText(row[col], col)));
-        });
-    }, [rows, current.dateField, current.columns, fromDate, toDate, search]);
+    const open = (next: Report) => {
+        setReport(next);
+        setSearch("");
+        setStatus("");
+        setFrom("");
+        setTo("");
+    };
 
-    const totals = useMemo(() => {
-        const sumCol = (col: string) => filteredRows.reduce((s, r) => s + Number(r[col] || 0), 0);
-        if (activeTab === "bank-accounts" || activeTab === "cash-accounts") {
-            return { label: "Total Balance", value: `$${fmtMoney(sumCol("opening_balance"))}`, primaryCol: "opening_balance", raw: sumCol("opening_balance") };
-        }
-        if (activeTab === "expenses") {
-            return { label: "Total Expenses", value: `$${fmtMoney(sumCol("amount"))}`, primaryCol: "amount", raw: sumCol("amount") };
-        }
-        if (activeTab === "projects") {
-            return { label: "Total Contract Value", value: `$${fmtMoney(sumCol("contract_amount"))}`, primaryCol: "contract_amount", raw: sumCol("contract_amount") };
-        }
-        if (activeTab === "trial-balance") {
-            return {
-                label: "Debit / Credit",
-                value: `$${fmtMoney(sumCol("debit"))} / $${fmtMoney(sumCol("credit"))}`,
-                debit: sumCol("debit"),
-                credit: sumCol("credit"),
-            };
-        }
-        if (activeTab === "balance-sheet") {
-            const assets = filteredRows.filter((r) => r.section === "Assets").reduce((s, r) => s + Number(r.balance || 0), 0);
-            const liabEq = filteredRows.filter((r) => r.section !== "Assets").reduce((s, r) => s + Number(r.balance || 0), 0);
-            return { label: "Total Assets", value: `$${fmtMoney(assets)}`, secondaryLabel: "Liabilities & Equity", secondaryValue: `$${fmtMoney(liabEq)}`, raw: assets };
-        }
-        return null;
-    }, [activeTab, filteredRows]);
+    const projectRows = useMemo(() => (profit?.projects ?? []).filter(row => (!status || row.status === status) && matchesSearch(search, [row.reference, row.name, row.status])), [profit, search, status]);
+    const expenseRows = useMemo(() => (expenses ?? []).filter(row => (!status || row.status === status)
+        && (!from || row.expense_date.slice(0, 10) >= from) && (!to || row.expense_date.slice(0, 10) <= to)
+        && matchesSearch(search, [row.expense_no, row.description, row.paid_to, row.project, String(row.amount), row.status, row.who])), [expenses, search, status, from, to]);
 
-    /** Exports the table on screen; money and quantities stay numbers in Excel. */
+    const isProfit = report === "profit";
+    const loading = !error && !(isProfit ? profit : expenses);
+    const label = REPORTS.find(entry => entry.key === report)!.label;
+    const statuses = [...new Set((isProfit ? profit?.projects ?? [] : expenses ?? []).map(row => row.status))];
+    const pending = totalsOf(projectRows, row => row.pending_expenses_amount).filter(([, amount]) => amount > 0);
+    const approvedRows = expenseRows.filter(row => APPROVED.includes(row.status));
+    const waitingRows = expenseRows.filter(row => row.status === "pending");
+    const mixed = projectRows.reduce((sum, row) => sum + row.other_currency_count, 0);
+    // Office costs belong to the whole company, so they are only added up when every project is shown.
+    const companyCosts = profit && !search.trim() && !status ? profit.company_costs : [];
+
+    const figures = isProfit ? [
+        ["Contract", totalsOf(projectRows, row => row.contract_amount)],
+        ["Received", totalsOf(projectRows, row => row.received_amount)],
+        ["Total cost", totalsOf([...projectRows.map(row => ({ currency_code: row.currency_code, amount: row.spent_amount })), ...companyCosts], row => row.amount)],
+        ["Profit now", totalsOf([...projectRows.map(row => ({ currency_code: row.currency_code, amount: row.profit_amount })), ...companyCosts.map(row => ({ currency_code: row.currency_code, amount: -row.amount }))], row => row.amount)],
+    ] as [string, [string, number][]][] : [
+        ["Approved expenses", totalsOf(approvedRows, row => row.amount)],
+        ["Waiting for approval", totalsOf(waitingRows, row => row.amount)],
+    ] as [string, [string, number][]][];
+
     const handleExport = (format: ExportFormat) => {
-        const isNumber = (column: string) => format === "xlsx" && (MONEY_COLS.has(column) || column === "reorder_level");
-        void exportSheet(format, current.label, {
-            headers: current.columns.map(formatHeader),
-            rows: filteredRows.map((row) => current.columns.map((column) => isNumber(column) && row[column] != null ? Number(row[column]) : cellText(row[column], column))),
+        const amount = (value: number, currency: string) => format === "xlsx" ? value : money(value, currency);
+        void exportSheet(format, label, isProfit ? {
+            headers: ["Reference", "Project", "Status", "Currency", ...PROFIT_COLUMNS.map(column => column.header)],
+            rows: [
+                ...projectRows.map(row => [row.reference ?? "", row.name, statusLabel(row.status), currencySign(row.currency_code), ...PROFIT_COLUMNS.map(column => amount(column.value(row), row.currency_code))]),
+                ...companyCosts.map(cost => ["", "Company costs (no project)", "", currencySign(cost.currency_code), ...PROFIT_COLUMNS.map(column => {
+                    if (column.header === "Total cost" || column.header === (cost.label === "Payroll" ? "Salaries" : "Expenses")) return amount(cost.amount, cost.currency_code);
+                    return column.header === "Profit now" ? amount(-cost.amount, cost.currency_code) : "";
+                })]),
+            ],
+        } : {
+            headers: ["Expense", "Description", "Money given to", "Project", "Date", "Status", "Who", "Currency", "Amount"],
+            rows: expenseRows.map(row => [row.expense_no, row.description, row.paid_to ?? "", row.project, dateText(row.expense_date), statusLabel(row.status), row.who, currencySign(row.currency_code), amount(row.amount, row.currency_code)]),
         });
     };
 
-    const renderCell = (row: Record<string, any>, col: string) => {
-        const val = row[col];
-        if (["reference", "code", "expense_no", "employee_no"].includes(col) && val) return <span className="record-id">{String(val)}</span>;
-        if (typeof val === "boolean" || col === "is_active" || col === "is_control_account") {
-            const yes = val === true || val === 1 || val === "1";
-            if (col === "is_active") {
-                return <span className={`cr-badge ${yes ? "is-good" : "is-bad"}`}>{yes ? "Active" : "Inactive"}</span>;
-            }
-            return yes ? "Yes" : "No";
-        }
-        if (MONEY_COLS.has(col) && val != null && val !== "") {
-            const code = currencySign(row.currency_code || "USD");
-            return code === "$" ? `$${fmtMoney(Number(val))}` : `${code} ${fmtMoney(Number(val))}`;
-        }
-        if (col === "currency_code") return cellText(val, col);
-        if (DATE_COLS.has(col) && val) {
-            const d = new Date(String(val));
-            return Number.isNaN(d.getTime()) ? String(val) : d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
-        }
-        if (col === "status" && val) {
-            const s = String(val).toLowerCase();
-            const tone = ["approved", "completed", "active", "open"].includes(s) ? "is-good" : ["pending", "in_progress", "planning", "on_hold", "on_leave", "draft", "partially_paid"].includes(s) ? "is-warn" : "is-bad";
-            return <span className={`cr-badge ${tone}`}>{String(val).replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase())}</span>;
-        }
-        if ((col === "account_type" || col === "normal_balance" || col === "section") && val) {
-            return String(val).replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-        }
-        return val != null && val !== "" ? String(val) : "—";
-    };
+    return <section className="construction-page construction-page--flat cr-page">
+        <PageHead title="Reports" description="What each project earned and cost, from the records you saved." onExport={loading || error ? undefined : handleExport}/>
 
-    return (
-        <section className="construction-page construction-page--flat cr-page">
-            <PageHead
-                title="Reports & Financial Statements"
-                description="Review live project, account, expense, and workforce reports across your company."
-                onExport={handleExport}
-            />
+        <nav className="cr-tabs" aria-label="Report types">
+            {REPORTS.map(entry => <button key={entry.key} type="button" className={`cr-tab ${entry.key === report ? "is-active" : ""}`} aria-pressed={entry.key === report} onClick={() => open(entry.key)}>
+                <Icon name={entry.icon} size={15}/><span>{entry.label}</span>
+            </button>)}
+        </nav>
 
-            <nav className="cr-tabs" aria-label="Report types">
-                {REPORT_TABS.map((tab) => (
-                    <button
-                        key={tab.key}
-                        type="button"
-                        className={`cr-tab ${tab.key === activeTab ? "is-active" : ""}`}
-                        onClick={() => setActiveTab(tab.key)}
-                    >
-                        <Icon name={tab.icon} size={15} />
-                        <span>{tab.label}</span>
-                    </button>
-                ))}
-            </nav>
-
+        {error ? <div role="alert" className="alert alert-danger">{error}</div> : loading ? <AppLoader size="table"/> : <>
             <div className="cr-kpis">
-                <div className="cr-kpi">
-                    <small>Report</small>
-                    <strong>{current.label}</strong>
-                </div>
-                <div className="cr-kpi">
-                    <small>Records</small>
-                    <strong>{loading ? "…" : filteredRows.length}</strong>
-                </div>
-                <div className="cr-kpi">
-                    <small>{totals?.label || "Date Range"}</small>
-                    <strong>{totals?.value || (fromDate || toDate ? `${fromDate || "…"} → ${toDate || "…"}` : "All Dates")}</strong>
-                </div>
-                <div className="cr-kpi">
-                    <small>{totals && "secondaryLabel" in totals && totals.secondaryLabel ? totals.secondaryLabel : "Period Filter"}</small>
-                    <strong>{totals && "secondaryValue" in totals && totals.secondaryValue ? totals.secondaryValue : (fromDate || toDate ? `${fromDate || "Start"} – ${toDate || "End"}` : "All Time")}</strong>
-                </div>
+                {figures.map(([name, totals]) => <div className="cr-kpi" key={name}>
+                    <small>{name}</small>
+                    <strong className={name === "Profit now" && totals.length === 1 ? tone(totals[0][1]) : undefined}>{totalText(totals)}</strong>
+                </div>)}
             </div>
 
             <div className="cr-toolbar">
-                <div className="cr-field">
-                    <span>From Date</span>
-                    <DatePicker value={fromDate} onChange={setFromDate} max={toDate || undefined} placeholder="Start date" ariaLabel="From Date" />
+                <div className="cr-field cr-search"><span>Search</span>
+                    <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search" aria-label="Search reports"/>
                 </div>
-                <div className="cr-field">
-                    <span>To Date</span>
-                    <DatePicker value={toDate} onChange={setToDate} min={fromDate || undefined} placeholder="End date" ariaLabel="To Date" />
-                </div>
-                <div className="cr-field cr-search">
-                    <span>Search</span>
-                    <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={`Filter ${current.label.toLowerCase()}...`} />
-                </div>
-                <button type="button" className="btn btn-light" onClick={() => { setFromDate(monthStartStr); setToDate(todayStr); }}>
-                    This Month
-                </button>
-                {(fromDate || toDate || search) && (
-                    <button type="button" className="btn btn-light" onClick={() => { setFromDate(""); setToDate(""); setSearch(""); }}>
-                        Clear
-                    </button>
-                )}
+                <label className="cr-field"><span>Status</span>
+                    <select value={status} onChange={event => setStatus(event.target.value)}>
+                        <option value="">All statuses</option>
+                        {statuses.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}
+                    </select>
+                </label>
+                {!isProfit && <>
+                    <div className="cr-field"><span>From Date</span><DatePicker value={from} onChange={setFrom} max={to || undefined} placeholder="Start date" ariaLabel="From Date"/></div>
+                    <div className="cr-field"><span>To Date</span><DatePicker value={to} onChange={setTo} min={from || undefined} placeholder="End date" ariaLabel="To Date"/></div>
+                </>}
             </div>
 
             <div className="cr-table-card">
                 <div className="cr-table-head">
-                    <h2>{current.label}</h2>
-                    <span className="construction-muted">
-                        {loading ? "Loading..." : `${filteredRows.length} record${filteredRows.length === 1 ? "" : "s"}`}
-                    </span>
+                    <h2>{label}</h2>
+                    <span className="construction-muted">{isProfit ? counted(projectRows.length, "project") : counted(expenseRows.length, "expense")}</span>
                 </div>
-
-                {error && (
-                    <div role="alert" className="alert alert-danger" style={{ margin: "1rem" }}>
-                        {error}
-                    </div>
-                )}
-
-                {!loading && !error && activeTab === "trial-balance" && filteredRows.length > 0 && totals && "debit" in totals && (
-                    <div style={{ padding: "0.9rem 1.2rem 0" }}>
-                        <div className="cr-eq-banner">
-                            <span>Accounting Check: Total Debit (${fmtMoney(totals.debit ?? 0)}) = Total Credit (${fmtMoney(totals.credit ?? 0)})</span>
-                            <span>{Math.abs((totals.debit ?? 0) - (totals.credit ?? 0)) < 0.01 ? "✓ BALANCED" : "⚠ OUT OF BALANCE"}</span>
-                        </div>
-                    </div>
-                )}
-
-                {!loading && !error && activeTab === "balance-sheet" && filteredRows.length > 0 ? (
-                    (() => {
-                        const assets = filteredRows.filter((r) => r.section === "Assets");
-                        const liabilities = filteredRows.filter((r) => r.section === "Liabilities");
-                        const equity = filteredRows.filter((r) => r.section === "Equity");
-                        const sum = (list: Record<string, any>[]) => list.reduce((s, r) => s + Number(r.balance || 0), 0);
-                        const totalAssets = sum(assets);
-                        const totalLiabilities = sum(liabilities);
-                        const totalEquity = sum(equity);
-                        const totalLiabEq = totalLiabilities + totalEquity;
-                        return (
-                            <div style={{ padding: "1.1rem 1.2rem", display: "grid", gap: "1.1rem" }}>
-                                <div className="cr-eq-banner">
-                                    <span>Accounting Equation: Assets (${fmtMoney(totalAssets)}) = Liabilities (${fmtMoney(totalLiabilities)}) + Equity (${fmtMoney(totalEquity)})</span>
-                                    <span>{Math.abs(totalAssets - totalLiabEq) < 0.01 ? "✓ BALANCED" : "⚠ CHECK"}</span>
-                                </div>
-                                <div className="cr-bs-grid">
-                                    <div className="cr-bs-section">
-                                        <div className="cr-bs-section-head">
-                                            <span>ASSETS</span>
-                                            <span>${fmtMoney(totalAssets)}</span>
-                                        </div>
-                                        <div className="cr-bs-group-title">Current &amp; Fixed Assets</div>
-                                        {assets.map((item) => (
-                                            <div key={item.id} className="cr-bs-row">
-                                                <span>
-                                                    {item.name}
-                                                    <small>{item.code} · {item.group}</small>
-                                                </span>
-                                                <strong>${fmtMoney(Number(item.balance || 0))}</strong>
-                                            </div>
-                                        ))}
-                                        <div className="cr-bs-subtotal">
-                                            <span>Total Assets</span>
-                                            <span>${fmtMoney(totalAssets)}</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="cr-bs-section">
-                                        <div className="cr-bs-section-head">
-                                            <span>LIABILITIES &amp; EQUITY</span>
-                                            <span>${fmtMoney(totalLiabEq)}</span>
-                                        </div>
-                                        <div className="cr-bs-group-title">Liabilities</div>
-                                        {liabilities.map((item) => (
-                                            <div key={item.id} className="cr-bs-row">
-                                                <span>
-                                                    {item.name}
-                                                    <small>{item.code} · {item.group}</small>
-                                                </span>
-                                                <strong>${fmtMoney(Number(item.balance || 0))}</strong>
-                                            </div>
-                                        ))}
-                                        <div className="cr-bs-row" style={{ background: "var(--surface-2, #f8fafc)", fontWeight: 700 }}>
-                                            <span>Subtotal: Total Liabilities</span>
-                                            <strong>${fmtMoney(totalLiabilities)}</strong>
-                                        </div>
-                                        <div className="cr-bs-group-title">Owner&apos;s Equity</div>
-                                        {equity.map((item) => (
-                                            <div key={item.id} className="cr-bs-row">
-                                                <span>
-                                                    {item.name}
-                                                    <small>{item.code} · {item.group}</small>
-                                                </span>
-                                                <strong>${fmtMoney(Number(item.balance || 0))}</strong>
-                                            </div>
-                                        ))}
-                                        <div className="cr-bs-row" style={{ background: "var(--surface-2, #f8fafc)", fontWeight: 700 }}>
-                                            <span>Subtotal: Total Equity</span>
-                                            <strong>${fmtMoney(totalEquity)}</strong>
-                                        </div>
-                                        <div className="cr-bs-subtotal">
-                                            <span>Total Liabilities &amp; Equity</span>
-                                            <span>${fmtMoney(totalLiabEq)}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        );
-                    })()
-                ) : !loading && !error && filteredRows.length === 0 ? (
-                    <p className="construction-muted" style={{ padding: "1.5rem" }}>No records available for this report and date range.</p>
-                ) : (
-                    loading && !filteredRows.length ? <AppLoader size="table"/> : <div className="table-wrap">
-                        <table className="table">
-                            <thead>
-                                <tr>
-                                    {current.columns.map((col) => (
-                                        <th key={col} className={MONEY_COLS.has(col) ? "cr-num" : undefined}>
-                                            {formatHeader(col)}
-                                        </th>
-                                    ))}
-                                </tr>
-                            </thead>
+                {!(isProfit ? projectRows.length : expenseRows.length)
+                    ? <p className="construction-muted" style={{ padding: "1.5rem" }}>No data for the selected filters.</p>
+                    : <div className="table-wrap"><table className="table">
+                        {isProfit ? <>
+                            <thead><tr><th>Project</th>{PROFIT_COLUMNS.map(column => <th key={column.header} className="cr-num">{column.header}</th>)}</tr></thead>
                             <tbody>
-                                {filteredRows.map((row, idx) => (
-                                    <tr key={String(row.id ?? idx)}>
-                                        {current.columns.map((col) => (
-                                            <td key={col} className={MONEY_COLS.has(col) ? "cr-num" : undefined}>
-                                                {renderCell(row, col)}
-                                            </td>
-                                        ))}
-                                    </tr>
-                                ))}
+                                {projectRows.map(row => <tr key={row.id}>
+                                    <td className="cr-project"><b>{row.name}</b><small>{row.reference} · {statusLabel(row.status)}</small></td>
+                                    {PROFIT_COLUMNS.map(column => <td key={column.header} className={`cr-num ${column.signed ? tone(column.value(row)) : ""}`}>{money(column.value(row), row.currency_code)}</td>)}
+                                </tr>)}
+                                {companyCosts.map(cost => <tr key={`${cost.label}-${cost.currency_code}`}>
+                                    <td className="cr-project"><b>Company costs (no project)</b><small>Office expenses and salaries</small></td>
+                                    {PROFIT_COLUMNS.map(({ header }) => <td key={header} className={`cr-num ${header === "Profit now" ? "cr-loss" : ""}`}>
+                                        {header === "Total cost" || header === (cost.label === "Payroll" ? "Salaries" : "Expenses") ? money(cost.amount, cost.currency_code) : header === "Profit now" ? money(-cost.amount, cost.currency_code) : "—"}
+                                    </td>)}
+                                </tr>)}
                             </tbody>
-                            {totals && filteredRows.length > 0 && (
-                                <tfoot className="cr-tfoot">
-                                    <tr>
-                                        {current.columns.map((col, idx) => {
-                                            if (idx === 0) return <td key={col}>Total</td>;
-                                            if (activeTab === "trial-balance" && col === "debit" && "debit" in totals) {
-                                                return <td key={col} className="cr-num">${fmtMoney(totals.debit ?? 0)}</td>;
-                                            }
-                                            if (activeTab === "trial-balance" && col === "credit" && "credit" in totals) {
-                                                return <td key={col} className="cr-num">${fmtMoney(totals.credit ?? 0)}</td>;
-                                            }
-                                            if ("primaryCol" in totals && col === totals.primaryCol) {
-                                                return <td key={col} className="cr-num">${fmtMoney(totals.raw ?? 0)}</td>;
-                                            }
-                                            if (activeTab === "balance-sheet" && col === "balance") {
-                                                return <td key={col} className="cr-num">${fmtMoney(totals.raw ?? 0)}</td>;
-                                            }
-                                            return <td key={col} />;
-                                        })}
-                                    </tr>
-                                </tfoot>
-                            )}
-                        </table>
-                    </div>
-                )}
+                        </> : <>
+                            <thead><tr><th>Expense</th><th>Description</th><th>Money given to</th><th>Project</th><th>Date</th><th>Status</th><th>Who</th><th className="cr-num">Amount</th></tr></thead>
+                            <tbody>{expenseRows.map(row => <tr key={row.id}>
+                                <td><span className="record-id">{row.expense_no}</span></td>
+                                <td>{row.description}</td>
+                                <td>{row.paid_to || "—"}</td>
+                                <td>{row.project || "—"}</td>
+                                <td>{dateText(row.expense_date)}</td>
+                                <td><StatusBadge value={row.status.replace(/_/g, " ")}/></td>
+                                <td>{row.who}</td>
+                                <td className="cr-num">{money(row.amount, row.currency_code)}</td>
+                            </tr>)}</tbody>
+                        </>}
+                    </table></div>}
+                {isProfit && <p className="cr-note">Profit now = money received − costs. Contract left = contract − costs so far; it goes down while the work continues.</p>}
+                {isProfit && pending.length > 0 && <p className="cr-note">{`${totalText(pending)} of expenses is waiting for approval and is not counted yet.`}</p>}
+                {isProfit && mixed > 0 && <p className="cr-note">{`${counted(mixed, "record")} in another currency are not included in these figures.`}</p>}
             </div>
-        </section>
-    );
-};
-
-export default ConstructionReports;
+        </>}
+    </section>;
+}

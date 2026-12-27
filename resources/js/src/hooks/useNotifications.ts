@@ -125,16 +125,6 @@ async function loadNotifications(): Promise<Omit<ErpNotification, "unread">[]> {
         }
     }
 
-    built.push({
-        id: "erp-system-ready",
-        title: "Construction ERP & Audit Active",
-        detail: "Financial reports, project deadlines, and inventory logs are synced.",
-        category: "operations",
-        severity: "info",
-        time: "Today",
-        link: "/construction/reports",
-    });
-
     return built;
 }
 

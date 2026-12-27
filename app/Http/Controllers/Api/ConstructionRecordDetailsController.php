@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ReadsRecordImages;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Traits\ApiResponseTrait;
+use App\Support\CancelledPayments;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -96,7 +97,7 @@ class ConstructionRecordDetailsController extends Controller
     private function payments(string $resource, int $id, int $companyId): array
     {
         if ($resource === 'employees') {
-            $weekly = DB::table('weekly_salary_payments')
+            $weekly = CancelledPayments::leaveOut(DB::table('weekly_salary_payments'), 'weekly_salary_payments.payment_id')
                 ->join('payments', 'payments.id', '=', 'weekly_salary_payments.payment_id')
                 ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
                 ->leftJoin('users', 'users.id', '=', 'weekly_salary_payments.paid_by')
@@ -106,7 +107,7 @@ class ConstructionRecordDetailsController extends Controller
                 ->addSelect('payments.payment_no', 'payments.payment_date', 'weekly_salary_payments.amount', 'payment_methods.name as payment_method', 'payments.reference', 'payments.status', 'users.name as who')
                 ->get();
 
-            return DB::table('payroll_payments')
+            return CancelledPayments::leaveOut(DB::table('payroll_payments'), 'payroll_payments.payment_id')
                 ->join('payroll_records', 'payroll_records.id', '=', 'payroll_payments.payroll_record_id')
                 ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
                 ->leftJoin('payments', 'payments.id', '=', 'payroll_payments.payment_id')
@@ -134,7 +135,7 @@ class ConstructionRecordDetailsController extends Controller
             return [];
         }
 
-        $query = DB::table('payments')->leftJoin('users', 'users.id', '=', 'payments.created_by')->where('payments.company_id', $companyId);
+        $query = DB::table('payments')->leftJoin('users', 'users.id', '=', 'payments.created_by')->where('payments.company_id', $companyId)->where('payments.status', '!=', CancelledPayments::STATUS);
 
         if ($resource === 'suppliers') {
             $query->where('payments.supplier_id', $id);

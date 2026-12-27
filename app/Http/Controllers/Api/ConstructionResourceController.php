@@ -5,6 +5,8 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Support\DeletedRecords;
+use App\Support\LocalTime;
+use App\Support\ProjectBudget;
 use App\Support\TableSearch;
 use App\Support\WaafiSettings;
 use App\Support\WorkWeek;
@@ -111,7 +113,8 @@ class ConstructionResourceController extends Controller
         $data = $this->fillBlanks($definition['table'], $this->prepare($resource, $data));
         $now = now();
 
-        $id = DB::transaction(function () use ($definition, $data, $companyId, $request, $now) {
+        // An expense may not make its section use more than its limit.
+        $id = ProjectBudget::guard($resource === 'construction-expenses' ? $data['project_id'] ?? null : null, function () use ($definition, $data, $companyId, $request, $now) {
             $data['company_id'] = $companyId;
             if ($code = $definition['code'] ?? null) {
                 $data[$code['column']] = $this->nextCode($companyId, $definition['table'], $code['column'], $code['prefix'], $code['separator'] ?? '-');
@@ -146,7 +149,11 @@ class ConstructionResourceController extends Controller
 
         abort_if($data === [], 422, 'No editable fields were provided.');
 
-        $record = DB::transaction(function () use ($resource, $definition, $data, $companyId, $request, $id) {
+        $projectId = $resource === 'construction-expenses'
+            ? (array_key_exists('project_id', $data) ? $data['project_id'] : DB::table('construction_expenses')->where('company_id', $companyId)->where('id', $id)->value('project_id'))
+            : null;
+
+        $record = ProjectBudget::guard($projectId, function () use ($resource, $definition, $data, $companyId, $request, $id) {
             $query = DB::table($definition['table'])
                 ->where('company_id', $companyId)
                 ->where('id', $id)
@@ -267,7 +274,7 @@ class ConstructionResourceController extends Controller
                 $name === 'status' => $found['words'][] = $column,
                 $name === 'is_active' => $found['words'][] = "IF({$column}, 'active', 'inactive')",
                 $name === 'method_type' => $found['text'][] = "CASE {$column} WHEN 'bank' THEN 'bank transfer' WHEN 'mobile' THEN 'mobile money' ELSE {$column} END",
-                $type === 'date' => $found['dates'][] = $column,
+                in_array($type, ['date', 'datetime'], true) => $found['dates'][] = $column,
                 $type === 'decimal' => $found['amounts'][] = $column,
                 in_array($type, ['varchar', 'char', 'text'], true) && ! str_ends_with($name, '_url') => $found['text'][] = $column,
                 default => null,
@@ -308,6 +315,11 @@ class ConstructionResourceController extends Controller
             $rows->each(fn ($row) => $row->balance = round((float) $row->amount - (float) ($paid[$row->id] ?? 0), 2));
         }
 
+        if ($table === 'materials') {
+            $categories = DB::table('material_categories')->whereIn('id', $rows->pluck('material_category_id'))->pluck('name', 'id');
+            $rows->each(fn ($row) => $row->category = $categories[$row->material_category_id] ?? null);
+        }
+
         // The customer is the one the project belongs to.
         if ($table === 'revenues') {
             $customers = DB::table('projects')->whereIn('id', $rows->pluck('project_id'))->pluck('client_name', 'id');
@@ -324,16 +336,30 @@ class ConstructionResourceController extends Controller
     /** Turns validated input into column values. $old is empty when creating. */
     private function prepare(string $resource, array $data, array $old = []): array
     {
+        foreach (LocalTime::FIELDS as $field) {
+            if (isset($data[$field])) {
+                $data[$field] = LocalTime::from($data[$field], $old[$field] ?? null);
+            }
+        }
+
         if ($resource === 'construction-expenses') {
             return $this->prepareExpense($data, $old);
         }
 
+        if ($resource === 'materials') {
+            return $this->prepareMaterial($data, $old);
+        }
+
         if ($resource === 'revenues') {
             if ($old === []) {
-                $data['revenue_date'] ??= now()->toDateString();
+                $data['revenue_date'] ??= LocalTime::now();
             }
 
             return $this->withCurrency($data, $old, $data['project_id'] ?? $old['project_id']);
+        }
+
+        if ($resource === 'projects' && $old !== []) {
+            $this->keepContractAdditions($data, (int) $old['id']);
         }
 
         if ($resource === 'projects' && array_key_exists('customer_id', $data)) {
@@ -346,15 +372,51 @@ class ConstructionResourceController extends Controller
                 unset($data['full_name']);
             }
             if ($old === []) {
-                $data['hire_date'] ??= now()->toDateString();
+                $data['hire_date'] ??= LocalTime::now();
             }
         }
 
         if ($resource === 'customers' && $old === []) {
-            $data['register_date'] ??= now()->toDateString();
+            $data['register_date'] ??= LocalTime::now();
         }
 
         return $data;
+    }
+
+    /** Every material is in the list once, so what the projects used of it can be added up. */
+    private function prepareMaterial(array $data, array $old): array
+    {
+        $companyId = $this->companyId(request());
+        $clean = fn (?string $text) => trim(preg_replace('/\s+/u', ' ', (string) $text));
+        if (isset($data['name'])) {
+            $data['name'] = $clean($data['name']);
+            if (DB::table('materials')->where('company_id', $companyId)->where('name', $data['name'])->whereNull('deleted_at')->where('id', '!=', $old['id'] ?? 0)->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['name' => "\"{$data['name']}\" is already in the materials list."]);
+            }
+        }
+        if (array_key_exists('category', $data)) {
+            $name = $clean($data['category']);
+            unset($data['category']);
+            $data['material_category_id'] = $name === '' ? null : DB::transaction(function () use ($companyId, $name) {
+                $categories = DB::table('material_categories')->where('company_id', $companyId);
+
+                return (clone $categories)->where('name', $name)->whereNull('deleted_at')->value('id')
+                    ?? DB::table('material_categories')->insertGetId(['company_id' => $companyId, 'name' => $name,
+                        'code' => $this->nextCode($companyId, 'material_categories', 'code', 'MC', ''), 'created_at' => now(), 'updated_at' => now()]);
+            });
+        }
+
+        return $data;
+    }
+
+    /** The project holds the total contract and floors, so they cannot go below what the customer added later. */
+    private function keepContractAdditions(array $data, int $projectId): void
+    {
+        $added = DB::table('project_contract_additions')->where('project_id', $projectId)->selectRaw('COALESCE(SUM(amount), 0) as amount, COALESCE(SUM(floors_added), 0) as floors')->first();
+        abort_if(array_key_exists('contract_amount', $data) && (float) $data['contract_amount'] < (float) $added->amount, 422,
+            'The contract amount is the total, so it cannot be less than what was added to the contract later (' . number_format((float) $added->amount, 2) . ').');
+        abort_if($added->floors > 0 && array_key_exists('floors', $data) && (int) $data['floors'] <= $added->floors, 422,
+            "The number of floors is the total, so it must be more than the {$added->floors} floors added later.");
     }
 
     /** An optional field left blank gets the column's default when the column cannot hold null (e.g. contract amount 0). */
@@ -384,6 +446,21 @@ class ConstructionResourceController extends Controller
             );
         } elseif ($old !== [] && (int) $projectId !== (int) $old['project_id']) {
             $data['project_section_id'] = null;
+        }
+
+        // An expense of the company itself is charged now; nobody chooses or changes its date.
+        if (! $projectId) {
+            unset($data['expense_date']);
+        }
+        if ($old === []) {
+            $data['expense_date'] ??= LocalTime::now();
+        }
+
+        // Only the Other Expenses section takes expenses without a type.
+        $current = $data + $old;
+        if (empty($current['expense_category_id'])
+            && DB::table('project_sections')->where('id', $current['project_section_id'] ?? null)->value('code') !== 'other') {
+            throw \Illuminate\Validation\ValidationException::withMessages(['expense_category_id' => 'Choose the expense category.']);
         }
 
         $data = $this->withCurrency($data, $old, $projectId);

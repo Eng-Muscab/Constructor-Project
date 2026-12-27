@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
+use App\Support\CancelledPayments;
 use App\Support\TableSearch;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Query\Builder;
@@ -12,12 +13,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 
-/** All money that came in (revenues) and went out (salaries, expenses, supplier invoices) in one list. */
+/** All money that came in (revenues) and went out (salaries, expenses, engineers, materials, supplier invoices) in one list. */
 class TransactionController extends Controller
 {
     use ApiResponseTrait, WorksOnProjects;
 
-    private const TYPES = ['revenue', 'salary', 'expense', 'supplier', 'other'];
+    private const TYPES = ['revenue', 'salary', 'expense', 'engineer', 'material', 'supplier', 'other'];
 
     public function index(Request $request)
     {
@@ -25,6 +26,7 @@ class TransactionController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:100'],
             'direction' => ['nullable', 'in:in,out'],
+            'status' => ['nullable', 'in:cancelled'],
             'type' => ['nullable', 'in:' . implode(',', self::TYPES)],
             'payment_method_id' => ['nullable', 'integer'],
             'user_id' => ['nullable', 'integer'],
@@ -34,7 +36,9 @@ class TransactionController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
 
-        $all = fn () => DB::query()->fromSub($this->moneyIn($companyId)->unionAll($this->moneyOut($companyId)), 'transactions');
+        // Cancelled payments are only seen on their own, never added to the others.
+        $cancelled = isset($filters['status']);
+        $all = fn () => DB::query()->fromSub($cancelled ? $this->moneyOut($companyId, CancelledPayments::STATUS) : $this->moneyIn($companyId)->unionAll($this->moneyOut($companyId)), 'transactions');
         $matching = fn () => $all()
             ->when($filters['direction'] ?? null, fn ($query, $value) => $query->where('direction', $value))
             ->when($filters['type'] ?? null, fn ($query, $value) => $query->where('type', $value))
@@ -48,15 +52,22 @@ class TransactionController extends Controller
                 'amounts' => ['amount'],
             ]));
         $dated = fn () => $matching()
-            ->when($filters['month'] ?? null, fn ($query, $value) => $query->whereBetween('date', [$value . '-01', Carbon::createFromFormat('!Y-m', $value)->endOfMonth()->toDateString()]))
-            ->when($filters['date_from'] ?? null, fn ($query, $value) => $query->where('date', '>=', $value))
-            ->when($filters['date_to'] ?? null, fn ($query, $value) => $query->where('date', '<=', $value));
+            ->when($filters['month'] ?? null, fn ($query, $value) => $query->where('date', '>=', $value . '-01')->where('date', '<', Carbon::createFromFormat('!Y-m', $value)->addMonth()->toDateString()))
+            ->when($filters['date_from'] ?? null, fn ($query, $value) => $query->whereDate('date', '>=', $value))
+            ->when($filters['date_to'] ?? null, fn ($query, $value) => $query->whereDate('date', '<=', $value));
 
         $page = $dated()->orderByDesc('date')->orderByDesc('created_at')->orderByDesc('id')->paginate((int) ($filters['per_page'] ?? 10));
         $names = DB::table('users')->whereIn('id', $page->getCollection()->pluck('user_id'))->pluck('name', 'id');
+        $cancels = $cancelled ? DB::table('payments')->leftJoin('users', 'users.id', '=', 'payments.cancelled_by')->whereIn('payments.id', $page->getCollection()->pluck('id'))
+            ->get(['payments.id', 'payments.cancel_reason', 'payments.cancelled_at', 'users.name'])->keyBy('id') : collect();
         $methods = DB::table('payment_methods')->where('company_id', $companyId)->orderBy('name')->pluck('name', 'id');
         $page->getCollection()->transform(fn ($row) => [
             'id' => "{$row->direction}-{$row->id}",
+            // Money in is a revenue record; only a payment can be cancelled.
+            'payment_id' => $row->direction === 'out' ? $row->id : null,
+            'cancel_reason' => $cancels->get($row->id)?->cancel_reason,
+            'cancelled_by' => $cancels->get($row->id)?->name,
+            'cancelled_at' => ($at = $cancels->get($row->id)?->cancelled_at) ? Carbon::parse($at)->toIso8601String() : null,
             'direction' => $row->direction,
             'type' => $row->type,
             'number' => $row->number,
@@ -107,21 +118,29 @@ class TransactionController extends Controller
                     AND logs.auditable_id = revenues.id AND logs.event = 'created' ORDER BY logs.id LIMIT 1) as user_id");
     }
 
-    private function moneyOut(int $companyId): Builder
+    private function moneyOut(int $companyId, string $status = 'posted'): Builder
     {
         $target = '(SELECT MIN(target.target_type) FROM payment_allocations target WHERE target.payment_id = payments.id)';
         $employee = "TRIM(CONCAT(employees.first_name, ' ', employees.last_name))";
 
         return DB::table('payments')
             ->leftJoin('suppliers', 'suppliers.id', '=', 'payments.supplier_id')
-            ->where('payments.company_id', $companyId)->where('payments.status', 'posted')
+            ->where('payments.company_id', $companyId)->where('payments.status', $status)
             ->selectRaw("payments.id, 'out' as direction,
-                CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END as type,
+                CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'project_work' THEN 'engineer' WHEN 'material_invoice' THEN 'material' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END as type,
                 payments.payment_no as number, payments.reference,
                 COALESCE(suppliers.name,
                     (SELECT GROUP_CONCAT({$employee} ORDER BY employees.first_name SEPARATOR ', ') FROM weekly_salary_payments weekly JOIN employees ON employees.id = weekly.employee_id WHERE weekly.payment_id = payments.id),
                     (SELECT GROUP_CONCAT({$employee} ORDER BY employees.first_name SEPARATOR ', ') FROM payroll_payments monthly JOIN payroll_records records ON records.id = monthly.payroll_record_id JOIN employees ON employees.id = records.employee_id WHERE monthly.payment_id = payments.id),
-                    (SELECT CONCAT(expenses.expense_no, ' — ', expenses.description) FROM payment_allocations paid JOIN construction_expenses expenses ON expenses.id = paid.target_id WHERE paid.payment_id = payments.id AND paid.target_type = 'construction_expense' LIMIT 1)
+                    (SELECT CONCAT(expenses.expense_no, ' — ', expenses.description) FROM payment_allocations paid JOIN construction_expenses expenses ON expenses.id = paid.target_id WHERE paid.payment_id = payments.id AND paid.target_type = 'construction_expense' LIMIT 1),
+                (SELECT CONCAT_WS(' — ', work.worker_name, projects.name, CONCAT_WS(', ', part.name, floor.name)) FROM payment_allocations paid JOIN project_items work ON work.id = paid.target_id
+                    JOIN project_items floor ON floor.id = work.parent_id JOIN project_items part ON part.id = floor.parent_id
+                    JOIN project_sections sections ON sections.id = work.project_section_id JOIN projects ON projects.id = sections.project_id
+                    WHERE paid.payment_id = payments.id AND paid.target_type = 'project_work' LIMIT 1),
+                (SELECT CONCAT('Invoice ', invoices.invoice_no, ' — ', projects.name) FROM payment_allocations paid JOIN project_material_invoices invoices ON invoices.id = paid.target_id
+                    JOIN project_items part ON part.id = invoices.part_id
+                    JOIN project_sections sections ON sections.id = part.project_section_id JOIN projects ON projects.id = sections.project_id
+                    WHERE paid.payment_id = payments.id AND paid.target_type = 'material_invoice' LIMIT 1)
                 ) as details,
                 payments.payment_date as date, payments.created_at, payments.amount, payments.currency_code, payments.payment_method_id, payments.payment_method as method, payments.created_by as user_id");
     }

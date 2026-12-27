@@ -46,7 +46,7 @@ class ProfileController extends Controller
             'name' => 'required|string|max:255',
             'email' => 'prohibited',
             'username' => 'prohibited',
-            'phone' => 'nullable|string|max:20',
+            'phone' => 'nullable|string|max:20|phone',
             'address' => 'nullable|string|max:500',
         ]);
         $user->update($validated);

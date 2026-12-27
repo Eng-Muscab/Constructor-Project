@@ -137,7 +137,7 @@ const PayrollPage: React.FC = () => {
     const [chargeOpen, setChargeOpen] = useState(false);
     const [chargeMode, setChargeMode] = useState<"single" | "all">("single");
     const [chargeWhen, setChargeWhen] = useState({ month: "", year: "", charged_at: "" });
-    const [singleForm, setSingleForm] = useState({ employee_id: "", basic_amount: "", allowances: "0", deductions: "0" });
+    const [singleForm, setSingleForm] = useState({ employee_id: "", basic_amount: "", allowances: "", deductions: "" });
     const [allBulkItems, setAllBulkItems] = useState<BulkItem[]>([]);
     const [bulkItems, setBulkItems] = useState<BulkItem[]>([]);
 
@@ -165,7 +165,7 @@ const PayrollPage: React.FC = () => {
                 setEmployees(list);
                 setAllBulkItems(list.filter(e => e.status === "active").map(e => ({
                     employee_id: e.id, label: `${e.employee_no} — ${e.first_name} ${e.last_name}`.trim(), salary_type: salaryTypeLabel(e.salary_type),
-                    salary: savedSalary(e), basic_amount: savedSalary(e), allowances: "0", deductions: "0",
+                    salary: savedSalary(e), basic_amount: savedSalary(e), allowances: "", deductions: "",
                 })));
             }
             if (methodRes.status === "fulfilled") {
@@ -208,8 +208,8 @@ const PayrollPage: React.FC = () => {
         const today = new Date();
         setChargeWhen({ month: String(today.getMonth() + 1), year: String(today.getFullYear()), charged_at: nowLocal() });
         setChargeMode("single");
-        setSingleForm({ employee_id: "", basic_amount: "", allowances: "0", deductions: "0" });
-        setBulkItems(allBulkItems.map(item => ({ ...item, basic_amount: item.salary, allowances: "0", deductions: "0" })));
+        setSingleForm({ employee_id: "", basic_amount: "", allowances: "", deductions: "" });
+        setBulkItems(allBulkItems.map(item => ({ ...item, basic_amount: item.salary, allowances: "", deductions: "" })));
         setChargeOpen(true);
     };
 
@@ -268,7 +268,8 @@ const PayrollPage: React.FC = () => {
         const target = payCharge ?? (payMode === "single" ? charges.find(charge => charge.id === payChargeId) ?? null : null);
         if (!payCharge && payMode === "single" && !target) return void toast.error("Choose an unpaid charge to pay.");
         if (!target && !payPeriodId) return void toast.error("Choose a month with unpaid salaries.");
-        const payload: Record<string, unknown> = { payment_date: todayIso(), payment_method_id: Number(payForm.payment_method_id), reference: payForm.reference.trim() || null };
+        if (target?.status === "draft" && !hasPermission("approve payroll")) return void toast.error("This salary must be approved first. Ask someone who can approve payroll.");
+        const payload: Record<string, unknown> = { payment_date: nowLocal(), payment_method_id: Number(payForm.payment_method_id), reference: payForm.reference.trim() || null };
         if (target) {
             const amount = Number(payForm.amount);
             if (!(amount > 0)) return void toast.error("Enter the amount to pay.");
@@ -406,15 +407,15 @@ const PayrollPage: React.FC = () => {
                                 }}/>
                             </label>
                             <label className="field"><span>Basic Salary *</span>
-                                <input type="number" step="0.01" min="0" required value={singleForm.basic_amount} placeholder={singleEmployee && !singleSalary ? "No salary saved — enter it" : "0.00"}
+                                <input type="number" step="0.01" min="0.01" required value={singleForm.basic_amount} placeholder={singleEmployee && !singleSalary ? "No salary saved — enter it" : "0.00"}
                                     readOnly={Boolean(singleSalary)} title={singleSalary ? "The employee's saved salary" : undefined}
                                     onChange={e => setSingleForm({ ...singleForm, basic_amount: e.target.value })}/>
                             </label>
                             <label className="field"><span>Allowances</span>
-                                <input type="number" step="0.01" min="0" value={singleForm.allowances} onChange={e => setSingleForm({ ...singleForm, allowances: e.target.value })} placeholder="0.00"/>
+                                <input type="number" step="0.01" min="0.01" value={singleForm.allowances} onChange={e => setSingleForm({ ...singleForm, allowances: e.target.value })} placeholder="0.00"/>
                             </label>
                             <label className="field"><span>Deductions</span>
-                                <input type="number" step="0.01" min="0" value={singleForm.deductions} onChange={e => setSingleForm({ ...singleForm, deductions: e.target.value })} placeholder="0.00"/>
+                                <input type="number" step="0.01" min="0.01" value={singleForm.deductions} onChange={e => setSingleForm({ ...singleForm, deductions: e.target.value })} placeholder="0.00"/>
                             </label>
                             <div className="field"><span>Net Salary</span><input readOnly value={money(singleNet)} aria-label="Net Salary"/></div>
                         </div>
@@ -427,9 +428,9 @@ const PayrollPage: React.FC = () => {
                                         {bulkItems.map((item, index) => <tr key={item.employee_id}>
                                             <td>{item.label}</td>
                                             <td>{item.salary_type || "—"}</td>
-                                            <td><input type="number" step="0.01" min="0" value={item.basic_amount} placeholder={item.salary ? "0.00" : "No salary saved"} readOnly={Boolean(item.salary)} aria-label={`Basic, ${item.label}`} onChange={e => setBulk(index, { basic_amount: e.target.value })}/></td>
-                                            <td><input type="number" step="0.01" min="0" value={item.allowances} aria-label={`Allowances, ${item.label}`} onChange={e => setBulk(index, { allowances: e.target.value })}/></td>
-                                            <td><input type="number" step="0.01" min="0" value={item.deductions} aria-label={`Deductions, ${item.label}`} onChange={e => setBulk(index, { deductions: e.target.value })}/></td>
+                                            <td><input type="number" step="0.01" min="0.01" value={item.basic_amount} placeholder={item.salary ? "0.00" : "No salary saved"} readOnly={Boolean(item.salary)} aria-label={`Basic, ${item.label}`} onChange={e => setBulk(index, { basic_amount: e.target.value })}/></td>
+                                            <td><input type="number" step="0.01" min="0.01" value={item.allowances} placeholder="0.00" aria-label={`Allowances, ${item.label}`} onChange={e => setBulk(index, { allowances: e.target.value })}/></td>
+                                            <td><input type="number" step="0.01" min="0.01" value={item.deductions} placeholder="0.00" aria-label={`Deductions, ${item.label}`} onChange={e => setBulk(index, { deductions: e.target.value })}/></td>
                                             <td><strong>{money(Math.max(0, Number(item.basic_amount || 0) + Number(item.allowances || 0) - Number(item.deductions || 0)))}</strong></td>
                                             <td><button type="button" className="payroll-bulk-remove" title="Remove from this charge" aria-label={`Remove ${item.label} from this charge`}
                                                 onClick={() => setBulkItems(prev => prev.filter(row => row.employee_id !== item.employee_id))}><Icon name="trash" size={15}/></button></td>

@@ -5,8 +5,10 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
 use App\Support\DeletedRecords;
+use App\Support\LocalTime;
+use App\Support\ProjectBudget;
 use App\Support\ProjectFinance;
-use App\Support\WorkWeek;
+use App\Support\ProjectPayments;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -29,11 +31,13 @@ class ProjectBreakdownController extends Controller
 
     private const SPENT_STATUSES = ['approved', 'partially_paid', 'paid'];
 
-    /** Whether the worker of a worker line has been paid its total. */
-    private const PAYMENT_STATUSES = ['unpaid', 'partially_paid', 'paid'];
-
     /** Discount and tax of the invoices of each Material part, keyed by part id, while a breakdown is built. */
     private ?Collection $invoicesByPart = null;
+
+    /** Payments of the work lines and of the material invoices, by their ids, while a breakdown is built. */
+    private ?Collection $workPayments = null;
+
+    private ?Collection $invoicePayments = null;
 
     public function show(Request $request, int $projectId)
     {
@@ -50,14 +54,12 @@ class ProjectBreakdownController extends Controller
         $project = $this->project($this->authorizeCompany($request, 'view projects'), $projectId);
         $this->ensureSections($project);
         $this->ensureParts($project);
-        $user = $request->user();
-        $seesMoney = $user->can('view revenues') && $user->can('view construction expenses') && WorkWeek::salariesVisibleTo($user);
         $breakdown = $this->breakdown($project);
 
         return $this->successResponse([
             'progress' => $breakdown['progress'],
             'sections' => array_map(fn ($section) => ['code' => $section['code'], 'name' => $section['name'], 'progress' => $section['progress']], $breakdown['sections']),
-            'finance' => $seesMoney ? ProjectFinance::of($project) : null,
+            'finance' => ProjectFinance::visibleTo($request->user()) ? ProjectFinance::of($project) : null,
         ]);
     }
 
@@ -79,7 +81,7 @@ class ProjectBreakdownController extends Controller
             ->where('construction_expenses.status', '!=', 'rejected')
             ->orderByDesc('construction_expenses.expense_date')->orderByDesc('construction_expenses.id')
             ->get([
-                'construction_expenses.id', 'construction_expenses.expense_no', 'construction_expenses.description', 'construction_expenses.amount',
+                'construction_expenses.id', 'construction_expenses.expense_no', 'construction_expenses.description', 'construction_expenses.paid_to', 'construction_expenses.amount',
                 'construction_expenses.currency_code', 'construction_expenses.expense_date', 'construction_expenses.status', 'construction_expenses.updated_at',
                 'construction_expenses.expense_category_id', 'expense_categories.name as category', 'project_sections.name as section',
             ]);
@@ -88,7 +90,7 @@ class ProjectBreakdownController extends Controller
 
         $categories = $expenses->groupBy(fn ($expense) => $expense->expense_category_id ?? 0)->map(fn (Collection $rows) => [
             'id' => $rows->first()->expense_category_id,
-            'name' => $rows->first()->category ?? 'No category',
+            'name' => $rows->first()->category ?? 'Other Expenses',
             'count' => $rows->count(),
             'subtotal' => round((float) $rows->filter($sameCurrency)->sum('amount'), 2),
             'pending_amount' => round((float) $rows->filter($sameCurrency)->where('status', 'pending')->sum('amount'), 2),
@@ -96,6 +98,7 @@ class ProjectBreakdownController extends Controller
                 'id' => $expense->id,
                 'expense_no' => $expense->expense_no,
                 'description' => $expense->description,
+                'paid_to' => $expense->paid_to,
                 'section' => $expense->section,
                 'amount' => (float) $expense->amount,
                 'currency_code' => $expense->currency_code,
@@ -116,9 +119,10 @@ class ProjectBreakdownController extends Controller
         ]);
     }
 
+    /** Moving money between sections raises a limit, so it needs the same permission as approving extra money. */
     public function updateSections(Request $request, int $projectId)
     {
-        $companyId = $this->authorizeCompany($request, 'edit projects');
+        $companyId = $this->authorizeCompany($request, 'manage extra money');
         $project = $this->project($companyId, $projectId);
         $this->ensureSections($project);
         $data = $request->validate([
@@ -148,6 +152,180 @@ class ProjectBreakdownController extends Controller
         return $this->successResponse($this->breakdown($project), 'Budget split updated.');
     }
 
+    /** The customer adds floors and money to the contract. The new total gives every section its share, and the new floors appear in every part. */
+    public function storeContractAddition(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'edit projects');
+        $project = $this->project($companyId, $projectId);
+        $data = $request->validate([
+            'floors_added' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'amount' => ['required', 'numeric', 'gt:0', 'max:999999999999', 'decimal:0,2'],
+            'addition_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ] + $this->contractFileRules(false));
+        $files = $data['files'] ?? [];
+        unset($data['files']);
+        $data['addition_date'] = LocalTime::from($data['addition_date']);
+        $data['floors_added'] = (int) ($data['floors_added'] ?? 0);
+
+        $this->withContractFiles($files, $project->id, function (array $saved) use ($companyId, $project, $data, $request) {
+            $current = DB::table('projects')->where('id', $project->id)->lockForUpdate()->first();
+            $floors = (int) $current->floors + $data['floors_added'];
+            abort_if($data['floors_added'] > 0 && ! $current->floors, 422, "Enter the project's number of floors first, then add the new ones.");
+            abort_if($data['floors_added'] > 0 && $floors > 100, 422, 'A project can have at most 100 floors.');
+            $id = DB::table('project_contract_additions')->insertGetId($data + ['company_id' => $companyId, 'project_id' => $project->id, 'created_at' => now(), 'updated_at' => now()]);
+            $this->audit($companyId, $request, 'created', 'project_contract_additions', $id, [], $data);
+            $this->addContractFiles($companyId, $request, $project->id, $id, $saved);
+            $this->changeContract($companyId, $request, $current, $data['floors_added'], (float) $data['amount']);
+        });
+
+        return $this->createdResponse($this->breakdown($this->project($companyId, $projectId)), 'Contract updated.');
+    }
+
+    /** Photos or PDFs of the first contract, or of one that was added later. */
+    public function storeContractFiles(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'edit projects');
+        $project = $this->project($companyId, $projectId);
+        $data = $request->validate([
+            'addition_id' => ['nullable', 'integer', Rule::exists('project_contract_additions', 'id')->where('project_id', $project->id)],
+        ] + $this->contractFileRules(true));
+
+        $this->withContractFiles($data['files'], $project->id, fn (array $saved) => $this->addContractFiles($companyId, $request, $project->id, isset($data['addition_id']) ? (int) $data['addition_id'] : null, $saved));
+
+        return $this->createdResponse($this->breakdown($project), 'Contract file added.');
+    }
+
+    public function destroyContractFile(Request $request, int $fileId)
+    {
+        $companyId = $this->authorizeCompany($request, 'edit projects');
+        DB::transaction(function () use ($companyId, $fileId, $request) {
+            $file = DB::table('project_contract_files')->where('company_id', $companyId)->where('id', $fileId)->lockForUpdate()->first();
+            abort_if(! $file, 404, 'File not found.');
+            DeletedRecords::remove($request, 'project_contract_files', $file);
+            $this->audit($companyId, $request, 'deleted', 'project_contract_files', $fileId, (array) $file, $request->only('reason'));
+        });
+
+        return $this->noContentResponse('Contract file deleted.');
+    }
+
+    private function contractFileRules(bool $required): array
+    {
+        return [
+            'files' => [$required ? 'required' : 'nullable', 'array', 'max:10'],
+            'files.*' => ['file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'],
+        ];
+    }
+
+    /** Saves the uploaded files and runs $change with them; when it fails the files are removed again. */
+    private function withContractFiles(array $files, int $projectId, callable $change): void
+    {
+        $folder = "upload/construction/contracts/{$projectId}";
+        $saved = [];
+        try {
+            foreach ($files as $file) {
+                $name = Str::limit($file->getClientOriginalName(), 177);
+                $path = Str::uuid() . '.' . $file->extension();
+                $file->move(public_path($folder), $path);
+                $saved[] = ['name' => $name, 'image_url' => "/{$folder}/{$path}"];
+            }
+            DB::transaction(fn () => $change($saved));
+        } catch (\Throwable $error) {
+            array_map(fn ($file) => DeletedRecords::deleteFile($file['image_url']), $saved);
+            throw $error;
+        }
+    }
+
+    private function addContractFiles(int $companyId, Request $request, int $projectId, ?int $additionId, array $saved): void
+    {
+        foreach ($saved as $file) {
+            $values = $file + ['company_id' => $companyId, 'project_id' => $projectId, 'addition_id' => $additionId];
+            $id = DB::table('project_contract_files')->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
+            $this->audit($companyId, $request, 'created', 'project_contract_files', $id, [], $values);
+        }
+    }
+
+    public function destroyContractAddition(Request $request, int $additionId)
+    {
+        $companyId = $this->authorizeCompany($request, 'edit projects');
+        $projectId = (int) DB::table('project_contract_additions')->where('company_id', $companyId)->where('id', $additionId)->value('project_id');
+        $this->project($companyId, $projectId);
+
+        DB::transaction(function () use ($companyId, $projectId, $additionId, $request) {
+            $project = DB::table('projects')->where('id', $projectId)->lockForUpdate()->first();
+            $addition = DB::table('project_contract_additions')->where('id', $additionId)->lockForUpdate()->first();
+            abort_if(! $addition, 404, 'Record not found.');
+            DeletedRecords::remove($request, 'project_contract_additions', $addition);
+            $this->audit($companyId, $request, 'deleted', 'project_contract_additions', $additionId, (array) $addition, $request->only('reason'));
+            $this->changeContract($companyId, $request, $project, -$addition->floors_added, -(float) $addition->amount);
+
+            $kept = DB::table('project_items')->join('project_sections', 'project_sections.id', '=', 'project_items.project_section_id')
+                ->where('project_sections.project_id', $projectId)->where('floor_no', '>', (int) $project->floors - $addition->floors_added)
+                ->orderBy('floor_no')->value('project_items.name');
+            abort_if($addition->floors_added > 0 && $kept !== null, 409, "Work is already entered on the {$kept}, so this addition cannot be deleted.");
+            ProjectBudget::abortIfAlreadyUsed($projectId, 'This addition cannot be deleted.');
+        });
+
+        return $this->noContentResponse('Addition deleted.');
+    }
+
+    /** Extra money for one section, on top of its share: a fixed amount, or a percent of the contract as it is now. */
+    public function storeBudgetExtra(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'manage extra money');
+        $project = $this->project($companyId, $projectId);
+        $data = $request->validate([
+            'project_section_id' => ['required', 'integer', Rule::exists('project_sections', 'id')->where('project_id', $project->id)],
+            'amount' => ['required_without:percent', 'prohibits:percent', 'numeric', 'gt:0', 'max:999999999999', 'decimal:0,2'],
+            'percent' => ['numeric', 'gt:0', 'max:100', 'decimal:0,2'],
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+        $section = DB::table('project_sections')->find($data['project_section_id']);
+        abort_unless(ProjectBudget::hasLimit($section), 422, "{$section->name} has no limit, so it needs no extra money.");
+
+        DB::transaction(function () use ($companyId, $project, $data, $request) {
+            $contract = (float) DB::table('projects')->where('id', $project->id)->lockForUpdate()->value('contract_amount');
+            $data['amount'] ??= round($contract * $data['percent'] / 100, 2);
+            abort_if($data['amount'] <= 0, 422, 'This project has no contract amount, so a percent of it is nothing. Enter a fixed amount instead.');
+            $values = $data + ['company_id' => $companyId, 'approved_by' => $request->user()->id];
+            $id = DB::table('project_budget_extras')->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
+            $this->audit($companyId, $request, 'approved', 'project_budget_extras', $id, [], $values);
+        });
+
+        return $this->createdResponse($this->breakdown($project), 'Extra money approved.');
+    }
+
+    public function destroyBudgetExtra(Request $request, int $extraId)
+    {
+        $companyId = $this->authorizeCompany($request, 'manage extra money');
+        $projectId = (int) DB::table('project_budget_extras')->join('project_sections', 'project_sections.id', '=', 'project_budget_extras.project_section_id')
+            ->where('project_budget_extras.company_id', $companyId)->where('project_budget_extras.id', $extraId)->value('project_sections.project_id');
+        $this->project($companyId, $projectId);
+
+        DB::transaction(function () use ($companyId, $projectId, $extraId, $request) {
+            DB::table('projects')->where('id', $projectId)->lockForUpdate()->value('id');
+            $extra = DB::table('project_budget_extras')->where('id', $extraId)->lockForUpdate()->first();
+            abort_if(! $extra, 404, 'Record not found.');
+            DeletedRecords::remove($request, 'project_budget_extras', $extra);
+            $this->audit($companyId, $request, 'deleted', 'project_budget_extras', $extraId, (array) $extra, $request->only('reason'));
+            ProjectBudget::abortIfAlreadyUsed($projectId, 'This extra money cannot be deleted.', (int) $extra->project_section_id);
+        });
+
+        return $this->noContentResponse('Extra money deleted.');
+    }
+
+    /** Adds to (or takes from) the project's total contract and floors, and gives every part its floor lines. */
+    private function changeContract(int $companyId, Request $request, object $project, int $floors, float $amount): void
+    {
+        $values = ['contract_amount' => round((float) $project->contract_amount + $amount, 2)]
+            + ($floors ? ['floors' => (int) $project->floors + $floors] : []);
+        DB::table('projects')->where('id', $project->id)->update($values + ['updated_at' => now()]);
+        $this->audit($companyId, $request, 'updated', 'projects', $project->id, array_intersect_key((array) $project, $values), $values);
+        $project = DB::table('projects')->find($project->id);
+        $this->ensureSections($project);
+        $this->ensureParts($project);
+    }
+
     public function storeItem(Request $request, int $projectId)
     {
         $companyId = $this->authorizeCompany($request, 'edit projects');
@@ -166,11 +344,11 @@ class ProjectBreakdownController extends Controller
             ],
         ] + $this->itemRules($companyId, true));
 
-        $id = DB::transaction(function () use ($companyId, $data, $request) {
+        $id = ProjectBudget::guard($project->id, function () use ($companyId, $data, $request) {
             $values = $this->withoutMaterialForWork($data, $data['type']);
             $parent = isset($data['parent_id']) ? DB::table('project_items')->where('id', $data['parent_id'])->lockForUpdate()->first() : null;
             if ($parent?->code === 'material') {
-                abort_unless($data['type'] === 'material', 422, 'Only materials can be added here.');
+                abort_unless($data['type'] === 'material' && isset($data['material_id']), 422, 'Choose the material from the materials list.');
                 abort_if(
                     isset($data['material_id']) && DB::table('project_items')->where('parent_id', $parent->id)->where('material_id', $data['material_id'])->exists(),
                     409,
@@ -228,7 +406,7 @@ class ProjectBreakdownController extends Controller
         $data = $request->validate($this->itemRules($companyId, false));
         abort_if($data === [], 422, 'No editable fields were provided.');
 
-        $item = DB::transaction(function () use ($companyId, $itemId, $data, $request) {
+        $item = ProjectBudget::guard($this->projectIdOf($itemId), function () use ($companyId, $itemId, $data, $request) {
             $item = $this->lockItem($companyId, $itemId);
             if ($this->isFixed($item)) {
                 $data = array_diff_key($data, array_flip(['type', 'name', 'material_id']));
@@ -252,7 +430,7 @@ class ProjectBreakdownController extends Controller
         $companyId = $this->authorizeCompany($request, 'edit projects');
         $data = $request->only('reason');
 
-        DB::transaction(function () use ($companyId, $itemId, $data, $request) {
+        ProjectBudget::guard($this->projectIdOf($itemId), function () use ($companyId, $itemId, $data, $request) {
             $item = $this->lockItem($companyId, $itemId);
             abort_if($this->isFixed($item), 409, "{$item->name} is a fixed part of the breakdown, so it cannot be deleted.");
             // The floor lines of a part added by name go with it, once nothing is entered on them.
@@ -263,6 +441,9 @@ class ProjectBreakdownController extends Controller
             }
             abort_if(DB::table('project_items')->where('parent_id', $itemId)->exists(), 409, 'Delete the items inside this one first.');
             DeletedRecords::remove($request, 'project_items', $item);
+            if ($item->invoice_no !== null) {
+                ProjectPayments::checkInvoice((int) $item->parent_id, $item->invoice_no);
+            }
             $this->audit($companyId, $request, 'deleted', 'project_items', $itemId, (array) $item, $data);
         });
 
@@ -280,28 +461,29 @@ class ProjectBreakdownController extends Controller
         $data = $request->validate([
             'parent_id' => ['required', 'integer'],
             'invoice_no' => ['required', 'string', 'max:80'],
+            'invoice_date' => ['nullable', 'date'],
             'invoice_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'],
             'rows' => ['required', 'array', 'min:1', 'max:200'],
-            'rows.*.name' => ['required', 'string', 'max:180'],
-            'rows.*.category' => ['nullable', 'string', 'max:120'],
+            'rows.*.material_id' => ['required', 'integer', Rule::exists('materials', 'id')->where('company_id', $companyId)->where('is_active', true)->whereNull('deleted_at')],
             'rows.*.quantity' => ['required', 'numeric', 'gt:0', 'max:999999999'],
-            'rows.*.unit_price' => ['required', 'numeric', 'min:0', 'max:999999999999'],
+            'rows.*.unit_price' => ['required', 'numeric', 'gt:0', 'max:999999999999'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'tax' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
-        ]);
+        ], ['rows.*.material_id.*' => 'Choose the item from the materials list.']);
         $invoiceNo = trim($data['invoice_no']);
         $file = $this->saveInvoiceFile($data['invoice_file'] ?? null, $project->id);
 
         try {
-            $ids = DB::transaction(function () use ($companyId, $project, $data, $request, $invoiceNo, $file) {
+            $ids = ProjectBudget::guard($project->id, function () use ($companyId, $project, $data, $request, $invoiceNo, $file) {
                 $part = $this->lockItem($companyId, (int) $data['parent_id']);
                 $section = DB::table('project_sections')->find($part->project_section_id);
                 abort_unless($part->code === 'material' && $part->parent_id === null && (int) $section->project_id === (int) $project->id, 422, 'Choose a Material part of this project.');
                 // More rows of an invoice that was already uploaded keep its file.
                 $file ??= DB::table('project_items')->where('parent_id', $part->id)->where('invoice_no', $invoiceNo)->whereNotNull('invoice_file')->value('invoice_file');
 
-                $ids = collect($data['rows'])->map(function ($row) use ($companyId, $part, $request, $invoiceNo, $file) {
-                    $values = $this->materialValues($row) + [
+                $materials = $this->materials(array_column($data['rows'], 'material_id'));
+                $ids = collect($data['rows'])->map(function ($row) use ($companyId, $part, $request, $invoiceNo, $file, $materials) {
+                    $values = $this->materialValues($row, $materials[$row['material_id']]) + [
                         'project_section_id' => $part->project_section_id,
                         'parent_id' => $part->id,
                         'type' => 'material',
@@ -316,6 +498,7 @@ class ProjectBreakdownController extends Controller
                     return $id;
                 })->all();
                 $this->saveInvoiceCharges($companyId, $request, $part->id, $invoiceNo, $data);
+                ProjectPayments::checkInvoice((int) $part->id, $invoiceNo);
 
                 return $ids;
             });
@@ -332,22 +515,25 @@ class ProjectBreakdownController extends Controller
     {
         $data = $request->validate([
             'invoice_no' => ['sometimes', 'string', 'max:80'],
+            'invoice_date' => ['nullable', 'date'],
             'invoice_file' => ['nullable', 'file', 'mimes:jpeg,png,jpg,webp,pdf', 'max:10240'],
-            'name' => ['sometimes', 'string', 'max:180'],
-            'category' => ['nullable', 'string', 'max:120'],
+            'material_id' => ['sometimes', 'integer', Rule::exists('materials', 'id')->where('company_id', $companyId)->whereNull('deleted_at')],
             'quantity' => ['sometimes', 'numeric', 'gt:0', 'max:999999999'],
-            'unit_price' => ['sometimes', 'numeric', 'min:0', 'max:999999999999'],
+            'unit_price' => ['sometimes', 'numeric', 'gt:0', 'max:999999999999'],
             'discount' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
             'tax' => ['nullable', 'numeric', 'min:0', 'max:999999999999'],
-        ]);
+        ], ['material_id.*' => 'Choose the item from the materials list.']);
         abort_if($data === [], 422, 'No editable fields were provided.');
-        $projectId = (int) DB::table('project_items')->join('project_sections', 'project_sections.id', '=', 'project_items.project_section_id')->where('project_items.id', $itemId)->value('project_sections.project_id');
+        $projectId = $this->projectIdOf($itemId);
         $file = $this->saveInvoiceFile($data['invoice_file'] ?? null, $projectId);
 
         try {
-            $row = DB::transaction(function () use ($companyId, $itemId, $data, $request, $file) {
+            $row = ProjectBudget::guard($projectId, function () use ($companyId, $itemId, $data, $request, $file) {
                 $row = $this->lockItem($companyId, $itemId);
-                $values = $this->materialValues($data + ['quantity' => $row->quantity, 'unit_price' => $row->unit_price ?? 0]);
+                // A row keeps its material when that was made inactive since, but cannot change to an inactive one.
+                $material = isset($data['material_id']) && (int) $data['material_id'] !== (int) $row->material_id ? $this->materials([$data['material_id']])->first() : null;
+                abort_if($material && ! $material->is_active, 422, "{$material?->name} is inactive. Choose another material.");
+                $values = $this->materialValues($data + ['quantity' => $row->quantity, 'unit_price' => $row->unit_price ?? 0], $material);
                 if (isset($data['invoice_no'])) {
                     $values['invoice_no'] = trim($data['invoice_no']);
                 }
@@ -357,6 +543,10 @@ class ProjectBreakdownController extends Controller
                 DB::table('project_items')->where('id', $itemId)->update($values + ['updated_at' => now()]);
                 $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $row, $values);
                 $this->saveInvoiceCharges($companyId, $request, (int) $row->parent_id, $values['invoice_no'] ?? $row->invoice_no, $data);
+                // Also the invoice it was on before, when its number changed.
+                foreach (array_unique([$row->invoice_no, $values['invoice_no'] ?? $row->invoice_no]) as $invoiceNo) {
+                    ProjectPayments::checkInvoice((int) $row->parent_id, $invoiceNo);
+                }
 
                 return DB::table('project_items')->find($itemId);
             });
@@ -368,12 +558,19 @@ class ProjectBreakdownController extends Controller
         return $this->successResponse($row, 'Row updated.');
     }
 
-    /** Column values for an invoice row; its total is quantity × price. */
-    private function materialValues(array $row): array
+    /** The chosen materials with the name of their category, by id. */
+    private function materials(array $ids): Collection
     {
-        $values = array_intersect_key($row, array_flip(['name', 'category', 'quantity', 'unit_price']));
-        if (array_key_exists('category', $values)) {
-            $values['category'] = trim((string) $values['category']) ?: null;
+        return DB::table('materials')->leftJoin('material_categories', 'material_categories.id', '=', 'materials.material_category_id')
+            ->whereIn('materials.id', $ids)->get(['materials.id', 'materials.name', 'materials.unit', 'materials.is_active', 'material_categories.name as category'])->keyBy('id');
+    }
+
+    /** Column values for an invoice row; its name, category and unit come from the materials list, and its total is quantity × price. */
+    private function materialValues(array $row, ?object $material): array
+    {
+        $values = array_intersect_key($row, array_flip(['quantity', 'unit_price']));
+        if ($material) {
+            $values += ['material_id' => $material->id, 'name' => $material->name, 'category' => $material->category, 'unit' => $material->unit];
         }
         $values['planned_amount'] = round((float) $row['quantity'] * (float) $row['unit_price'], 2);
 
@@ -381,7 +578,7 @@ class ProjectBreakdownController extends Controller
     }
 
     /**
-     * Sets the discount and tax of an invoice when they are sent; otherwise an invoice keeps them (a new one starts at 0).
+     * Sets the date, discount and tax of an invoice when they are sent; otherwise an invoice keeps them (a new one starts now, at 0).
      * The discount cannot be more than what the invoice's rows cost.
      */
     private function saveInvoiceCharges(int $companyId, Request $request, int $partId, ?string $invoiceNo, array $data): void
@@ -393,13 +590,19 @@ class ProjectBreakdownController extends Controller
         $values = [
             'discount' => round((float) ($data['discount'] ?? $current->discount ?? 0), 2),
             'tax' => round((float) ($data['tax'] ?? $current->tax ?? 0), 2),
+            'invoice_date' => $current->invoice_date ?? LocalTime::now(),
         ];
+        if (isset($data['invoice_date'])) {
+            $date = LocalTime::from($data['invoice_date'], $current->invoice_date ?? null);
+            // Forms send no seconds, so the same minute is the same date.
+            $values['invoice_date'] = $current && substr((string) $current->invoice_date, 0, 16) === substr($date, 0, 16) ? $current->invoice_date : $date;
+        }
         $rows = round((float) DB::table('project_items')->where('parent_id', $partId)->where('invoice_no', $invoiceNo)->sum('planned_amount'), 2);
         if ($values['discount'] > $rows) {
             throw ValidationException::withMessages(['discount' => "The discount cannot be more than the invoice's rows ({$rows})."]);
         }
         if ($current) {
-            if ((float) $current->discount !== $values['discount'] || (float) $current->tax !== $values['tax']) {
+            if ((float) $current->discount !== $values['discount'] || (float) $current->tax !== $values['tax'] || $current->invoice_date !== $values['invoice_date']) {
                 DB::table('project_material_invoices')->where('id', $current->id)->update($values + ['updated_at' => now()]);
                 $this->audit($companyId, $request, 'updated', 'project_material_invoices', $current->id, (array) $current, $values);
             }
@@ -410,13 +613,13 @@ class ProjectBreakdownController extends Controller
         $this->audit($companyId, $request, 'created', 'project_material_invoices', $id, [], $values);
     }
 
-    /** A row of a Material part that was entered from an invoice, or that has no materials-list link (new rows). */
+    /** A row of a Material part that was entered from an invoice, or that has no materials-list link (older rows). */
     private function isInvoiceRow(int $itemId): bool
     {
         $item = DB::table('project_items')->find($itemId);
         $parent = $item?->parent_id ? DB::table('project_items')->find($item->parent_id) : null;
 
-        return $parent?->code === 'material' && $item->material_id === null;
+        return $parent?->code === 'material' && ($item->invoice_no !== null || $item->material_id === null);
     }
 
     private function saveInvoiceFile(?UploadedFile $file, int $projectId): ?string
@@ -444,11 +647,12 @@ class ProjectBreakdownController extends Controller
     {
         $data = $request->validate($this->workerRules(true));
 
-        $id = DB::transaction(function () use ($companyId, $project, $data, $request) {
+        $id = ProjectBudget::guard($project->id, function () use ($companyId, $project, $data, $request) {
             $floor = $this->workerFloor($companyId, (int) $data['parent_id'], (int) $project->id);
-            $values = $this->workerValues($data) + [
+            $values = $this->workerValues($data + $this->engineer((int) $project->id, (int) $data['engineer_id'])) + [
                 'project_section_id' => $floor->project_section_id,
                 'type' => 'labour',
+                'payment_status' => 'unpaid',
                 'created_at' => now(),
                 'updated_at' => now(),
             ];
@@ -466,7 +670,7 @@ class ProjectBreakdownController extends Controller
         $data = $request->validate($this->workerRules(false));
         abort_if($data === [], 422, 'No editable fields were provided.');
 
-        $line = DB::transaction(function () use ($companyId, $itemId, $data, $request) {
+        $line = ProjectBudget::guard($this->projectIdOf($itemId), function () use ($companyId, $itemId, $data, $request) {
             $line = $this->lockItem($companyId, $itemId);
             if (isset($data['parent_id']) && (int) $data['parent_id'] !== (int) $line->parent_id) {
                 // It can move to another floor of the same part only.
@@ -474,8 +678,14 @@ class ProjectBreakdownController extends Controller
                 $current = DB::table('project_items')->find($line->parent_id);
                 abort_unless($floor->parent_id === $current?->parent_id, 422, 'Choose a floor of the same part.');
             }
+            // An engineer who has left the project stays on the lines they already have.
+            if (isset($data['engineer_id']) && (int) $data['engineer_id'] !== (int) $line->engineer_id) {
+                abort_if($line->payment_status !== 'unpaid', 409, 'This engineer was already paid for this work, so it cannot be given to someone else.');
+                $data += $this->engineer($this->projectIdOf($itemId), (int) $data['engineer_id']);
+            }
             $values = $this->workerValues($data + ['quantity' => $line->quantity, 'unit_price' => $line->unit_price]) + ['updated_at' => now()];
             DB::table('project_items')->where('id', $itemId)->update($values);
+            ProjectPayments::matchWork($itemId);
             $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $line, $values);
 
             return DB::table('project_items')->find($itemId);
@@ -490,18 +700,16 @@ class ProjectBreakdownController extends Controller
 
         return [
             'parent_id' => [$presence, 'integer'],
-            'worker_name' => [$presence, 'string', 'max:180'],
-            'worker_phone' => [$presence, 'string', 'max:40'],
+            'engineer_id' => [$presence, 'integer'],
             'quantity' => [$presence, 'numeric', 'gt:0', 'max:999999999'],
-            'unit_price' => [$presence, 'numeric', 'min:0', 'max:999999999999'],
-            'payment_status' => [$presence, Rule::in(self::PAYMENT_STATUSES)],
+            'unit_price' => [$presence, 'numeric', 'gt:0', 'max:999999999999'],
         ];
     }
 
     /** Column values for a worker line; the name it is listed under is the worker's. */
     private function workerValues(array $data): array
     {
-        $values = array_intersect_key($data, array_flip(['parent_id', 'worker_name', 'worker_phone', 'quantity', 'unit_price', 'payment_status']));
+        $values = array_intersect_key($data, array_flip(['parent_id', 'engineer_id', 'worker_name', 'worker_phone', 'quantity', 'unit_price']));
         if (isset($values['worker_name'])) {
             $values['name'] = $values['worker_name'];
         }
@@ -509,6 +717,22 @@ class ProjectBreakdownController extends Controller
         $values['planned_amount'] = round((float) $data['quantity'] * (float) $data['unit_price'], 2);
 
         return $values;
+    }
+
+    /** Name and phone of someone in the project's Engineers tab, for a worker line. */
+    private function engineer(int $projectId, int $engineerId): array
+    {
+        $engineer = $this->engineers($projectId)->firstWhere('engineer_id', $engineerId);
+        abort_if(! $engineer, 422, 'Choose an engineer of this project. Add them in the Engineers tab first.');
+
+        return ['worker_name' => $engineer->name, 'worker_phone' => $engineer->phone];
+    }
+
+    private function engineers(int $projectId): Collection
+    {
+        return DB::table('project_engineers')->join('engineers', 'engineers.id', '=', 'project_engineers.engineer_id')
+            ->where('project_engineers.project_id', $projectId)->orderBy('engineers.name')
+            ->get(['engineers.id as engineer_id', 'engineers.name', 'engineers.phone']);
     }
 
     /** The floor a worker line goes under: a floor line of a part that has floors (Faryamo, Feyrole) in this company. */
@@ -534,6 +758,8 @@ class ProjectBreakdownController extends Controller
             ->get(['project_items.*', 'materials.name as material_name']);
         $this->invoicesByPart = DB::table('project_material_invoices')->whereIn('part_id', $items->where('code', 'material')->pluck('id'))
             ->orderBy('invoice_no')->get()->groupBy('part_id');
+        $this->workPayments = ProjectPayments::list(ProjectPayments::WORK, $items->where('type', 'labour')->pluck('id'));
+        $this->invoicePayments = ProjectPayments::list(ProjectPayments::INVOICE, $this->invoicesByPart->flatten(1)->pluck('id'));
         $items = $this->attachWho($project->company_id, 'project_items', $items)->groupBy('project_section_id');
 
         // Expenses in another currency cannot be compared with the contract, so they are only counted.
@@ -542,10 +768,22 @@ class ProjectBreakdownController extends Controller
             ->get(['project_section_id', 'amount', 'currency_code', 'status']);
         [$comparable, $otherCurrency] = $expenses->partition(fn ($expense) => $expense->currency_code === $project->currency_code);
 
-        // Rounding the running total keeps the section amounts adding up to the contract exactly.
-        $contractCents = (int) round((float) $project->contract_amount * 100);
-        $percentSoFar = 0.0;
-        $centsSoFar = 0;
+        $shares = ProjectBudget::shares($project, $sections);
+        $used = ProjectBudget::used($project, $sections);
+        $extras = DB::table('project_budget_extras')->leftJoin('users', 'users.id', '=', 'project_budget_extras.approved_by')
+            ->whereIn('project_section_id', $sections->pluck('id'))->orderByDesc('project_budget_extras.id')
+            ->get(['project_budget_extras.id', 'project_section_id', 'percent', 'amount', 'reason', 'users.name as approved_by', 'project_budget_extras.created_at as approved_at'])
+            ->each(function ($extra) {
+                $extra->amount = (float) $extra->amount;
+                $extra->percent = $extra->percent === null ? null : (float) $extra->percent;
+            })->groupBy('project_section_id');
+        $additions = $this->attachWho($project->company_id, 'project_contract_additions',
+            DB::table('project_contract_additions')->where('project_id', $project->id)->orderBy('addition_date')->orderBy('id')
+                ->get(['id', 'floors_added', 'amount', 'addition_date', 'notes', 'created_at']))
+            ->each(fn ($addition) => $addition->amount = (float) $addition->amount);
+
+        // Who may not approve extra money sees only the limit it leads to.
+        $seesExtra = (bool) request()->user()?->can('manage extra money');
 
         $breakdown = [
             'project_id' => $project->id,
@@ -553,11 +791,16 @@ class ProjectBreakdownController extends Controller
             'contract_amount' => (float) $project->contract_amount,
             'building_type' => $project->building_type,
             'floors' => $project->floors,
-            'sections' => $sections->map(function ($section) use ($items, $comparable, $contractCents, &$percentSoFar, &$centsSoFar) {
-                $percentSoFar += (float) $section->budget_percent;
-                $upTo = (int) round($contractCents * $percentSoFar / 100);
-                $allocated = ($upTo - $centsSoFar) / 100;
-                $centsSoFar = $upTo;
+            // What was agreed first; the totals above include what the customer added later.
+            'first_contract_amount' => round((float) $project->contract_amount - $additions->sum('amount'), 2),
+            'first_floors' => $project->floors === null ? null : $project->floors - $additions->sum('floors_added'),
+            'contract_additions' => $additions->all(),
+            'contract_files' => DB::table('project_contract_files')->where('project_id', $project->id)->orderBy('id')->get(['id', 'addition_id', 'name', 'image_url'])->all(),
+            'sections' => $sections->map(function ($section) use ($items, $comparable, $shares, $used, $extras, $seesExtra) {
+                $approved = $extras->get($section->id, collect());
+                $extra = round($approved->sum('amount'), 2);
+                // Null when the section has no limit.
+                $limit = ProjectBudget::hasLimit($section) ? round($shares[$section->id] + $extra, 2) : null;
                 $byParent = $items->get($section->id, collect())->groupBy(fn ($item) => $item->parent_id ?? 0);
                 // The parts follow config/construction.php (also ones added there later), then parts added by name, Material last.
                 $position = array_flip(array_column(config("construction.project_parts.{$section->code}", []), 'code'));
@@ -573,7 +816,12 @@ class ProjectBreakdownController extends Controller
                     'code' => $section->code,
                     'name' => $section->name,
                     'budget_percent' => (float) $section->budget_percent,
-                    'allocated_amount' => $allocated,
+                    'allocated_amount' => $shares[$section->id],
+                    'extra_amount' => $seesExtra ? $extra : null,
+                    'limit_amount' => $limit,
+                    'used_amount' => $used[$section->id],
+                    'left_amount' => $limit === null ? null : round($limit - $used[$section->id], 2),
+                    'extras' => $seesExtra ? $approved->values()->all() : [],
                     'planned_amount' => round(array_sum(array_column($tree, 'planned_total')), 2),
                     'progress' => $this->averageProgress($tree),
                     'exact_progress' => $this->average($tree),
@@ -581,8 +829,9 @@ class ProjectBreakdownController extends Controller
                     'items' => $tree,
                 ];
             })->all(),
-            // Every material of the company, so the Material part can list them all.
-            'materials' => request()->user()->can('view materials')
+            'engineers' => $this->engineers($project->id)->all(),
+            // The active materials of the company: what an invoice can choose from.
+            'materials' => request()->user()->can('view materials') || request()->user()->can('edit projects')
                 ? DB::table('materials')->leftJoin('material_categories', 'material_categories.id', '=', 'materials.material_category_id')
                     ->where('materials.company_id', $project->company_id)->where('materials.is_active', true)->whereNull('materials.deleted_at')
                     ->orderBy('materials.name')->get(['materials.id', 'materials.code', 'materials.name', 'materials.unit', 'material_categories.name as category'])
@@ -661,10 +910,12 @@ class ProjectBreakdownController extends Controller
                 'exact_progress' => $progress,
                 'progress_is_average' => $inside !== null,
                 'notes' => $item->notes,
+                'engineer_id' => $item->engineer_id,
                 'worker_name' => $item->worker_name,
                 'worker_phone' => $item->worker_phone,
                 'unit_price' => $item->unit_price === null ? null : (float) $item->unit_price,
                 'payment_status' => $item->payment_status,
+                ...$this->paidSoFar($item->type === 'labour' ? $this->workPayments?->get($item->id) : null),
                 'invoice_no' => $item->invoice_no,
                 'category' => $item->category,
                 'invoice_file' => $item->invoice_file,
@@ -676,15 +927,33 @@ class ProjectBreakdownController extends Controller
         })->values()->all();
     }
 
-    /** Discount and tax of the invoices that still have rows in a Material part. */
+    /** The invoices that still have rows in a Material part: what each costs and what was paid for it. */
     private function invoiceCharges(int $partId, array $rows): array
     {
-        $numbers = array_values(array_unique(array_filter(array_column($rows, 'invoice_no'))));
+        // The database reads INV-1 and inv-1 as the same invoice.
+        $totals = collect($rows)->whereNotNull('invoice_no')->groupBy(fn ($row) => mb_strtolower($row['invoice_no']))->map(fn ($lines) => $lines->sum('planned_total'));
 
         return ($this->invoicesByPart ?? collect())->get($partId, collect())
-            ->filter(fn ($invoice) => in_array($invoice->invoice_no, $numbers, true))
-            ->map(fn ($invoice) => ['invoice_no' => $invoice->invoice_no, 'discount' => (float) $invoice->discount, 'tax' => (float) $invoice->tax])
-            ->values()->all();
+            ->filter(fn ($invoice) => $totals->has(mb_strtolower($invoice->invoice_no)))
+            ->map(function ($invoice) use ($totals) {
+                $total = round($totals[mb_strtolower($invoice->invoice_no)] - (float) $invoice->discount + (float) $invoice->tax, 2);
+                $paid = $this->paidSoFar($this->invoicePayments?->get($invoice->id));
+
+                return [
+                    'id' => $invoice->id,
+                    'invoice_no' => $invoice->invoice_no,
+                    'invoice_date' => $invoice->invoice_date,
+                    'discount' => (float) $invoice->discount,
+                    'tax' => (float) $invoice->tax,
+                    'total' => $total,
+                    'payment_status' => ProjectPayments::status($total, $paid['paid_amount']),
+                ] + $paid;
+            })->values()->all();
+    }
+
+    private function paidSoFar(?Collection $payments): array
+    {
+        return ['paid_amount' => round((float) $payments?->sum('amount'), 2), 'payments' => $payments?->values()->all() ?? []];
     }
 
     private function ensureSections(object $project): void
@@ -775,6 +1044,12 @@ class ProjectBreakdownController extends Controller
     private function withoutMaterialForWork(array $values, string $type): array
     {
         return $type === 'work' ? array_merge($values, ['material_id' => null]) : $values;
+    }
+
+    private function projectIdOf(int $itemId): int
+    {
+        return (int) DB::table('project_items')->join('project_sections', 'project_sections.id', '=', 'project_items.project_section_id')
+            ->where('project_items.id', $itemId)->value('project_sections.project_id');
     }
 
     private function lockItem(int $companyId, int $itemId): object

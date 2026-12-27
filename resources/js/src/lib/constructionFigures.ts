@@ -1,3 +1,4 @@
+import { utcTime } from "./dates";
 import { isoDate } from "../components/DatePicker";
 import { ConstructionRecord } from "../services/constructionOverview";
 
@@ -122,3 +123,11 @@ export const projectFigures = (projects: ConstructionRecord[], expenses: Constru
 
 export const percent = (value: number | null): string =>
     value === null ? "—" : `${value > 0 && value < 10 ? value.toFixed(1) : Math.round(value)}%`;
+
+/** The server sends "2026-12-25 10:30:00"; shown as a date and time where the viewer is. */
+export const dateTimeText = (value: string | null) => {
+    const date = value ? new Date(utcTime(value)) : null;
+    return date && !Number.isNaN(date.getTime())
+        ? date.toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+        : "—";
+};

@@ -40,53 +40,64 @@ class ProjectEngineersTest extends TestCase
         $this->getJson(self::API . 'projects?search=Weyne')->assertOk()->assertJsonPath('total', 1);
     }
 
-    public function test_engineers_can_be_added_changed_and_removed(): void
+    public function test_engineers_are_registered_by_name_and_phone_and_are_not_employees(): void
     {
         $url = self::API . "projects/{$this->project()}/engineers";
-        $ahmed = $this->employee('Ahmed');
-        $this->employee('Inactive', ['status' => 'inactive']);
-        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.engineers')->assertJsonCount(1, 'data.available')->assertJsonPath('data.available.0.id', $ahmed);
+        DB::table('employees')->insert(['company_id' => $this->company->id, 'employee_no' => 'T-1', 'first_name' => 'Office', 'last_name' => 'Cleaner', 'status' => 'active']);
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.engineers')->assertJsonCount(0, 'data.available');
+        $this->freezeSecond();
 
-        $id = $this->postJson($url, ['employee_id' => $ahmed, 'role' => 'Site engineer'])->assertCreated()->json('data.id');
-        $this->postJson($url, ['employee_id' => $ahmed])->assertStatus(422)->assertJsonValidationErrors('employee_id');
-        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.available')
-            ->assertJsonPath('data.engineers.0.id', $id)->assertJsonPath('data.engineers.0.name', 'Ahmed Ali')
-            ->assertJsonPath('data.engineers.0.assigned_date', now()->toDateString())->assertJsonPath('data.engineers.0.who_action', 'assigned');
+        $this->postJson($url, [])->assertUnprocessable()->assertJsonValidationErrors(['name', 'phone']);
+        $this->postJson($url, ['name' => 'Ahmed Ali', 'phone' => '-061'])->assertUnprocessable()->assertJsonValidationErrors(['phone']);
+        $id = $this->postJson($url, ['name' => ' Ahmed Ali ', 'phone' => '061 5000000'])->assertCreated()->json('data.id');
+        $this->getJson($url)->assertOk()->assertJsonPath('data.engineers.0.name', 'Ahmed Ali')
+            ->assertJsonPath('data.engineers.0.created_at', now()->toDateTimeString())->assertJsonPath('data.engineers.0.who_action', 'assigned');
+        $this->assertSame(1, DB::table('employees')->count());
+        // The same phone is the same person.
+        $this->postJson($url, ['name' => 'Ahmed A.', 'phone' => '0615000000'])->assertUnprocessable()
+            ->assertJsonPath('errors.phone.0', 'Ahmed Ali is already registered with this phone number.');
 
-        $this->patchJson(self::API . "project-engineers/{$id}", ['role' => null, 'assigned_date' => '2026-01-02'])->assertOk()->assertJsonPath('data.assigned_date', '2026-01-02');
-        $this->deleteJson(self::API . "project-engineers/{$id}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
-        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.engineers')->assertJsonCount(1, 'data.available');
+        // A new name or phone also changes on the work already entered.
+        $engineer = DB::table('project_engineers')->where('id', $id)->value('engineer_id');
+        $section = DB::table('project_sections')->insertGetId(['company_id' => $this->company->id, 'project_id' => DB::table('project_engineers')->value('project_id'), 'code' => 'structural', 'name' => 'Structural', 'budget_percent' => 40, 'sort_order' => 1]);
+        $line = DB::table('project_items')->insertGetId(['project_section_id' => $section, 'type' => 'labour', 'name' => 'Ahmed Ali', 'worker_name' => 'Ahmed Ali', 'worker_phone' => '061 5000000', 'engineer_id' => $engineer]);
+        $this->patchJson(self::API . "project-engineers/{$id}", ['name' => 'Ahmed Cali', 'phone' => '0616'])->assertOk();
+        $this->assertDatabaseHas('project_items', ['id' => $line, 'name' => 'Ahmed Cali', 'worker_name' => 'Ahmed Cali', 'worker_phone' => '0616']);
+
+        // Removing keeps someone who has work; without work or another project they are deleted.
+        $reason = ['reason' => 'Entered twice by mistake'];
+        $this->deleteJson(self::API . "project-engineers/{$id}", $reason)->assertNoContent();
+        $this->getJson($url)->assertOk()->assertJsonCount(0, 'data.engineers')->assertJsonPath('data.available.0.name', 'Ahmed Cali');
+        $id = $this->postJson($url, ['engineer_id' => $engineer])->assertCreated()->json('data.id');
+        $this->postJson($url, ['engineer_id' => $engineer])->assertUnprocessable()->assertJsonValidationErrors(['engineer_id']);
+        DB::table('project_items')->delete();
+        $this->deleteJson(self::API . "project-engineers/{$id}", $reason)->assertNoContent();
+        $this->assertSame(0, DB::table('engineers')->count());
+        $this->assertDatabaseHas('deleted_records', ['module' => 'engineers', 'record_name' => 'Ahmed Cali']);
     }
 
     public function test_engineers_are_company_scoped_and_need_edit_permission(): void
     {
         $url = self::API . "projects/{$this->project()}/engineers";
-        $ahmed = $this->employee('Ahmed');
-        $id = $this->postJson($url, ['employee_id' => $ahmed])->assertCreated()->json('data.id');
+        $ahmed = ['name' => 'Ahmed Ali', 'phone' => '0615000000'];
+        $id = $this->postJson($url, $ahmed)->assertCreated()->json('data.id');
 
         $other = Company::create(['name' => 'Other', 'code' => 'ENG-OTHER']);
-        $this->postJson($url, ['employee_id' => $this->employee('Foreign', ['company_id' => $other->id])])->assertStatus(422);
+        $this->postJson($url, ['engineer_id' => DB::table('engineers')->insertGetId(['company_id' => $other->id, 'name' => 'Foreign', 'phone' => '0619'])])->assertStatus(422);
 
         $this->signIn($this->company, ['view projects']);
         $this->getJson($url)->assertOk()->assertJsonCount(1, 'data.engineers')->assertJsonCount(0, 'data.available');
-        $this->postJson($url, ['employee_id' => $ahmed])->assertForbidden();
+        $this->postJson($url, $ahmed)->assertForbidden();
 
         $this->signIn($other, ['view projects', 'edit projects']);
         $this->getJson($url)->assertNotFound();
-        $this->patchJson(self::API . "project-engineers/{$id}", ['role' => 'x'])->assertNotFound();
+        $this->patchJson(self::API . "project-engineers/{$id}", ['name' => 'x'])->assertNotFound();
         $this->deleteJson(self::API . "project-engineers/{$id}", ['reason' => 'Entered twice by mistake'])->assertNotFound();
     }
 
     private function project(): int
     {
         return $this->postJson(self::API . 'projects', ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'])->assertCreated()->json('data.id');
-    }
-
-    private function employee(string $name, array $extra = []): int
-    {
-        return DB::table('employees')->insertGetId($extra + [
-            'company_id' => $this->company->id, 'employee_no' => "T-{$name}", 'first_name' => $name, 'last_name' => 'Ali', 'status' => 'active',
-        ]);
     }
 
     private function signIn(Company $company, array $permissions): void

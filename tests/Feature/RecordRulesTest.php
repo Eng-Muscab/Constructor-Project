@@ -36,6 +36,7 @@ class RecordRulesTest extends TestCase
             'projects' => ['building_type' => 'Sar', 'floors' => 3, 'name' => 'Bridge'],
             'work-categories' => ['name' => 'Concrete'],
             'customers' => $this->customer(),
+            'materials' => ['name' => 'Cement', 'unit' => 'bag'],
             'equipment' => ['name' => 'Crane'],
             'chart-of-accounts' => ['name' => 'Cash', 'account_type' => 'asset'],
             'cash-accounts' => ['name' => 'Till'],
@@ -44,7 +45,7 @@ class RecordRulesTest extends TestCase
         ];
         foreach ($samples as $resource => $data) {
             ['column' => $column, 'prefix' => $prefix] = config("construction.resources.{$resource}.code");
-            $this->assertSame("{$prefix}-0001", $this->create($resource, $data + [$column => 'TYPED'])[$column], $resource);
+            $this->assertSame($prefix . (config("construction.resources.{$resource}.code.separator") ?? "-") . "0001", $this->create($resource, $data + [$column => 'TYPED'])[$column], $resource);
         }
     }
 
@@ -71,19 +72,19 @@ class RecordRulesTest extends TestCase
 
         $data = ['full_name' => 'Ahmed Hassan Ali', 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260];
         $employee = $this->create('employees', $data);
-        $this->assertSame(['EMP0001', 'Ahmed Hassan Ali', now()->toDateString(), null], [$employee['employee_no'], $employee['full_name'], $employee['hire_date'], $employee['user_id']]);
-        $this->assertSame('2020-01-05', $this->create('employees', ['full_name' => 'Ayaan', 'hire_date' => '2020-01-05'] + $data)['hire_date']);
+        $this->assertSame(['EMP0001', 'Ahmed Hassan Ali', \App\Support\WorkWeek::today(), null], [$employee['employee_no'], $employee['full_name'], substr($employee['hire_date'], 0, 10), $employee['user_id']]);
+        $this->assertStringStartsWith('2020-01-05', $this->create('employees', ['full_name' => 'Ayaan', 'hire_date' => '2020-01-05'] + $data)['hire_date']);
 
         $this->patchJson(self::API . "employees/{$employee['id']}", ['full_name' => 'Ahmed Yusuf'])->assertOk()
-            ->assertJsonPath('data.full_name', 'Ahmed Yusuf')->assertJsonPath('data.hire_date', now()->toDateString());
+            ->assertJsonPath('data.full_name', 'Ahmed Yusuf')->assertJsonPath('data.hire_date', $employee['hire_date']);
         $this->getJson(self::API . 'employees?search=' . urlencode('Ahmed Yusuf'))->assertOk()->assertJsonPath('total', 1);
     }
 
     public function test_customer_fields_are_all_required_and_register_date_defaults_to_today(): void
     {
         $this->postJson(self::API . 'customers', [])->assertStatus(422)->assertJsonValidationErrors(['customer_type', 'name', 'phone', 'contact_name', 'contact_phone']);
-        $this->assertSame(now()->toDateString(), $this->create('customers', $this->customer())['register_date']);
-        $this->assertSame('2025-03-04', $this->create('customers', $this->customer() + ['register_date' => '2025-03-04'])['register_date']);
+        $this->assertSame(\App\Support\WorkWeek::today(), substr($this->create('customers', $this->customer())['register_date'], 0, 10));
+        $this->assertSame('2025-03-04', substr($this->create('customers', $this->customer() + ['register_date' => '2025-03-04'])['register_date'], 0, 10));
     }
 
     public function test_project_client_comes_from_customers(): void
@@ -190,6 +191,48 @@ class RecordRulesTest extends TestCase
         $this->assertEquals(30, $this->getJson(self::API . 'expense-payments')->json('data.0.amount'));
     }
 
+    public function test_expense_categories_and_charges_have_their_own_codes_and_a_charge_is_dated_by_the_server(): void
+    {
+        $this->travelTo('2026-12-27 22:30:00'); // already the 28th in Mogadishu
+        $category = $this->create('expense-categories', ['name' => 'Fuel']);
+        $this->assertSame(['EXP0001', 'EXP0002'], [$category['code'], $this->create('expense-categories', ['name' => 'Rent'])['code']]);
+        $charge = $this->create('construction-expenses', ['description' => 'Diesel', 'amount' => 10, 'expense_date' => '2026-01-01', 'expense_category_id' => $category['id']]);
+        $this->assertSame(['EXPCH0001', '2026-12-28 01:30:00'], [$charge['expense_no'], $charge['expense_date']]);
+        $this->patchJson(self::API . "construction-expenses/{$charge['id']}", ['description' => 'Petrol', 'expense_date' => '2026-01-01'])->assertOk()
+            ->assertJsonPath('data.description', 'Petrol')->assertJsonPath('data.expense_date', '2026-12-28 01:30:00');
+
+        // Codes from before are renumbered in the order they were added.
+        DB::table('expense_categories')->where('id', $category['id'])->update(['code' => 'SOM-EXC-01']);
+        (require database_path('migrations/2026_12_27_000009_renumber_expense_codes.php'))->up();
+        $this->assertSame(['EXP0003', 'EXP0002'], DB::table('expense_categories')->orderBy('id')->pluck('code')->all());
+    }
+
+    public function test_a_material_is_in_the_list_once_and_its_category_is_used_again(): void
+    {
+        $cement = $this->create('materials', ['name' => ' Cement  50 kg ', 'category' => 'Concrete', 'unit' => 'bag']);
+        $this->assertSame(['MAT0001', 'Cement 50 kg', 'Concrete'], [$cement['code'], $cement['name'], $cement['category']]);
+        $this->postJson(self::API . 'materials', ['name' => 'cement 50 KG', 'unit' => 'bag'])->assertUnprocessable()->assertJsonValidationErrors(['name']);
+        $this->postJson(self::API . 'materials', ['name' => 'Sand'])->assertUnprocessable()->assertJsonValidationErrors(['unit']);
+        $this->create('materials', ['name' => 'Gravel', 'category' => 'concrete', 'unit' => 'm3']);
+        $this->assertSame(1, DB::table('material_categories')->count());
+        // Saving it again with its own name is fine; an empty category is taken off.
+        $this->patchJson(self::API . "materials/{$cement['id']}", ['name' => 'Cement 50 kg', 'category' => null])->assertOk()->assertJsonPath('data.category', null);
+        $this->getJson(self::API . 'materials?search=concrete')->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.name', 'Gravel');
+        $this->deleteJson(self::API . "materials/{$cement['id']}", ['reason' => 'Entered twice by mistake'])->assertNoContent();
+    }
+
+    public function test_dates_keep_their_time(): void
+    {
+        $this->travelTo('2026-12-27 09:15:00'); // 12:15 in Mogadishu
+        $chosen = $this->create('customers', $this->customer() + ['register_date' => '2026-11-30 23:40']);
+        $this->assertSame('2026-11-30 23:40:00', $chosen['register_date']);
+        // Only a day: the current time is added, but a saved time on that same day stays.
+        $this->assertSame('2026-11-20 12:15:00', $this->create('customers', $this->customer() + ['register_date' => '2026-11-20'])['register_date']);
+        $this->patchJson(self::API . "customers/{$chosen['id']}", ['register_date' => '2026-11-30'])->assertOk()->assertJsonPath('data.register_date', '2026-11-30 23:40:00');
+        // The last evening of a range is still inside it.
+        $this->getJson(self::API . 'customers?date_from=2026-11-30&date_to=2026-11-30')->assertOk()->assertJsonPath('total', 1);
+    }
+
     public function test_a_salary_charge_can_be_paid_in_parts_up_to_its_balance(): void
     {
         $department = $this->create('departments', ['name' => 'Engineering'])['id'];
@@ -217,6 +260,16 @@ class RecordRulesTest extends TestCase
         $this->assertSame(['paid', 'paid'], DB::table('payroll_records')->orderBy('id')->pluck('status')->all());
         $this->assertEquals(300, DB::table('payroll_payments')->where('payroll_record_id', $charge['id'])->sum('amount'));
         $pay([])->assertStatus(409);
+
+        // Cancelling that payment owes 200 to both again, and the charges can be paid once more.
+        $all = DB::table('payments')->orderByDesc('id')->value('id');
+        auth()->user()->givePermissionTo(Permission::findOrCreate('manage cancelled payments', 'web'));
+        $this->deleteJson(self::API . "payments/{$all}", ['reason' => 'Paid from the wrong account'])->assertOk();
+        $this->assertSame(['approved', 'approved'], DB::table('payroll_records')->orderBy('id')->pluck('status')->all());
+        $charge = collect($this->getJson(self::API . 'payroll-records')->json('data'))->firstWhere('employee_id', $ids[0]);
+        $this->assertEquals(100, $charge['paid_amount']);
+        $this->assertCount(1, $this->getJson(self::API . 'payroll-payments')->json('data'));
+        $pay(['amount' => 200])->assertCreated();
     }
 
     public function test_material_request_and_budget_numbers_are_automatic(): void

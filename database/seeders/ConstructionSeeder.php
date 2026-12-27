@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 
 class ConstructionSeeder extends Seeder
@@ -26,48 +26,9 @@ class ConstructionSeeder extends Seeder
 
         User::query()->whereNull('company_id')->update(['company_id' => $companyId]);
 
-        $permissions = [
-            'view logs', 'view trash items',
-            'view company profile', 'edit company profile',
-            'view companies', 'create companies', 'edit companies', 'delete companies',
-            'view departments', 'create departments', 'edit departments', 'delete departments',
-            'view projects', 'create projects', 'edit projects', 'delete projects',
-            'view work categories', 'create work categories', 'edit work categories', 'delete work categories',
-            'edit work activities',
-            // Only viewing is left: project breakdowns still pick from the materials list.
-            'view materials',
-            'view positions', 'create positions', 'edit positions', 'delete positions',
-            'view customers', 'create customers', 'edit customers', 'delete customers',
-            'view employees', 'create employees', 'edit employees', 'delete employees',
-            'view equipment', 'create equipment', 'edit equipment', 'delete equipment',
-            'view chart of accounts', 'create chart of accounts', 'edit chart of accounts', 'delete chart of accounts',
-            'view cash accounts', 'create cash accounts', 'edit cash accounts', 'delete cash accounts',
-            'view bank accounts', 'create bank accounts', 'edit bank accounts', 'delete bank accounts',
-            'view payment methods', 'create payment methods', 'edit payment methods', 'delete payment methods',
-            'view waafi settings', 'edit waafi settings', 'view transactions',
-            'view expense categories', 'create expense categories', 'edit expense categories', 'delete expense categories',
-            'view construction expenses', 'create construction expenses', 'edit construction expenses', 'delete construction expenses',
-            'view revenues', 'create revenues', 'edit revenues', 'delete revenues',
-            'view fiscal periods', 'create fiscal periods', 'edit fiscal periods', 'delete fiscal periods',
-            'view payroll periods', 'create payroll periods', 'edit payroll periods', 'delete payroll periods',
-            'create material requests', 'approve material requests',
-            'create purchase orders', 'approve purchase orders', 'receive materials',
-            'create project budgets', 'approve project budgets',
-            'create supplier invoices', 'approve supplier invoices', 'pay supplier invoices',
-            'approve construction expenses', 'pay construction expenses',
-            'issue materials', 'transfer materials',
-            'return materials', 'adjust inventory',
-            'view attendance', 'create attendance',
-            'create payroll', 'approve payroll', 'pay payroll',
-            'post journal entries', 'manage project status',
-        ];
-
-        foreach ($permissions as $permission) {
-            Permission::firstOrCreate(['name' => $permission, 'guard_name' => 'web']);
-        }
-
+        Permissions::sync();
         $admin = Role::firstOrCreate(['name' => 'admin', 'guard_name' => 'web']);
-        $admin->givePermissionTo($permissions);
+        $admin->givePermissionTo(Permissions::names());
 
         foreach ([
             ['code' => 'GEN', 'name' => 'General Works'],

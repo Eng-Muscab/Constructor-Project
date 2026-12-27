@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import Icon from "../../components/Icon";
 import { roleApi } from "../../services/role";
 import { IRole } from "../../types";
-import { ACTIONS, Module, pretty, sentence, setKey } from "./roleUtils";
+import { ACTIONS, Module, namesOf, pretty, sentence, setKey } from "./roleUtils";
 
 type Props = {
     role: IRole;
@@ -27,10 +27,13 @@ export default function PermissionMatrix({ role, modules, matrixNames, loading, 
         setChecked(current => { const next = new Set(current); names.forEach(item => on ? next.add(item) : next.delete(item)); return next; });
     };
     const visibleModules = modules.filter(module => pretty(module.name).toLowerCase().includes(matrixSearch.trim().toLowerCase()));
-    const visibleNames = visibleModules.flatMap(module => Object.values(module.cells) as string[]);
+    const visibleNames = visibleModules.flatMap(namesOf);
     const allVisibleChecked = visibleNames.length > 0 && visibleNames.every(item => checked.has(item));
+    // Only the columns that some permission uses.
+    const actions = ACTIONS.filter(action => modules.some(module => module.cells[action]));
+    const hasOthers = modules.some(module => module.others.length > 0);
     const saveMatrix = async () => {
-        // keep any permissions the matrix cannot show (other verbs) exactly as they were
+        // keep a permission that is not in the list exactly as it was
         const untouched = (role.permissions || []).map(permission => permission.name).filter(item => !matrixNames.includes(item));
         try {
             await roleApi.assignPermissions(role.id, [...untouched, ...checked]);
@@ -61,15 +64,15 @@ export default function PermissionMatrix({ role, modules, matrixNames, loading, 
                 <span>Role: <b>{pretty(role.name)}</b></span>
             </div>
             <div className="table-wrap"><table>
-                <thead><tr><th>Menu</th><th>Allow All</th>{ACTIONS.map(action => <th key={action}>{sentence(action)}</th>)}</tr></thead>
+                <thead><tr><th>Menu</th><th>Allow All</th>{actions.map(action => <th key={action}>{sentence(action)}</th>)}{hasOthers && <th>Other</th>}</tr></thead>
                 <tbody>
                     {visibleModules.map(module => {
-                        const names = Object.values(module.cells) as string[];
+                        const names = namesOf(module);
                         const all = names.every(item => checked.has(item));
                         return <tr key={module.name}>
                             <td>{pretty(module.name)}</td>
                             <td><input type="checkbox" aria-label={`Allow all ${module.name}`} checked={all} onChange={() => setMany(names, !all)}/></td>
-                            {ACTIONS.map(action => {
+                            {actions.map(action => {
                                 const permission = module.cells[action];
                                 return <td key={action}>
                                     {permission
@@ -77,10 +80,13 @@ export default function PermissionMatrix({ role, modules, matrixNames, loading, 
                                         : <span className="set-dash">—</span>}
                                 </td>;
                             })}
+                            {hasOthers && <td>{module.others.length
+                                ? module.others.map(permission => <label className="set-check" key={permission}><input type="checkbox" checked={checked.has(permission)} onChange={() => setMany([permission], !checked.has(permission))}/> {sentence(permission.split(" ")[0])}</label>)
+                                : <span className="set-dash">—</span>}</td>}
                         </tr>;
                     })}
                     {!visibleModules.length && <tr>
-                        <td colSpan={ACTIONS.length + 2} className="dt-empty">{loading ? <AppLoader size="table"/> : <b>No modules match your search.</b>}</td>
+                        <td colSpan={actions.length + 2 + (hasOthers ? 1 : 0)} className="dt-empty">{loading ? <AppLoader size="table"/> : <b>No modules match your search.</b>}</td>
                     </tr>}
                 </tbody>
             </table></div>

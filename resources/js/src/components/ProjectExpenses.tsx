@@ -1,3 +1,4 @@
+import { dateText } from "../lib/dates";
 import { Fragment, useEffect, useState } from "react";
 import { counted, money as moneyText } from "../lib/constructionFigures";
 import { apiError } from "../utils/apiError";
@@ -11,6 +12,7 @@ type Expense = {
     id: number;
     expense_no: string;
     description: string;
+    paid_to: string | null;
     section: string | null;
     amount: number;
     currency_code: string;
@@ -53,7 +55,7 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
     return <div className="project-expenses">
         <div className="construction-record-detail__table-wrap"><table>
             <thead><tr>
-                <th>Category</th><th>Expense</th><th>Description</th><th>Section</th><th>Date</th><th>Status</th><th>Who</th>
+                <th>Category</th><th>Expense</th><th>Description</th><th>Money given to</th><th>Section</th><th>Date</th><th>Status</th><th>Who</th>
                 <th className="project-breakdown__amount">Amount</th>
             </tr></thead>
             <tbody>
@@ -62,7 +64,7 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
                     const expanded = open.has(key);
                     return <Fragment key={key}>
                         <tr className="project-expenses__category">
-                            <td colSpan={7}>
+                            <td colSpan={8}>
                                 <button type="button" aria-expanded={expanded} onClick={() => toggle(key)}>
                                     <span className="project-expenses__chevron" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
                                     <b>{category.name}</b>
@@ -75,21 +77,22 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
                             <td/>
                             <td><span className="record-id">{expense.expense_no}</span></td>
                             <td>{expense.description}</td>
+                            <td>{expense.paid_to || "—"}</td>
                             <td>{expense.section ?? "—"}</td>
-                            <td>{expense.expense_date}</td>
+                            <td>{dateText(expense.expense_date)}</td>
                             <td><StatusBadge value={expense.status}/></td>
                             <td><WhoCell who={expense.who} who_action={expense.who_action}/></td>
                             <td className="project-breakdown__amount">{money(expense.amount, expense.currency_code)}</td>
                         </tr>)}
                         {expanded && <tr className="project-expenses__subtotal">
-                            <td colSpan={7} className="project-breakdown__amount">Subtotal · {category.name}</td>
+                            <td colSpan={8} className="project-breakdown__amount">Subtotal · {category.name}</td>
                             <td className="project-breakdown__amount"><b>{money(category.subtotal)}</b></td>
                         </tr>}
                     </Fragment>;
                 })}
             </tbody>
             <tfoot><tr className="project-expenses__total">
-                <td colSpan={7} className="project-breakdown__amount">Total expenses</td>
+                <td colSpan={8} className="project-breakdown__amount">Total expenses</td>
                 <td className="project-breakdown__amount"><b>{money(data.total)}</b></td>
             </tr></tfoot>
         </table></div>

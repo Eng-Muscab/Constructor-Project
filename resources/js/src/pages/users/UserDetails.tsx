@@ -55,7 +55,7 @@ export default function UserDetails({ user, onBack, canEdit, onReset, onToggleAc
                     </dl>
                     <dl>
                         <dt>Role</dt><dd>{role}</dd>
-                        <dt>Created on</dt><dd>{user.created_at ? new Intl.DateTimeFormat("en", { dateStyle: "medium" }).format(new Date(user.created_at)) : "—"}</dd>
+                        <dt>Created on</dt><dd>{user.created_at ? new Intl.DateTimeFormat("en", { dateStyle: "medium", timeStyle: "short" }).format(new Date(user.created_at)) : "—"}</dd>
                         <dt>Provider</dt><dd>{user.provider || "System"}</dd>
                     </dl>
                 </div>

@@ -27,6 +27,7 @@ Route::prefix('v1')->group(function () {
     // Database version check / one-click update
     Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->get('/system/status', [\App\Http\Controllers\Api\SystemController::class, 'status']);
     Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->post('/system/migrate', [\App\Http\Controllers\Api\SystemController::class, 'migrate']);
+    Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])->post('/system/clear-cache', [\App\Http\Controllers\Api\SystemController::class, 'clearCache'])->middleware('throttle:10,1');
     Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session'])
         ->prefix('system')
         ->group(function () {

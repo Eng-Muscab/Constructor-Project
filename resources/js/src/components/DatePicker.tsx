@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { MONTHS_BY_LANG, useT, WEEKDAYS_BY_LANG } from "../lib/i18n";
+import { dateText } from "../lib/dates";
 import Icon from "./Icon";
 
 type Props = {
@@ -12,6 +13,8 @@ type Props = {
     disabled?: boolean;
     placeholder?: string;
     ariaLabel?: string;
+    /** Also choose the time; the value is then "YYYY-MM-DD HH:mm". */
+    withTime?: boolean;
 };
 
 const parseIsoDate = (value: string): Date | undefined => {
@@ -30,6 +33,8 @@ const parseIsoMonth = (value: string): { year: number; month: number } | undefin
     return { year, month: monthIndex };
 };
 
+/** Now, or another moment, as a DatePicker value with its time. */
+export const isoDateTime = (date = new Date()) => `${isoDate(date)} ${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 export const isoDate = (date: Date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
 const isoMonth = (year: number, monthIndex: number) => `${year}-${String(monthIndex + 1).padStart(2, "0")}`;
 const sameDay = (left: Date, right: Date) => isoDate(left) === isoDate(right);
@@ -39,11 +44,12 @@ const displayDate = (value: string) => {
 };
 
 /** School-styled calendar that keeps the database's YYYY-MM-DD (or YYYY-MM) values intact. */
-export default function DatePicker({ value, onChange, mode = "date", min, max, disabled, placeholder, ariaLabel }: Props) {
+export default function DatePicker({ value, onChange, mode = "date", min, max, disabled, placeholder, ariaLabel, withTime = false }: Props) {
     const { lang, tr } = useT();
     const weekdayNames = WEEKDAYS_BY_LANG[lang];
     const monthLabel = (d: Date) => `${MONTHS_BY_LANG[lang][d.getMonth()]} ${d.getFullYear()}`;
-    const selected = parseIsoDate(value);
+    const selected = parseIsoDate(withTime ? value.slice(0, 10) : value);
+    const time = withTime ? value.slice(11, 16) : "";
     const selectedMonth = parseIsoMonth(value);
     const today = useMemo(() => new Date(), []);
     const [open, setOpen] = useState(false);
@@ -161,7 +167,7 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
     };
     const choose = (date: Date) => {
         if (!valid(date)) return;
-        onChange(isoDate(date));
+        onChange(withTime ? `${isoDate(date)} ${time || isoDateTime().slice(11)}` : isoDate(date));
         setOpen(false);
     };
     const chooseMonth = (year: number, monthIndex: number) => {
@@ -173,7 +179,7 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
     const effectivePlaceholder = placeholder || (mode === "month" ? "Select month" : "Select date");
     const shownText = mode === "month"
         ? (selectedMonth ? `${MONTHS_BY_LANG[lang][selectedMonth.month]} ${selectedMonth.year}` : "")
-        : displayDate(value);
+        : withTime ? dateText(value) : displayDate(value);
     const activeYear = month.getFullYear();
     const activeMonthName = MONTHS_BY_LANG[lang][month.getMonth()];
 
@@ -230,6 +236,9 @@ export default function DatePicker({ value, onChange, mode = "date", min, max, d
                         const isToday = sameDay(date, today);
                         return <button key={isoDate(date)} type="button" disabled={!valid(date)} onClick={() => choose(date)} className={`${inMonth ? "" : "outside"} ${isSelected ? "selected" : ""} ${isToday ? "today" : ""}`.trim()} aria-pressed={isSelected}>{date.getDate()}</button>;
                     })}</div>
+                    {withTime && <label className="construction-calendar-time"><span>{tr("Time")}</span>
+                        <input type="time" value={time} onChange={event => event.target.value && onChange(`${isoDate(selected || today)} ${event.target.value}`)}/>
+                    </label>}
                     <div className="construction-calendar-foot"><button type="button" onClick={() => choose(today)} disabled={!valid(today)}>{tr("Today")}</button>{value && <button type="button" onClick={() => { onChange(""); setOpen(false); }}>{tr("Clear")}</button>}</div>
                 </>
             )}

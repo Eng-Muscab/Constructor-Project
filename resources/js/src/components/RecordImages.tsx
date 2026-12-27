@@ -1,3 +1,4 @@
+import { dateText, utcTime } from "../lib/dates";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { usePermission } from "../hooks/usePermission";
@@ -77,7 +78,7 @@ export default function RecordImages({ resource, recordId, onPrimary }: { resour
                 {images.map(image => <figure key={image.id} className={image.is_primary ? "is-primary" : ""}>
                     <a href={image.image_url} target="_blank" rel="noreferrer" title="Open full size"><img src={image.image_url} alt={image.title} loading="lazy"/></a>
                     <figcaption>
-                        <span><b title={image.title}>{image.title}</b>{image.created_at && <small>{image.who || "System"} · {new Date(image.created_at).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</small>}</span>
+                        <span><b title={image.title}>{image.title}</b>{image.created_at && <small>{image.who || "System"} · {dateText(utcTime(image.created_at))}</small>}</span>
                         {canEdit && image.can_delete && <span className="row-actions"><button type="button" className="danger" title="Delete image" aria-label={`Delete ${image.title}`} onClick={() => setDeleteTarget(image)}><Icon name="delete" size={15}/></button></span>}
                     </figcaption>
                     {image.can_delete && (canEdit

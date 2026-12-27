@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
+use App\Support\CancelledPayments;
+use App\Support\LocalTime;
 use App\Support\WorkWeek;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
@@ -46,6 +48,7 @@ class WeeklySalaryController extends Controller
             'employees.*.employee_id' => ['required', 'integer', 'distinct'],
             'employees.*.amount' => ['required', 'numeric', 'decimal:0,2', 'gt:0'],
         ], ['payment_method_id.exists' => 'This payment method is not active. Choose another one.']);
+        $data['payment_date'] = LocalTime::from($data['payment_date']);
         $start = WorkWeek::start($data['week_start']);
         abort_unless($start->toDateString() === $data['week_start'], 422, 'The week must begin on its first day.');
 
@@ -104,7 +107,7 @@ class WeeklySalaryController extends Controller
         $week = $marks()->whereBetween('attendance_date', [$first, $start->addDays(6)->toDateString()])
             ->get(['employee_id', 'attendance_date', 'attendance_details.status', 'amount'])->groupBy('employee_id');
 
-        $payments = fn () => DB::table('weekly_salary_payments')->where('company_id', $companyId)->groupBy('employee_id')->selectRaw('employee_id, SUM(amount) as paid');
+        $payments = fn () => CancelledPayments::leaveOut(DB::table('weekly_salary_payments'))->where('company_id', $companyId)->groupBy('employee_id')->selectRaw('employee_id, SUM(amount) as paid');
         $paid = $payments()->where('week_start', $first)->pluck('paid', 'employee_id');
         $paidBefore = $payments()->where('week_start', '<', $first)->pluck('paid', 'employee_id');
         // Rounded week by week, the same way each of those weeks was shown and paid.

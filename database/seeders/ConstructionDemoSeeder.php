@@ -415,8 +415,8 @@ class ConstructionDemoSeeder extends Seeder
             'Site Supervisor' => ['view projects', 'view employees', 'view materials'],
             'Procurement Officer' => ['view materials'],
             'Store Keeper' => ['view materials'],
-            'Accountant' => ['view dashboard', 'view chart of accounts', 'view cash accounts', 'view bank accounts', 'view expense categories', 'view construction expenses', 'view fiscal periods', 'view payroll periods'],
-            'Finance' => ['view dashboard', 'view chart of accounts', 'view cash accounts', 'view bank accounts', 'view expense categories', 'view construction expenses', 'view fiscal periods'],
+            'Accountant' => ['view dashboard', 'view expense categories', 'view construction expenses', 'view payroll periods'],
+            'Finance' => ['view dashboard', 'view expense categories', 'view construction expenses'],
             'HR Officer' => ['view employees', 'view departments', 'view positions', 'view payroll periods'],
             'Equipment Manager' => ['view equipment', 'view employees', 'view projects'],
             'Safety Officer' => ['view employees', 'view projects'],
@@ -424,7 +424,7 @@ class ConstructionDemoSeeder extends Seeder
             'Civil Engineer' => ['view projects', 'view work categories', 'view materials'],
             'Electrical Technician' => ['view projects', 'view materials', 'view equipment'],
             'Logistics Coordinator' => ['view materials', 'view projects'],
-            'Project Auditor' => ['view dashboard', 'view projects', 'view construction expenses', 'view chart of accounts'],
+            'Project Auditor' => ['view dashboard', 'view projects', 'view construction expenses'],
         ];
 
         $roles = [];

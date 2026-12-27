@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { roleApi } from "../../services/role";
 import { IPermission } from "../../types";
-import { ACTIONS, Action, Module, RoleRow, pretty } from "./roleUtils";
+import { ACTIONS, Action, Module, RoleRow, namesOf, pageName, pretty } from "./roleUtils";
 
 /** Roles + available permissions, plus the derived groups / matrix modules / table rows. */
 export function useRolesData() {
@@ -13,7 +13,7 @@ export function useRolesData() {
     const groups = useMemo(() => {
         const result: Record<string, IPermission[]> = {};
         (permissions.data || []).forEach(permission => {
-            const group = permission.name.split(" ").slice(1).join(" ") || "general";
+            const group = pageName(permission.name.split(" ").slice(1).join(" ")) || "general";
             (result[group] ||= []).push(permission);
         });
         return result;
@@ -21,14 +21,16 @@ export function useRolesData() {
 
     const modules = useMemo<Module[]>(() => Object.entries(groups).map(([module, items]) => {
         const cells: Module["cells"] = {};
+        const others: string[] = [];
         items.forEach(permission => {
             const verb = permission.name.split(" ")[0] as Action;
             if (ACTIONS.includes(verb)) cells[verb] = permission.name;
+            else others.push(permission.name);
         });
-        return { name: module, cells };
-    }).filter(module => Object.keys(module.cells).length), [groups]);
+        return { name: module, cells, others };
+    }).sort((a, b) => pretty(a.name).localeCompare(pretty(b.name))), [groups]);
 
-    const matrixNames = useMemo(() => modules.flatMap(module => Object.values(module.cells) as string[]), [modules]);
+    const matrixNames = useMemo(() => modules.flatMap(namesOf), [modules]);
 
     const rows = useMemo<RoleRow[]>(() => (roles.data?.data || []).map(role => ({
         id: String(role.id),

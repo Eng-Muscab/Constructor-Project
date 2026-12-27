@@ -1,3 +1,4 @@
+import { usePermission } from "../../hooks/usePermission";
 import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import DatePicker from "../../components/DatePicker";
@@ -149,6 +150,7 @@ export default function OrganizationSettings() {
         const next = profile?.id ? fromApi(profile) : DEFAULTS;
         setSaved(next); setDraft(next);
     };
+    const canEdit = usePermission().hasPermission("edit organizations");
     useEffect(() => { organizationApi.getProfile().then(apply).catch(error => toast.error(apiError(error))).finally(() => setLoading(false)); }, []);
 
     const save = async (event: FormEvent) => {
@@ -192,7 +194,7 @@ export default function OrganizationSettings() {
         <div className="set-head"><div><h2>Organization Settings</h2><p>Manage organization identity and contact information</p></div></div>
         <section className="set-card">
             <h3><Icon name="building" size={18}/> Organization Profile</h3>
-            <div className="set-card-body">
+            <fieldset disabled={!canEdit} className="set-card-body organization-fields">
                 <h4>Brand Images</h4>
                 <div className="brand-slots">
                     <BrandSlot label="Light Logo" value={draft.lightLogo} onChange={value => set("lightLogo", value)}/>
@@ -228,11 +230,11 @@ export default function OrganizationSettings() {
                         </label>;
                     })}</div>
                 </section>
-            </div>
-            <div className="set-card-foot">
+            </fieldset>
+            {canEdit && <div className="set-card-foot">
                 {dirty && <button type="button" className="btn btn-light" onClick={() => setDraft(saved)}>Discard</button>}
                 <button className="btn btn-primary" disabled={!dirty || busy || loading}>{busy ? "Saving…" : "Save Changes"}</button>
-            </div>
+            </div>}
         </section>
     </form>;
 }

@@ -71,6 +71,10 @@ html[data-theme="dark"] .construction-calendar-years button.viewed { background:
 .construction-calendar-days button.selected { background: var(--primary); color: #fff; box-shadow: none; }
 .construction-calendar-days button.outside { color: #b9c0c9; }
 .construction-calendar-days button:disabled { opacity: .35; cursor: not-allowed; }
+.construction-calendar-time { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 9px; padding-top: 9px; border-top: 1px solid #e9edf1; font: 600 12px Inter, system-ui, sans-serif; }
+.construction-calendar-time input { height: 34px; padding: 0 9px; border: 1px solid #dfe2e6; border-radius: 6px; background: transparent; color: inherit; font: 13px Inter, system-ui, sans-serif; }
+html[data-theme="dark"] .construction-calendar-time,
+html[data-theme="dark"] .construction-calendar-time input { border-color: #344152; color-scheme: dark; }
 .construction-calendar-foot { display: flex; justify-content: space-between; border-top: 1px solid #e9edf1; margin-top: 9px; padding-top: 9px; }
 .construction-calendar-foot button { padding: 4px 7px; border-radius: 4px; font: 600 11px Inter, system-ui, sans-serif; }
 .construction-calendar-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 4px 0; }

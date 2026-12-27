@@ -2,6 +2,7 @@ import { MutableRefObject } from "react";
 import DataTable from "../../components/DataTable";
 import Icon from "../../components/Icon";
 import { useRowFilters } from "../../components/TableFilters";
+import { usePermission } from "../../hooks/usePermission";
 import { IRole } from "../../types";
 import { roleColumns } from "./rolesColumns";
 import { RoleRow, isAdmin } from "./roleUtils";
@@ -28,6 +29,8 @@ type Props = {
 
 /** Roles data table with manage / edit / delete row actions (or the load-error panel). */
 export default function RolesTable({ rows, viewRef, isError, isLoading, onRetry, onManage, onEdit, onDelete }: Props) {
+    const { hasPermission } = usePermission();
+    const canEdit = hasPermission("edit roles");
     const { rows: shown, filters } = useRowFilters(rows, FILTERS);
     if (isError) return <section className="panel">
         <div className="table-state error">Unable to load roles. <button className="text-button" onClick={onRetry}>Try again</button></div>
@@ -35,8 +38,8 @@ export default function RolesTable({ rows, viewRef, isError, isLoading, onRetry,
 
     return <DataTable rows={shown} filters={filters} columns={roleColumns} title="Roles" viewRef={viewRef} searchPlaceholder="Search roles & permission" loading={isLoading} emptyText="No roles found."
         actions={row => <>
-            <button title="Manage permissions" onClick={() => onManage(row.role)}><Icon name="shield" size={15}/></button>
-            <button title="Edit role" onClick={() => onEdit(row.role)}><Icon name="edit" size={15}/></button>
-            <button title={isAdmin(row.role) ? "Admin role cannot be deleted" : "Delete role"} disabled={isAdmin(row.role)} className="danger" onClick={() => !isAdmin(row.role) && onDelete(row.role)}><Icon name="delete" size={15}/></button>
+            {canEdit && <button title="Manage permissions" onClick={() => onManage(row.role)}><Icon name="shield" size={15}/></button>}
+            {canEdit && <button title="Edit role" onClick={() => onEdit(row.role)}><Icon name="edit" size={15}/></button>}
+            {hasPermission("delete roles") && <button title={isAdmin(row.role) ? "Admin role cannot be deleted" : "Delete role"} disabled={isAdmin(row.role)} className="danger" onClick={() => !isAdmin(row.role) && onDelete(row.role)}><Icon name="delete" size={15}/></button>}
         </>}/>;
 }

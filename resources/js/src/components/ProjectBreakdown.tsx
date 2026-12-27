@@ -1,20 +1,26 @@
+import AddMaterialModal, { type Material } from "./AddMaterialModal";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { usePermission } from "../hooks/usePermission";
-import { currencySign, money as moneyText } from "../lib/constructionFigures";
+import { currencySign, dateTimeText, money as moneyText } from "../lib/constructionFigures";
+import { dateText } from "../lib/dates";
 import axiosInstance from "../utils/axios";
 import AppLoader from "./AppLoader";
-import DeleteDialog from "./DeleteDialog";
+import DatePicker, { isoDateTime } from "./DatePicker";
+import DeleteDialog, { CANCEL_PAYMENT_WORDS } from "./DeleteDialog";
 import Icon, { type IconName } from "./Icon";
 import Modal from "./Modal";
 import OtherExpenses from "./OtherExpenses";
-import { ProgressBar, progressLabel } from "./ProgressBar";
-import SearchSelect from "./SearchSelect";
+import PayModal, { type PaymentFields } from "./PayModal";
+import { ProgressBar, ProgressRing, progressLabel } from "./ProgressBar";
+import { SectionLimit, type ProjectContract, type SectionBudget } from "./ProjectBudget";
+import SearchSelect, { namePhone } from "./SearchSelect";
 import { WhoCell } from "./whoColumn";
 import "./project-breakdown.css";
 
 type ItemType = "work" | "material" | "labour";
 type PaymentStatus = "unpaid" | "partially_paid" | "paid";
+type Payment = { id: number; payment_no: string; payment_date: string; amount: number; payment_method: string | null; reference: string | null; who: string | null };
 type BreakdownItem = {
     id: number;
     parent_id: number | null;
@@ -36,10 +42,13 @@ type BreakdownItem = {
     progress_is_average: boolean;
     notes: string | null;
     /** Worker lines (type "labour") under a Faryamo or Feyrole floor: who did the work, at what price per m², and whether they were paid. */
+    engineer_id: number | null;
     worker_name: string | null;
     worker_phone: string | null;
     unit_price: number | null;
     payment_status: PaymentStatus | null;
+    paid_amount: number;
+    payments: Payment[];
     /** Material rows come from supplier invoices; many rows can share an invoice number and its uploaded file. */
     invoice_no: string | null;
     category: string | null;
@@ -51,59 +60,51 @@ type BreakdownItem = {
     who_action: string | null;
     children: BreakdownItem[];
 };
-type Section = {
-    id: number;
-    code: string;
-    name: string;
-    budget_percent: number;
-    allocated_amount: number;
+type Section = SectionBudget & {
     planned_amount: number;
     progress: number | null;
     spent_amount: number;
     pending_amount: number;
     items: BreakdownItem[];
 };
-type Breakdown = {
-    currency_code: string;
-    contract_amount: number;
-    floors: number | null;
+type Breakdown = Omit<ProjectContract, "sections"> & {
     materials: Material[];
+    /** Registered in the project's Engineers tab; the work on a floor is given to one of them. */
+    engineers: { engineer_id: number; name: string; phone: string | null }[];
     sections: Section[];
     unassigned_expenses: { spent_amount: number; pending_amount: number };
     other_currency_expense_count: number;
 };
-type Material = { id: number; code?: string; name: string; unit?: string | null; category?: string | null };
 type ItemForm = { type: ItemType; name: string; material_id: string; quantity: string; unit: string; planned_amount: string; progress: string; notes: string };
 /** `material` is the row of the materials list being planned. */
 type ItemModal = { item: BreakdownItem | null; parent: BreakdownItem | null; material?: Material };
 
 const EMPTY_ITEM: ItemForm = { type: "work", name: "", material_id: "", quantity: "", unit: "", planned_amount: "", progress: "0", notes: "" };
 
-type WorkerForm = { parent_id: string; worker_name: string; worker_phone: string; quantity: string; unit_price: string; payment_status: PaymentStatus };
-const EMPTY_WORKER: WorkerForm = { parent_id: "", worker_name: "", worker_phone: "", quantity: "", unit_price: "", payment_status: "unpaid" };
+type WorkerForm = { parent_id: string; engineer_id: string; quantity: string; unit_price: string };
+const EMPTY_WORKER: WorkerForm = { parent_id: "", engineer_id: "", quantity: "", unit_price: "" };
 const PAYMENT_STATUSES: { value: PaymentStatus; label: string }[] = [
     { value: "unpaid", label: "Unpaid" },
     { value: "partially_paid", label: "Partly paid" },
     { value: "paid", label: "Paid" },
 ];
-type InvoiceCharges = { invoice_no: string; discount: number; tax: number };
-type InvoiceRow = { name: string; category: string; quantity: string; unit_price: string };
-const EMPTY_ROW: InvoiceRow = { name: "", category: "", quantity: "", unit_price: "" };
-type InvoiceForm = { invoice_no: string; file: File | null; rows: InvoiceRow[]; discount: string; tax: string };
-/** Editing one row of an invoice, and the discount and tax of that invoice. */
-type RowForm = InvoiceRow & { invoice_no: string; file: File | null; discount: string; tax: string };
+type InvoiceCharges = { id: number; invoice_no: string; invoice_date: string | null; discount: number; tax: number; total: number; paid_amount: number; payment_status: PaymentStatus; payments: Payment[] };
+/** What the Pay window is open for: an engineer's work or a whole invoice. */
+type PayTarget = { url: string; name: string; total: number; paid: number; payments: Payment[] };
+/** The item is chosen from the materials list, which gives its category and unit. */
+type InvoiceRow = { material_id: string; quantity: string; unit_price: string };
+const EMPTY_ROW: InvoiceRow = { material_id: "", quantity: "", unit_price: "" };
+type InvoiceForm = { invoice_no: string; invoice_date: string; file: File | null; rows: InvoiceRow[]; discount: string; tax: string };
+/** Editing one row of an invoice, and the date, discount and tax of that invoice. */
+type RowForm = InvoiceRow & { invoice_no: string; invoice_date: string; file: File | null; discount: string; tax: string };
+/** An amount of nothing shows as an empty box, because amount boxes do not take 0. */
+const amountText = (amount?: number | null) => amount ? String(amount) : "";
 const cents = (amount: number) => Math.round(amount * 100) / 100;
 const rowTotal = (row: { quantity: string; unit_price: string }) => Math.round(Number(row.quantity || 0) * Number(row.unit_price || 0) * 100) / 100;
 const MULTIPART = { headers: { "Content-Type": "multipart/form-data" } };
 
-const paymentLabel =(status: PaymentStatus | null) => PAYMENT_STATUSES.find(entry => entry.value === status)?.label ?? "—";
-/** The server sends "2026-12-25 10:30:00"; shown as the date and time it was last changed. */
-const dateTimeText = (value: string | null) => {
-    const date = value ? new Date(value.replace(" ", "T")) : null;
-    return date && !Number.isNaN(date.getTime())
-        ? date.toLocaleString(undefined, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
-        : "—";
-};
+const paymentLabel = (status: PaymentStatus | null) => PAYMENT_STATUSES.find(entry => entry.value === status)?.label ?? "—";
+const PaymentPill = ({ status }: { status: PaymentStatus | null }) => <span className={`status-pill ${status === "paid" ? "" : status === "partially_paid" ? "pending" : "inactive"}`}><i/> {paymentLabel(status)}</span>;
 
 const messageOf = (error: unknown): string => {
     const data = error as { message?: string; errors?: Record<string, string[]> } | null;
@@ -115,9 +116,28 @@ const isFixed = (item: BreakdownItem | null | undefined) => !!item && (item.code
 const isMaterialPart = (item: BreakdownItem | null | undefined) => item?.code === "material";
 const numberOrNull = (value: string): number | null => value === "" ? null : Number(value);
 
+/** Total, paid and left, with every payment made so far. */
+function PaymentsList({ target, money, onCancel }: { target: PayTarget | null; money: (amount: number) => string; onCancel?: (payment: Payment) => void }) {
+    if (!target) return null;
+    return <div className="field full project-payments">
+        <div className="project-payments__totals">
+            <div><span>Total</span><b>{money(target.total)}</b></div>
+            <div><span>Paid</span><b>{money(target.paid)}</b></div>
+            <div><span>Left to pay</span><b>{money(cents(Math.max(0, target.total - target.paid)))}</b></div>
+        </div>
+        {target.payments.length > 0 && <ul>{target.payments.map(payment => <li key={payment.id}>
+            <span><b>{payment.payment_no}</b><small>{[dateText(payment.payment_date), payment.payment_method, payment.reference, payment.who].filter(Boolean).join(" · ")}</small></span>
+            <span className="project-payments__amount"><b>{money(payment.amount)}</b>
+                {onCancel && <button type="button" className="text-button" aria-label={`Cancel payment ${payment.payment_no}`} onClick={() => onCancel(payment)}>Cancel payment</button>}</span>
+        </li>)}</ul>}
+    </div>;
+}
+
 export default function ProjectBreakdown({ projectId, onChange }: { projectId: string; onChange?: () => void }) {
     const { hasPermission } = usePermission();
     const canEdit = hasPermission("edit projects");
+    const canPay = hasPermission("pay construction expenses");
+    const canCancel = hasPermission("manage cancelled payments");
     const [data, setData] = useState<Breakdown | null>(null);
     const [activeCode, setActiveCode] = useState("structural");
     const [activePart, setActivePart] = useState<number | null>(null);
@@ -134,7 +154,14 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const [workerForm, setWorkerForm] = useState<WorkerForm>(EMPTY_WORKER);
     /** Adding an invoice to the open Material part, and editing one of its rows. */
     const [invoiceForm, setInvoiceForm] = useState<InvoiceForm | null>(null);
+    /** Materials registered from an invoice since the page was loaded, and the one being registered. */
+    const [addedMaterials, setAddedMaterials] = useState<Material[]>([]);
+    const [newMaterial, setNewMaterial] = useState<{ name: string; choose: (id: string) => void } | null>(null);
     const [rowEdit, setRowEdit] = useState<{ row: BreakdownItem; form: RowForm } | null>(null);
+
+    const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+    const [payAmount, setPayAmount] = useState("");
+    const [cancelTarget, setCancelTarget] = useState<Payment | null>(null);
 
     const load = useCallback(async () => {
         try {
@@ -154,9 +181,11 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const money = (amount: number) => moneyText(amount, data.currency_code);
     const section = data.sections.find(entry => entry.code === activeCode) ?? data.sections[0];
     const part = section.items.find(entry => entry.id === activePart) ?? section.items[0];
-    const { materials } = data;
+    const materials = [...data.materials, ...addedMaterials.filter(added => !data.materials.some(entry => entry.id === added.id))];
     const splitTotal = split ? Math.round(Object.values(split).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100 : 0;
     const unassigned = data.unassigned_expenses.spent_amount + data.unassigned_expenses.pending_amount;
+
+    const reload = () => { onChange?.(); void load(); };
 
     const save = async (request: () => Promise<unknown>, success: string, close: () => void) => {
         setSaving(true);
@@ -175,6 +204,35 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         }
     };
 
+    const openPay = (target: PayTarget) => {
+        const left = cents(target.total - target.paid);
+        setPayAmount(left > 0 ? String(left) : "");
+        setPayTarget(target);
+    };
+    const pay = async (payment: PaymentFields) => {
+        if (!payTarget) return;
+        try {
+            await axiosInstance.post(payTarget.url, { ...payment, amount: Number(payAmount) });
+        } catch (error) {
+            throw new Error(messageOf(error));
+        }
+        toast.success("Payment saved.");
+        setPayTarget(null);
+        reload();
+    };
+    const openCancel = canCancel ? (payment: Payment) => { setPayTarget(null); setFormError(""); setCancelTarget(payment); } : undefined;
+    const workPay = (line: BreakdownItem): PayTarget => ({ url: `/construction/project-items/${line.id}/payments`, name: line.worker_name ?? line.name, total: line.planned_total, paid: line.paid_amount, payments: line.payments });
+    const invoicePay = (invoice: InvoiceCharges): PayTarget => ({ url: `/construction/project-material-invoices/${invoice.id}/payments`, name: invoice.invoice_no, total: invoice.total, paid: invoice.paid_amount, payments: invoice.payments });
+    /** Pay while something is left; afterwards the same button shows what was paid. */
+    const payButton = (target: PayTarget) => {
+        const owed = canPay && target.total > target.paid;
+        if (!owed && !target.payments.length) return null;
+        const label = owed ? "Pay" : "See payments";
+        return <button type="button" title={label} aria-label={`${label} ${target.name}`} onClick={() => openPay(target)}><Icon name={owed ? "money" : "eye"} size={15}/></button>;
+    };
+    /** Paid so far, and what is left under it. */
+    const paidCell = (total: number, paid: number) => <>{money(paid)}{total > paid && <small className="project-breakdown__left">{`${money(cents(total - paid))} left`}</small>}</>;
+
     const openItem = (item: BreakdownItem | null, parent: BreakdownItem | null, material?: Material) => {
         setForm(item ? {
             type: item.type,
@@ -182,7 +240,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             material_id: item.material_id == null ? "" : String(item.material_id),
             quantity: item.quantity == null ? "" : String(item.quantity),
             unit: item.unit ?? "",
-            planned_amount: String(item.planned_amount),
+            planned_amount: amountText(item.planned_amount),
             progress: String(item.progress ?? 0),
             notes: item.notes ?? "",
         } : {
@@ -197,7 +255,8 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const submitItem = (event: FormEvent) => {
         event.preventDefault();
         if (!itemModal) return;
-        const payload = {
+        // A floor only has how far it is; its costs are the workers entered on it.
+        const payload = itemModal.item?.floor_no != null ? { progress: Number(form.progress || 0), notes: form.notes.trim() || null } : {
             type: form.type,
             name: form.name.trim(),
             material_id: numberOrNull(form.material_id),
@@ -269,8 +328,20 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         ...renderItems(item.children, depth + 1),
     ]);
 
-    /** Categories already used on this project's invoices, offered while typing a new one. */
-    const usedCategories = [...new Set(data.sections.flatMap(entry => entry.items.filter(isMaterialPart).flatMap(list => list.children.map(row => row.category ?? ""))).filter(Boolean))].sort();
+    const materialCategories = [...new Set(materials.map(entry => entry.category ?? "").filter(Boolean))].sort();
+    const materialOf = (id: string) => materials.find(entry => String(entry.id) === id);
+    /** The item of an invoice row. `kept` is the material already on the row, which may be inactive by now. */
+    const materialSelect = (value: string, choose: (id: string) => void, kept?: BreakdownItem) => <SearchSelect
+        value={value}
+        onChange={choose}
+        placeholder="Select material"
+        choices={[
+            ...materials.map(entry => ({ value: String(entry.id), label: entry.name, hint: `${entry.code ?? ""} ${entry.category ?? ""}` })),
+            ...(kept?.material_id != null && !materialOf(String(kept.material_id)) ? [{ value: String(kept.material_id), label: kept.material_name ?? kept.name }] : []),
+        ]}
+        onAdd={hasPermission("create materials") ? name => setNewMaterial({ name, choose }) : undefined}
+        addLabel="Add new material"
+    />;
 
     /** The rows of a Material part, newest invoice first; the search matches invoice number, item and category. */
     const invoiceRows = (list: BreakdownItem) => {
@@ -286,7 +357,21 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         const discount = cents((list.invoices ?? []).reduce((sum, invoice) => sum + invoice.discount, 0));
         const tax = cents((list.invoices ?? []).reduce((sum, invoice) => sum + invoice.tax, 0));
         const totals: [string, number, boolean][] = [["Subtotal", subtotal, false], ["Discount", -discount, false], ["Tax", tax, false], ["Total", list.planned_total, true]];
-        return <div className="construction-record-detail__table-wrap"><table>
+        const shown = (list.invoices ?? []).filter(invoice => !materialSearch || rows.some(row => row.invoice_no?.toLowerCase() === invoice.invoice_no.toLowerCase()));
+        return <>{shown.length > 0 && <div className="construction-record-detail__table-wrap"><table>
+            <thead><tr>
+                <th>Invoice No</th><th>Invoice Date</th><th className="project-breakdown__amount">Total</th><th className="project-breakdown__amount">Paid</th><th>Status</th><th className="project-breakdown__actions">Payment</th>
+            </tr></thead>
+            <tbody>{shown.map(invoice => <tr key={invoice.id}>
+                <td><span className="record-id">{invoice.invoice_no}</span></td>
+                <td>{invoice.invoice_date ? dateText(invoice.invoice_date) : "—"}</td>
+                <td className="project-breakdown__amount"><b>{money(invoice.total)}</b></td>
+                <td className="project-breakdown__amount">{paidCell(invoice.total, invoice.paid_amount)}</td>
+                <td><PaymentPill status={invoice.payment_status}/></td>
+                <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">{payButton(invoicePay(invoice)) ?? "—"}</div></td>
+            </tr>)}</tbody>
+        </table></div>}
+        <div className="construction-record-detail__table-wrap"><table>
             <thead><tr>
                 <th>Invoice No</th><th>Item</th><th>Category</th><th>Quantity</th>
                 <th className="project-breakdown__amount">Price</th><th className="project-breakdown__amount">Total</th>
@@ -318,13 +403,13 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <td colSpan={canEdit ? 3 : 2}/>
                 </tr>)}
             </tfoot>}
-        </table></div>;
+        </table></div></>;
     };
 
     /** An invoice already entered in the open Material part, so more rows of it keep its discount and tax. */
     const chargesOf = (invoiceNo: string) => part?.invoices?.find(invoice => invoice.invoice_no === invoiceNo.trim());
     const openInvoice = () => {
-        setInvoiceForm({ invoice_no: "", file: null, rows: [{ ...EMPTY_ROW }], discount: "", tax: "" });
+        setInvoiceForm({ invoice_no: "", invoice_date: isoDateTime(), file: null, rows: [{ ...EMPTY_ROW }], discount: "", tax: "" });
         setFormError("");
     };
     const setRow = (index: number, change: Partial<InvoiceRow>) => setInvoiceForm(current => current && ({ ...current, rows: current.rows.map((row, at) => at === index ? { ...row, ...change } : row) }));
@@ -332,13 +417,21 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const submitInvoice = (event: FormEvent) => {
         event.preventDefault();
         if (!invoiceForm || !part) return;
+        if (!invoiceForm.invoice_date) {
+            setFormError("Choose the invoice date.");
+            return;
+        }
+        if (invoiceForm.rows.some(row => !row.material_id)) {
+            setFormError("Choose the item of every row from the materials list.");
+            return;
+        }
         const body = new FormData();
         body.append("parent_id", String(part.id));
         body.append("invoice_no", invoiceForm.invoice_no.trim());
+        body.append("invoice_date", invoiceForm.invoice_date);
         if (invoiceForm.file) body.append("invoice_file", invoiceForm.file);
         invoiceForm.rows.forEach((row, index) => {
-            body.append(`rows[${index}][name]`, row.name.trim());
-            body.append(`rows[${index}][category]`, row.category.trim());
+            body.append(`rows[${index}][material_id]`, row.material_id);
             body.append(`rows[${index}][quantity]`, row.quantity);
             body.append(`rows[${index}][unit_price]`, row.unit_price);
         });
@@ -350,13 +443,13 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const openRowEdit = (row: BreakdownItem) => {
         setRowEdit({ row, form: {
             invoice_no: row.invoice_no ?? "",
-            name: row.material_name ?? row.name,
-            category: row.category ?? "",
+            invoice_date: chargesOf(row.invoice_no ?? "")?.invoice_date?.slice(0, 16) ?? "",
+            material_id: row.material_id == null ? "" : String(row.material_id),
             quantity: row.quantity == null ? "" : String(row.quantity),
             unit_price: row.unit_price == null ? "" : String(row.unit_price),
             file: null,
-            discount: String(chargesOf(row.invoice_no ?? "")?.discount ?? 0),
-            tax: String(chargesOf(row.invoice_no ?? "")?.tax ?? 0),
+            discount: amountText(chargesOf(row.invoice_no ?? "")?.discount),
+            tax: amountText(chargesOf(row.invoice_no ?? "")?.tax),
         } });
         setFormError("");
     };
@@ -365,12 +458,16 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         event.preventDefault();
         if (!rowEdit) return;
         const { form: values, row } = rowEdit;
+        if (!values.material_id) {
+            setFormError("Choose the item from the materials list.");
+            return;
+        }
         // POST with _method=PATCH, because a file can only be sent that way.
         const body = new FormData();
         body.append("_method", "PATCH");
         body.append("invoice_no", values.invoice_no.trim());
-        body.append("name", values.name.trim());
-        body.append("category", values.category.trim());
+        if (values.invoice_date) body.append("invoice_date", values.invoice_date);
+        body.append("material_id", values.material_id);
         body.append("quantity", values.quantity);
         body.append("unit_price", values.unit_price);
         body.append("discount", values.discount || "0");
@@ -383,6 +480,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const editingFixed = isFixed(itemModal?.item);
     const inMaterialPart = isMaterialPart(itemModal?.parent) || (!!itemModal?.item && section.items.some(entry => isMaterialPart(entry) && entry.children.some(child => child.id === itemModal.item?.id)));
     const newPart = !!itemModal && !itemModal.item && !itemModal.parent;
+    const editingFloor = itemModal?.item?.floor_no != null;
     const editingPart = !!itemModal?.item && itemModal.item.parent_id === null;
 
     /** Faryamo and Feyrole: the work is paid per m² to whoever does each floor, so the table lists those worker lines. */
@@ -393,15 +491,20 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const openWorker = (line: BreakdownItem | null) => {
         setWorkerForm(line ? {
             parent_id: String(line.parent_id ?? ""),
-            worker_name: line.worker_name ?? line.name,
-            worker_phone: line.worker_phone ?? "",
+            engineer_id: line.engineer_id == null ? "" : String(line.engineer_id),
             quantity: line.quantity == null ? "" : String(line.quantity),
             unit_price: line.unit_price == null ? "" : String(line.unit_price),
-            payment_status: line.payment_status ?? "unpaid",
         } : { ...EMPTY_WORKER, parent_id: floors.length === 1 ? String(floors[0].id) : "" });
         setFormError("");
         setWorkerModal({ line });
     };
+
+    /** The project's engineers, plus the one already on the line when they have left the project since. */
+    const engineerChoices = [
+        ...data.engineers.map(person => ({ value: String(person.engineer_id), label: person.name, pick: namePhone(person.name, person.phone) })),
+        ...(workerModal?.line?.engineer_id && !data.engineers.some(person => person.engineer_id === workerModal.line?.engineer_id)
+            ? [{ value: String(workerModal.line.engineer_id), label: workerModal.line.name, pick: namePhone(workerModal.line.name, workerModal.line.worker_phone) }] : []),
+    ];
 
     const submitWorker = (event: FormEvent) => {
         event.preventDefault();
@@ -410,14 +513,16 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             setFormError("Choose the item or floor.");
             return;
         }
+        if (!workerForm.engineer_id) {
+            setFormError("Select an engineer.");
+            return;
+        }
         const payload = {
             type: "labour",
             parent_id: Number(workerForm.parent_id),
-            worker_name: workerForm.worker_name.trim(),
-            worker_phone: workerForm.worker_phone.trim(),
+            engineer_id: Number(workerForm.engineer_id),
             quantity: Number(workerForm.quantity),
             unit_price: Number(workerForm.unit_price),
-            payment_status: workerForm.payment_status,
         };
         const { line } = workerModal;
         void save(
@@ -429,11 +534,24 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         );
     };
 
+    /** How far each floor is. Its percent counts in the part, the section and the whole project. */
+    const renderFloors = () => floors.length > 0 && <ul className="project-floors" aria-label={`${part?.name} progress`}>
+        {floors.map(floor => <li key={floor.id} className={floor.progress === 100 ? "is-done" : floor.progress ? "is-started" : ""}>
+            <ProgressRing value={floor.progress ?? 0} label={`${floor.name} progress`}/>
+            <div className="project-floors__name"><b>{floor.name}</b><span>{progressLabel(floor.progress ?? 0)}</span>{floor.notes && <small title={floor.notes}>{floor.notes}</small>}</div>
+            {canEdit && <div className="row-actions construction-row-actions">
+                {(floor.progress ?? 0) < 100 && <button type="button" title="Mark as done" aria-label={`Mark ${floor.name} as done`} disabled={saving} onClick={() => void save(() => axiosInstance.patch(`/construction/project-items/${floor.id}`, { progress: 100 }), `${floor.name} is done.`, () => undefined)}><Icon name="check" size={15}/></button>}
+                <button type="button" title="Edit progress" aria-label={`Edit ${floor.name}`} onClick={() => openItem(floor, null)}><Icon name="edit" size={15}/></button>
+            </div>}
+        </li>)}
+    </ul>;
+
+    const workActions = canEdit || canPay || workerLines.some(({ line }) => line.payments.length > 0);
     const renderWorkers = () => <div className="construction-record-detail__table-wrap"><table>
         <thead><tr>
             <th>Name</th><th>Phone</th><th>Item/Floor</th><th>M²</th>
             <th className="project-breakdown__amount">Price</th><th className="project-breakdown__amount">Total</th>
-            <th>Status</th><th>Who</th><th>Date &amp; Time</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}
+            <th className="project-breakdown__amount">Paid</th><th>Status</th><th>Who</th><th>Date &amp; Time</th>{workActions && <th className="project-breakdown__actions">Actions</th>}
         </tr></thead>
         <tbody>
             {workerLines.map(({ line, floor }) => <tr key={line.id}>
@@ -443,22 +561,27 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                 <td>{line.quantity == null ? "—" : line.quantity.toLocaleString()}</td>
                 <td className="project-breakdown__amount">{line.unit_price == null ? "—" : money(line.unit_price)}</td>
                 <td className="project-breakdown__amount"><b>{money(line.planned_total)}</b></td>
-                <td><span className={`status-pill ${line.payment_status === "paid" ? "" : line.payment_status === "partially_paid" ? "pending" : "inactive"}`}><i/> {paymentLabel(line.payment_status)}</span></td>
+                <td className="project-breakdown__amount">{paidCell(line.planned_total, line.paid_amount)}</td>
+                <td><PaymentPill status={line.payment_status}/></td>
                 <td><WhoCell who={line.who} who_action={line.who_action}/></td>
                 <td>{dateTimeText(line.updated_at)}</td>
-                {canEdit && <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
-                    <button type="button" title="Edit line" aria-label={`Edit ${line.name}`} onClick={() => openWorker(line)}><Icon name="edit" size={15}/></button>
-                    <button type="button" className="danger" title="Delete line" aria-label={`Delete ${line.name}`} onClick={() => setDeleteTarget(line)}><Icon name="delete" size={15}/></button>
+                {workActions && <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
+                    {payButton(workPay(line))}
+                    {canEdit && <button type="button" title="Edit line" aria-label={`Edit ${line.name}`} onClick={() => openWorker(line)}><Icon name="edit" size={15}/></button>}
+                    {canEdit && <button type="button" className="danger" title="Delete line" aria-label={`Delete ${line.name}`} onClick={() => setDeleteTarget(line)}><Icon name="delete" size={15}/></button>}
                 </div></td>}
             </tr>)}
-            {!workerLines.length && <tr><td colSpan={canEdit ? 10 : 9} className="construction-record-detail__empty">{`Nothing entered for ${part?.name} yet.`}</td></tr>}
+            {!workerLines.length && <tr><td colSpan={workActions ? 11 : 10} className="construction-record-detail__empty">{`Nothing entered for ${part?.name} yet.`}</td></tr>}
         </tbody>
     </table></div>;
 
     return <div className="project-breakdown">
         <div className="project-breakdown__bar">
-            <p>Contract amount <b>{money(data.contract_amount)}</b></p>
-            {canEdit && <button type="button" className="btn btn-light" onClick={() => {
+            <p className="project-contract__total">
+                <span>Contract amount <b>{money(data.contract_amount)}</b></span>
+                {!!data.floors && <span>Floors <b>{data.floors}</b></span>}
+            </p>
+            {hasPermission("manage extra money") && <button type="button" className="btn btn-light" onClick={() => {
                 setFormError("");
                 setSplit(Object.fromEntries(data.sections.map(entry => [entry.id, String(entry.budget_percent)])));
             }}><Icon name="edit" size={15}/> Edit budget split</button>}
@@ -466,21 +589,25 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
 
         <div className="project-breakdown__sections">
             {data.sections.map((entry, index) => {
-                const over = entry.spent_amount > entry.allocated_amount;
-                const used = entry.allocated_amount > 0 ? Math.min(100, entry.spent_amount / entry.allocated_amount * 100) : over ? 100 : 0;
+                const { limit_amount: limit } = entry;
+                const over = limit !== null && entry.used_amount > limit;
+                const used = limit ? Math.min(100, entry.used_amount / limit * 100) : over ? 100 : 0;
                 return <button key={entry.id} type="button" aria-pressed={entry.id === section.id} className={`project-breakdown__section${entry.id === section.id ? " active" : ""}`} onClick={() => setActiveCode(entry.code)}>
-                    <span className="project-breakdown__section-head"><b><span className="project-breakdown__section-icon"><Icon name={SECTION_ICONS[entry.code] ?? "layers"} size={15}/></span>{index + 1}. {entry.name}</b><em>{entry.budget_percent}%</em></span>
-                    <strong>{money(entry.allocated_amount)}</strong>
-                    <span className="progress"><i className={over ? "low" : ""} style={{ width: `${used}%` }}/></span>
+                    <span className="project-breakdown__section-head"><b><span className="project-breakdown__section-icon"><Icon name={SECTION_ICONS[entry.code] ?? "layers"} size={15}/></span>{index + 1}. {entry.name}</b><em>{limit === null ? "No limit" : `${entry.budget_percent}%`}</em></span>
+                    <strong>{money(limit ?? entry.used_amount)}</strong>
+                    {limit !== null && <span className="progress"><i className={over ? "low" : ""} style={{ width: `${used}%` }}/></span>}
+                    <span className="project-breakdown__figure"><span>{limit === null ? "Used so far" : `${money(entry.used_amount)} used`}</span>{!!entry.extra_amount && <b>{`Includes ${money(entry.extra_amount)} extra`}</b>}</span>
                 </button>;
             })}
         </div>
 
-        {unassigned > 0 && <p className="project-breakdown__note">{money(unassigned)} of this project's expenses have no section yet. Edit them in Project Expenses to choose one.</p>}
+        {unassigned > 0 && <p className="project-breakdown__note">{money(unassigned)} of this project's expenses have no section.</p>}
         {data.other_currency_expense_count > 0 && <p className="project-breakdown__note">{data.other_currency_expense_count} expense(s) in another currency are not included in these totals.</p>}
 
+        <SectionLimit key={section.code} projectId={projectId} section={section} contractAmount={data.contract_amount} currencyCode={data.currency_code} onSaved={reload}/>
+
         {/* Other Expenses has no parts: just the project's expenses in that section. */}
-        {section.code === "other" ? <OtherExpenses key={section.id} projectId={projectId} sectionId={section.id} currencyCode={data.currency_code} onChange={() => { onChange?.(); void load(); }}/> : <div className="project-breakdown__items">
+        {section.code === "other" ? <OtherExpenses key={section.id} projectId={projectId} sectionId={section.id} currencyCode={data.currency_code} onChange={reload}/> : <div className="project-breakdown__items">
             <div className="project-breakdown__parts" role="tablist" aria-label={`${section.name} parts`}>
                 {section.items.map((entry, index) => <button key={entry.id} type="button" role="tab" aria-selected={entry.id === part?.id} className={entry.id === part?.id ? "active" : ""} onClick={() => { setActivePart(entry.id); setMaterialSearch(""); }}>
                     <Icon name={entry.type === "material" ? "store" : "building"} size={15}/>
@@ -501,7 +628,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                         </>}
                         {canEdit && (hasFloors
                             ? <button type="button" className="btn btn-primary" onClick={() => floors.length
-                                ? openWorker(null)
+                                ? data.engineers.length ? openWorker(null) : toast.error("This project has no engineers yet. Add them in the Engineers tab first.")
                                 : toast.error("This project has no floors yet. Edit the project and enter its number of floors, then add lines here.")}><Icon name="plus" size={15}/> Add {part.name}</button>
                             : isMaterialPart(part)
                                 ? <button type="button" className="btn btn-primary" onClick={openInvoice}><Icon name="plus" size={15}/> Add invoice</button>
@@ -509,7 +636,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     </div>
                 </div>
                 {hasFloors && !data.floors && <p className="project-breakdown__note">This project has no number of floors yet. Edit the project and enter its floors to see them here.</p>}
-                {isMaterialPart(part) ? renderMaterials(part) : hasFloors ? renderWorkers() : part.children.length
+                {isMaterialPart(part) ? renderMaterials(part) : hasFloors ? <>{renderFloors()}{renderWorkers()}</> : part.children.length
                     ? <div className="construction-record-detail__table-wrap"><table>
                         <thead><tr><th>Item</th><th className="project-breakdown__minor">Type</th><th>Quantity</th><th>Progress</th><th className="project-breakdown__amount">Planned cost</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
                         <tbody>{renderItems(part.children)}</tbody>
@@ -520,9 +647,9 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
 
         <Modal
             open={!!itemModal}
-            size={newPart || editingPart ? "normal" : "wide"}
+            size={newPart || editingPart || editingFloor ? "normal" : "wide"}
             title={editingFixed || itemModal?.material ? form.name : `${itemModal?.item ? "Edit" : "Add"} ${newPart || editingPart ? "Part" : inMaterialPart ? "Material" : "Item"}`}
-            subtitle={itemModal?.parent ? `${section.name} › ${itemModal.parent.name}` : section.name}
+            subtitle={editingFloor ? `${section.name} › ${part?.name}` : itemModal?.parent ? `${section.name} › ${itemModal.parent.name}` : section.name}
             onClose={() => setItemModal(null)}
             footer={<>
                 <button type="button" className="btn btn-cancel" onClick={() => setItemModal(null)}>Cancel</button>
@@ -544,19 +671,19 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <input required maxLength={180} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder={newPart || editingPart ? "e.g. Painting" : inMaterialPart ? "e.g. Bir 16 mm" : "e.g. Columns"}/>
                 </label>}
                 {!newPart && !editingPart && <>
-                <label className="field"><span>Quantity</span>
-                    <input type="number" min="0" step="any" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="0"/>
+                {!editingFloor && <><label className="field"><span>Quantity</span>
+                    <input type="number" min="0.01" step="any" value={form.quantity} onChange={event => setForm({ ...form, quantity: event.target.value })} placeholder="0"/>
                 </label>
                 <label className="field"><span>Unit</span>
                     <input maxLength={30} value={form.unit} onChange={event => setForm({ ...form, unit: event.target.value })} placeholder="e.g. bag, ton, m²"/>
                 </label>
                 <label className="field"><span>Planned cost ({currencySign(data.currency_code)})</span>
-                    <input type="number" min="0" step="0.01" disabled={!!itemModal?.item?.children.length} value={form.planned_amount} onChange={event => setForm({ ...form, planned_amount: event.target.value })} placeholder="0.00"/>
+                    <input type="number" min="0.01" step="0.01" disabled={!!itemModal?.item?.children.length} value={form.planned_amount} onChange={event => setForm({ ...form, planned_amount: event.target.value })} placeholder="0.00"/>
                     {!!itemModal?.item?.children.length && <small>Calculated from the items inside.</small>}
                     {!!itemModal?.parent && !itemModal.parent.children.length && itemModal.parent.planned_amount > 0
                         && <small>{itemModal.parent.name} will now show the total of the items inside it instead of {money(itemModal.parent.planned_amount)}.</small>}
-                </label>
-                {form.type === "work" && <label className="field"><span>Progress (%)</span>
+                </label></>}
+                {form.type === "work" && <label className={`field${editingFloor ? " full" : ""}`}><span>Progress (%)</span>
                     <input type="number" min="0" max="100" step="1" disabled={!!itemModal?.item?.progress_is_average} value={form.progress} onChange={event => setForm({ ...form, progress: event.target.value })} placeholder="0"/>
                     <small>{itemModal?.item?.progress_is_average ? "The average of the work inside." : "0 is not started, 100 is done."}</small>
                 </label>}
@@ -568,8 +695,6 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             </form>
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
         </Modal>
-
-        <datalist id="project-material-categories">{usedCategories.map(category => <option key={category} value={category}/>)}</datalist>
 
         <Modal
             open={!!invoiceForm}
@@ -583,25 +708,31 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             </>}
         >
             {invoiceForm && <form id="project-invoice-form" className="form-grid" onSubmit={submitInvoice}>
+                <div className="project-breakdown__invoice-head">
                 <label className="field"><span>Invoice number *</span>
                     <input required maxLength={80} value={invoiceForm.invoice_no} placeholder="e.g. INV-2041" onChange={event => {
                         const existing = chargesOf(event.target.value);
-                        setInvoiceForm({ ...invoiceForm, invoice_no: event.target.value, ...(existing ? { discount: String(existing.discount), tax: String(existing.tax) } : {}) });
+                        setInvoiceForm({ ...invoiceForm, invoice_no: event.target.value, ...(existing ? { invoice_date: existing.invoice_date?.slice(0, 16) ?? invoiceForm.invoice_date, discount: amountText(existing.discount), tax: amountText(existing.tax) } : {}) });
                     }}/>
                     {chargesOf(invoiceForm.invoice_no) && <small>This invoice is already entered: these rows are added to it.</small>}
                 </label>
+                <div className="field"><span>Invoice date *</span>
+                    <DatePicker withTime value={invoiceForm.invoice_date} onChange={invoice_date => setInvoiceForm({ ...invoiceForm, invoice_date })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
+                </div>
                 <label className="field"><span>Upload invoice</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => setInvoiceForm({ ...invoiceForm, file: event.target.files?.[0] ?? null })}/>
                     <small>Photo or PDF, up to 10 MB. Optional.</small>
                 </label>
+                </div>
                 <div className="field full">
                     <div className="table-wrap project-breakdown__rows"><table>
-                        <thead><tr><th>Item *</th><th>Category</th><th>Quantity *</th><th>Price *</th><th className="project-breakdown__amount">Total</th><th aria-label="Remove row"/></tr></thead>
+                        <thead><tr><th>Item *</th><th>Category</th><th>Unit</th><th>Quantity *</th><th>Price *</th><th className="project-breakdown__amount">Total</th><th aria-label="Remove row"/></tr></thead>
                         <tbody>{invoiceForm.rows.map((row, index) => <tr key={index}>
-                            <td><input required maxLength={180} aria-label={`Item, row ${index + 1}`} value={row.name} onChange={event => setRow(index, { name: event.target.value })} placeholder="e.g. Cement"/></td>
-                            <td><input maxLength={120} list="project-material-categories" aria-label={`Category, row ${index + 1}`} value={row.category} onChange={event => setRow(index, { category: event.target.value })} placeholder="e.g. Concrete"/></td>
+                            <td className="project-breakdown__item">{materialSelect(row.material_id, material_id => setRow(index, { material_id }))}</td>
+                            <td>{materialOf(row.material_id)?.category || "—"}</td>
+                            <td>{materialOf(row.material_id)?.unit || "—"}</td>
                             <td><input type="number" required min="0.01" step="any" aria-label={`Quantity, row ${index + 1}`} value={row.quantity} onChange={event => setRow(index, { quantity: event.target.value })} placeholder="0"/></td>
-                            <td><input type="number" required min="0" step="0.01" aria-label={`Price, row ${index + 1}`} value={row.unit_price} onChange={event => setRow(index, { unit_price: event.target.value })} placeholder="0.00"/></td>
+                            <td><input type="number" required min="0.01" step="0.01" aria-label={`Price, row ${index + 1}`} value={row.unit_price} onChange={event => setRow(index, { unit_price: event.target.value })} placeholder="0.00"/></td>
                             <td className="project-breakdown__amount"><b>{money(rowTotal(row))}</b></td>
                             <td><button type="button" className="project-breakdown__remove-row" title="Remove row" aria-label={`Remove row ${index + 1}`} disabled={invoiceForm.rows.length === 1}
                                 onClick={() => setInvoiceForm({ ...invoiceForm, rows: invoiceForm.rows.filter((_, at) => at !== index) })}><Icon name="delete" size={15}/></button></td>
@@ -615,10 +746,10 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     return <div className="field full project-breakdown__summary">
                         <div><span>Subtotal</span><b>{money(subtotal)}</b></div>
                         <label><span>Discount ({currencySign(data.currency_code)})</span>
-                            <input type="number" min="0" max={subtotal || undefined} step="0.01" value={invoiceForm.discount} placeholder="0.00" onChange={event => setInvoiceForm({ ...invoiceForm, discount: event.target.value })}/>
+                            <input type="number" min="0.01" max={subtotal || undefined} step="0.01" value={invoiceForm.discount} placeholder="0.00" onChange={event => setInvoiceForm({ ...invoiceForm, discount: event.target.value })}/>
                         </label>
                         <label><span>Tax ({currencySign(data.currency_code)})</span>
-                            <input type="number" min="0" step="0.01" value={invoiceForm.tax} placeholder="0.00" onChange={event => setInvoiceForm({ ...invoiceForm, tax: event.target.value })}/>
+                            <input type="number" min="0.01" step="0.01" value={invoiceForm.tax} placeholder="0.00" onChange={event => setInvoiceForm({ ...invoiceForm, tax: event.target.value })}/>
                         </label>
                         <div className="is-total"><span>Total</span><b>{money(total)}</b></div>
                     </div>;
@@ -641,31 +772,35 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                 <label className="field"><span>Invoice number *</span>
                     <input required maxLength={80} value={rowEdit.form.invoice_no} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, invoice_no: event.target.value } })}/>
                 </label>
-                <label className="field"><span>{rowEdit.row.invoice_file ? "Replace invoice" : "Upload invoice"}</span>
+                <div className="field"><span>Invoice date</span>
+                    <DatePicker withTime value={rowEdit.form.invoice_date} onChange={invoice_date => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, invoice_date } })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
+                    <small>For the whole invoice, not only this row.</small>
+                </div>
+                <label className="field full"><span>{rowEdit.row.invoice_file ? "Replace invoice" : "Upload invoice"}</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, file: event.target.files?.[0] ?? null } })}/>
                     {rowEdit.row.invoice_file && <small><a href={rowEdit.row.invoice_file} target="_blank" rel="noreferrer">Open the current invoice</a></small>}
                 </label>
                 <label className="field"><span>Item *</span>
-                    <input required maxLength={180} value={rowEdit.form.name} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, name: event.target.value } })}/>
+                    {materialSelect(rowEdit.form.material_id, material_id => setRowEdit(current => current && { ...current, form: { ...current.form, material_id } }), rowEdit.row)}
                 </label>
-                <label className="field"><span>Category</span>
-                    <input maxLength={120} list="project-material-categories" value={rowEdit.form.category} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, category: event.target.value } })}/>
+                <label className="field"><span>Category and unit</span>
+                    <input disabled value={(entry => [entry?.category, entry?.unit].filter(Boolean).join(" · ") || "—")(materialOf(rowEdit.form.material_id) ?? rowEdit.row)}/>
                 </label>
                 <label className="field"><span>Quantity *</span>
                     <input type="number" required min="0.01" step="any" value={rowEdit.form.quantity} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, quantity: event.target.value } })}/>
                 </label>
                 <label className="field"><span>Price ({currencySign(data.currency_code)}) *</span>
-                    <input type="number" required min="0" step="0.01" value={rowEdit.form.unit_price} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, unit_price: event.target.value } })}/>
+                    <input type="number" required min="0.01" step="0.01" value={rowEdit.form.unit_price} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, unit_price: event.target.value } })}/>
                 </label>
                 <label className="field full"><span>Total</span>
                     <input readOnly value={money(rowTotal(rowEdit.form))} aria-label="Total, quantity times price"/>
                 </label>
                 <label className="field"><span>Invoice discount ({currencySign(data.currency_code)})</span>
-                    <input type="number" min="0" step="0.01" value={rowEdit.form.discount} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, discount: event.target.value } })}/>
+                    <input type="number" min="0.01" step="0.01" value={rowEdit.form.discount} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, discount: event.target.value } })}/>
                     <small>For the whole invoice, not only this row.</small>
                 </label>
                 <label className="field"><span>Invoice tax ({currencySign(data.currency_code)})</span>
-                    <input type="number" min="0" step="0.01" value={rowEdit.form.tax} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, tax: event.target.value } })}/>
+                    <input type="number" min="0.01" step="0.01" value={rowEdit.form.tax} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, tax: event.target.value } })}/>
                 </label>
             </form>}
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
@@ -682,11 +817,8 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             </>}
         >
             <form id="project-worker-form" className="form-grid" onSubmit={submitWorker}>
-                <label className="field"><span>Name *</span>
-                    <input required maxLength={180} value={workerForm.worker_name} onChange={event => setWorkerForm({ ...workerForm, worker_name: event.target.value })} placeholder="e.g. Ahmed Hassan Ali"/>
-                </label>
-                <label className="field"><span>Phone *</span>
-                    <input required maxLength={40} value={workerForm.worker_phone} onChange={event => setWorkerForm({ ...workerForm, worker_phone: event.target.value })} placeholder="e.g. +252 61 234 5678"/>
+                <label className="field full"><span>Engineer *</span>
+                    <SearchSelect value={workerForm.engineer_id} onChange={value => setWorkerForm({ ...workerForm, engineer_id: value })} placeholder="Select engineer" choices={engineerChoices}/>
                 </label>
                 <label className="field full"><span>Item/Floor *</span>
                     <SearchSelect value={workerForm.parent_id} onChange={value => setWorkerForm({ ...workerForm, parent_id: value })} placeholder="Select floor"
@@ -696,17 +828,26 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <input type="number" required min="0.01" step="any" value={workerForm.quantity} onChange={event => setWorkerForm({ ...workerForm, quantity: event.target.value })} placeholder="e.g. 120"/>
                 </label>
                 <label className="field"><span>Price per m² ({currencySign(data.currency_code)}) *</span>
-                    <input type="number" required min="0" step="0.01" value={workerForm.unit_price} onChange={event => setWorkerForm({ ...workerForm, unit_price: event.target.value })} placeholder="e.g. 2.50"/>
+                    <input type="number" required min="0.01" step="0.01" value={workerForm.unit_price} onChange={event => setWorkerForm({ ...workerForm, unit_price: event.target.value })} placeholder="e.g. 2.50"/>
                 </label>
-                <label className="field"><span>Total</span>
+                <label className="field full"><span>Total</span>
                     <input readOnly value={money(workerTotal)} aria-label="Total, M² times price"/>
                     <small>M² × price</small>
                 </label>
-                <label className="field"><span>Status *</span>
-                    <SearchSelect value={workerForm.payment_status} onChange={value => setWorkerForm({ ...workerForm, payment_status: (value || "unpaid") as PaymentStatus })} choices={PAYMENT_STATUSES}/>
-                </label>
             </form>
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
+        </Modal>
+
+        <PayModal open={!!payTarget && canPay && payTarget.total > payTarget.paid} title="Pay" subtitle={payTarget?.name} submitLabel="Save Payment" onPay={pay} onClose={() => setPayTarget(null)}>
+            <PaymentsList target={payTarget} money={money} onCancel={openCancel}/>
+            <label className="field full"><span>Amount ({currencySign(data.currency_code)})<i>*</i></span>
+                <input type="number" required min="0.01" max={payTarget ? cents(payTarget.total - payTarget.paid) : undefined} step="0.01" value={payAmount} onChange={event => setPayAmount(event.target.value)}/>
+                <small>Pay all of it, or type less to pay a part.</small>
+            </label>
+        </PayModal>
+        <Modal open={!!payTarget && !(canPay && payTarget.total > payTarget.paid)} title="Payments" subtitle={payTarget?.name} onClose={() => setPayTarget(null)}
+            footer={<button type="button" className="btn btn-primary" onClick={() => setPayTarget(null)}>Close</button>}>
+            <PaymentsList target={payTarget} money={money} onCancel={openCancel}/>
         </Modal>
 
         <Modal
@@ -729,6 +870,16 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         </Modal>
 
         <DeleteDialog
+            open={!!cancelTarget}
+            title="Cancel Payment"
+            message={`Cancel payment ${cancelTarget?.payment_no ?? ""} of ${money(cancelTarget?.amount ?? 0)}? The money will be owed again.`}
+            words={CANCEL_PAYMENT_WORDS}
+            pending={saving}
+            error={formError}
+            onClose={() => setCancelTarget(null)}
+            onDelete={reason => void save(() => axiosInstance.delete(`/construction/payments/${cancelTarget?.id}`, { data: { reason } }), "Payment cancelled.", () => setCancelTarget(null))}
+        />
+        <DeleteDialog
             open={!!deleteTarget}
             title={deleteTarget?.parent_id === null ? "Delete Part" : "Delete Item"}
             message={`Are you sure you want to delete ${deleteTarget?.name ?? "this item"}?`}
@@ -736,6 +887,19 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             pending={saving}
             onClose={() => setDeleteTarget(null)}
             onDelete={reason => void save(() => axiosInstance.delete(`/construction/project-items/${deleteTarget?.id}`, { data: { reason } }), "Item deleted.", () => setDeleteTarget(null))}
+        />
+        {/* Last, so it opens on top of the invoice. */}
+        <AddMaterialModal
+            open={!!newMaterial}
+            name={newMaterial?.name ?? ""}
+            categories={materialCategories}
+            onClose={() => setNewMaterial(null)}
+            onAdded={material => {
+                setAddedMaterials(current => [...current, material]);
+                newMaterial?.choose(String(material.id));
+                setNewMaterial(null);
+                toast.success("Material added.");
+            }}
         />
     </div>;
 }

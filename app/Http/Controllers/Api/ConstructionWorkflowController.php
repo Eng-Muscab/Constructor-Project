@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
+use App\Http\Controllers\Api\Concerns\TakesPayments;
+use App\Support\CancelledPayments;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -11,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 class ConstructionWorkflowController extends BaseController
 {
-    use GeneratesCodes, ResolvesWho;
+    use GeneratesCodes, ResolvesWho, TakesPayments;
 
     public function createMaterialRequest(Request $request)
     {
@@ -1227,7 +1229,7 @@ class ConstructionWorkflowController extends BaseController
                 'payroll_periods.payment_date',
                 'employees.employee_no',
                 'employees.phone',
-                DB::raw('(select coalesce(sum(payroll_payments.amount), 0) from payroll_payments where payroll_payments.payroll_record_id = payroll_records.id) as paid_amount'),
+                DB::raw('(select coalesce(sum(payroll_payments.amount), 0) from payroll_payments left join payments on payments.id = payroll_payments.payment_id where payroll_payments.payroll_record_id = payroll_records.id and coalesce(payments.status, \'\') != \'cancelled\') as paid_amount'),
                 DB::raw("CONCAT(employees.first_name, ' ', employees.last_name) as employee_name")
             )
             ->orderByDesc('payroll_records.id');
@@ -1245,13 +1247,13 @@ class ConstructionWorkflowController extends BaseController
             'mode' => ['required', 'in:single,all'],
             'employee_id' => ['required_if:mode,single', 'nullable', 'integer'],
             'project_id' => ['nullable', 'integer'],
-            'basic_amount' => ['nullable', 'numeric', 'min:0'],
+            'basic_amount' => ['nullable', 'numeric', 'gt:0'],
             'allowances' => ['nullable', 'numeric', 'min:0'],
             'deductions' => ['nullable', 'numeric', 'min:0'],
             'charged_at' => ['nullable', 'date'],
             'items' => ['nullable', 'array'],
             'items.*.employee_id' => ['required', 'integer'],
-            'items.*.basic_amount' => ['required', 'numeric', 'min:0'],
+            'items.*.basic_amount' => ['required', 'numeric', 'gt:0'],
             'items.*.allowances' => ['nullable', 'numeric', 'min:0'],
             'items.*.deductions' => ['nullable', 'numeric', 'min:0'],
         ]);
@@ -1323,7 +1325,7 @@ class ConstructionWorkflowController extends BaseController
                     ->first();
 
                 if ($existing) {
-                    if ($existing->status === 'paid' || DB::table('payroll_payments')->where('payroll_record_id', $existing->id)->exists()) {
+                    if ($existing->status === 'paid' || CancelledPayments::leaveOut(DB::table('payroll_payments'))->where('payroll_record_id', $existing->id)->exists()) {
                         continue;
                     }
                     DB::table('payroll_records')->where('id', $existing->id)->update([
@@ -1422,7 +1424,7 @@ class ConstructionWorkflowController extends BaseController
     public function listPayrollPayments(Request $request)
     {
         $companyId = $this->authorizeCompany($request, 'view payroll periods');
-        $rows = DB::table('payroll_payments')
+        $rows = CancelledPayments::leaveOut(DB::table('payroll_payments'), 'payroll_payments.payment_id')
             ->join('payroll_records', 'payroll_records.id', '=', 'payroll_payments.payroll_record_id')
             ->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')
             ->join('employees', 'employees.id', '=', 'payroll_records.employee_id')
@@ -1454,7 +1456,7 @@ class ConstructionWorkflowController extends BaseController
             ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
             ->leftJoin('users', 'users.id', '=', 'payments.created_by')
             ->where('payment_allocations.target_type', 'construction_expense')
-            ->where('payments.company_id', $companyId)
+            ->where('payments.company_id', $companyId)->where('payments.status', '!=', CancelledPayments::STATUS)
             ->orderByDesc('payments.id')
             ->get([
                 'payments.id', 'payments.payment_no', 'payments.payment_date', 'payments.status', 'payments.reference', 'payments.currency_code', 'payments.created_at',
@@ -1543,22 +1545,7 @@ class ConstructionWorkflowController extends BaseController
     /** What is still owed on a salary charge. */
     private function payrollBalance(object $record): float
     {
-        return max(0, round((float) $record->net_amount - (float) DB::table('payroll_payments')->where('payroll_record_id', $record->id)->sum('amount'), 2));
-    }
-
-    /** The checked form of a payment and the payment method it goes through. */
-    private function paymentFields(Request $request, int $companyId, array $rules = []): array
-    {
-        $data = $request->validate([
-            'payment_date' => ['required', 'date'],
-            'payment_method_id' => [
-                'required', 'integer',
-                Rule::exists('payment_methods', 'id')->where('company_id', $companyId)->where('is_active', true)->whereNull('deleted_at'),
-            ],
-            'reference' => ['nullable', 'string', 'max:120'],
-        ] + $rules, ['payment_method_id.exists' => 'This payment method is not active. Choose another one.']);
-
-        return [$data, DB::table('payment_methods')->find($data['payment_method_id'])];
+        return max(0, round((float) $record->net_amount - (float) CancelledPayments::leaveOut(DB::table('payroll_payments'))->where('payroll_record_id', $record->id)->sum('amount'), 2));
     }
 
     public function postJournalEntry(Request $request)

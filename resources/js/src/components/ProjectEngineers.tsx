@@ -1,23 +1,24 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { usePermission } from "../hooks/usePermission";
+import { counted, dateTimeText } from "../lib/constructionFigures";
 import { apiError } from "../utils/apiError";
 import axiosInstance from "../utils/axios";
-import DatePicker, { isoDate } from "./DatePicker";
 import AppLoader from "./AppLoader";
 import DeleteDialog from "./DeleteDialog";
 import Icon from "./Icon";
 import Modal from "./Modal";
-import SearchSelect from "./SearchSelect";
+import SearchSelect, { namePhone } from "./SearchSelect";
 import { WhoCell, type WhoFields } from "./whoColumn";
 import "./project-breakdown.css";
 
-type Person = { id: number; employee_no: string; name: string; position: string | null };
-type Engineer = Person & WhoFields & { employee_id: number; phone: string | null; role: string | null; assigned_date: string };
+type Person = { id: number; name: string; phone: string };
+type Engineer = Person & WhoFields & { engineer_id: number; created_at: string };
+/** `mode` is how an engineer is added: typed in for the first time, or chosen because another project already has them. */
+type Form = { mode: "new" | "known"; engineer_id: string; name: string; phone: string };
+const EMPTY: Form = { mode: "new", engineer_id: "", name: "", phone: "" };
 
-const isEngineer = (person: Person) => /engineer|injineer/i.test(person.position ?? "");
-
-/** Engineers assigned to one project, chosen from the company's employees. */
+/** The project's engineers: people from outside who take work paid per m² and manage their own workers. Not employees or users. */
 export default function ProjectEngineers({ projectId }: { projectId: string }) {
     const canEdit = usePermission().hasPermission("edit projects");
     const [engineers, setEngineers] = useState<Engineer[] | null>(null);
@@ -26,7 +27,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     const [formError, setFormError] = useState("");
     const [saving, setSaving] = useState(false);
     const [modal, setModal] = useState<{ engineer: Engineer | null } | null>(null);
-    const [form, setForm] = useState({ employee_id: "", role: "", assigned_date: "" });
+    const [form, setForm] = useState<Form>(EMPTY);
     const [removeTarget, setRemoveTarget] = useState<Engineer | null>(null);
 
     const load = useCallback(async () => {
@@ -41,10 +42,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     }, [projectId]);
     useEffect(() => { void load(); }, [load]);
 
-    // Employees whose position is an engineering one come first.
-    const choices = useMemo(() => [...available]
-        .sort((a, b) => Number(isEngineer(b)) - Number(isEngineer(a)))
-        .map(person => ({ value: String(person.id), label: person.position ? `${person.name} — ${person.position}` : person.name, hint: person.employee_no })), [available]);
+    const choices = useMemo(() => available.map(person => ({ value: String(person.id), label: person.name, pick: namePhone(person.name, person.phone) })), [available]);
 
     if (error) return <div role="alert" className="alert alert-danger">{error}</div>;
     if (!engineers) return <AppLoader size="table"/>;
@@ -67,7 +65,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     };
 
     const open = (engineer: Engineer | null) => {
-        setForm({ employee_id: "", role: engineer?.role ?? "", assigned_date: engineer?.assigned_date.slice(0, 10) ?? isoDate(new Date()) });
+        setForm({ ...EMPTY, name: engineer?.name ?? "", phone: engineer?.phone ?? "" });
         setFormError("");
         setModal({ engineer });
     };
@@ -75,34 +73,31 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     const submit = (event: FormEvent) => {
         event.preventDefault();
         const engineer = modal?.engineer;
-        if (!engineer && !form.employee_id) return setFormError("Select an engineer.");
-        if (!form.assigned_date) return setFormError("Select the assigned date.");
-        const details = { role: form.role.trim() || null, assigned_date: form.assigned_date };
+        const known = !engineer && form.mode === "known";
+        if (known && !form.engineer_id) return setFormError("Select an engineer.");
+        const details = known ? { engineer_id: Number(form.engineer_id) } : { name: form.name.trim(), phone: form.phone.trim() };
         void run(
             () => engineer
                 ? axiosInstance.patch(`/construction/project-engineers/${engineer.id}`, details)
-                : axiosInstance.post(`/construction/projects/${projectId}/engineers`, { ...details, employee_id: Number(form.employee_id) }),
+                : axiosInstance.post(`/construction/projects/${projectId}/engineers`, details),
             engineer ? "Engineer updated." : "Engineer added.",
         );
     };
 
     return <div className="project-breakdown">
         <div className="project-breakdown__bar">
-            <p>{engineers.length} {engineers.length === 1 ? "engineer" : "engineers"} on this project</p>
+            <p>{`${counted(engineers.length, "engineer")} on this project`}</p>
             {canEdit && <button type="button" className="btn btn-primary" onClick={() => open(null)}><Icon name="plus" size={15}/> Add engineer</button>}
         </div>
         {engineers.length
             ? <div className="construction-record-detail__table-wrap"><table>
-                <thead><tr><th>ID</th><th>Engineer</th><th>Title</th><th>Phone</th><th>Role on project</th><th>Assigned date</th><th>Who</th>{canEdit && <th>Actions</th>}</tr></thead>
+                <thead><tr><th>Engineer</th><th>Phone</th><th>Register date</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
                 <tbody>{engineers.map(engineer => <tr key={engineer.id}>
-                    <td>{engineer.employee_no}</td>
                     <td><b>{engineer.name}</b></td>
-                    <td>{engineer.position || "—"}</td>
                     <td>{engineer.phone || "—"}</td>
-                    <td>{engineer.role || "—"}</td>
-                    <td>{new Date(engineer.assigned_date).toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}</td>
+                    <td>{dateTimeText(engineer.created_at)}</td>
                     <td><WhoCell who={engineer.who} who_action={engineer.who_action}/></td>
-                    {canEdit && <td><div className="row-actions construction-row-actions">
+                    {canEdit && <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
                         <button type="button" title="Edit engineer" aria-label={`Edit ${engineer.name}`} onClick={() => open(engineer)}><Icon name="edit" size={15}/></button>
                         <button type="button" className="danger" title="Remove engineer" aria-label={`Remove ${engineer.name}`} onClick={() => setRemoveTarget(engineer)}><Icon name="delete" size={15}/></button>
                     </div></td>}
@@ -113,7 +108,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
         <Modal
             open={!!modal}
             title={modal?.engineer ? `Edit ${modal.engineer.name}` : "Add Engineer"}
-            subtitle={modal?.engineer ? "Change the role or assigned date." : "Choose from your active employees."}
+            subtitle={modal?.engineer ? "A new name or phone also changes on their work." : "The person who takes the work and manages their own workers."}
             onClose={() => setModal(null)}
             footer={<>
                 <button type="button" className="btn btn-cancel" onClick={() => setModal(null)}>Cancel</button>
@@ -121,14 +116,25 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
             </>}
         >
             <form id="project-engineer-form" className="form-grid" onSubmit={submit}>
-                {!modal?.engineer && <label className="field full"><span>Engineer *</span>
-                    <SearchSelect value={form.employee_id} choices={choices} onChange={value => setForm({ ...form, employee_id: value })} placeholder="Select engineer"/>
-                </label>}
-                <label className="field"><span>Role on project</span>
-                    <input maxLength={80} value={form.role} onChange={event => setForm({ ...form, role: event.target.value })} placeholder="e.g. Site engineer"/>
-                </label>
-                <label className="field"><span>Assigned date *</span>
-                    <DatePicker value={form.assigned_date} onChange={value => setForm({ ...form, assigned_date: value })} ariaLabel="Assigned date"/>
+                {!modal?.engineer && choices.length > 0 && <div className="field full" role="group" aria-label="How to add the engineer">
+                    <div className="choice-buttons">
+                        {([["new", "New engineer"], ["known", "Registered before"]] as const).map(([mode, label]) => <button key={mode} type="button" aria-pressed={form.mode === mode} onClick={() => { setFormError(""); setForm({ ...form, mode }); }}>{label}</button>)}
+                    </div>
+                </div>}
+                {!modal?.engineer && form.mode === "known"
+                    ? <label className="field full"><span>Engineer *</span>
+                        <SearchSelect value={form.engineer_id} choices={choices} onChange={value => setForm({ ...form, engineer_id: value })} placeholder="Select engineer"/>
+                    </label>
+                    : <>
+                        <label className="field"><span>Name *</span>
+                            <input required maxLength={180} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder="e.g. Ahmed Hassan Ali"/>
+                        </label>
+                        <label className="field"><span>Phone *</span>
+                            <input type="tel" required maxLength={40} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} placeholder="e.g. +252 61 234 5678"/>
+                        </label>
+                    </>}
+                <label className="field full"><span>Register date</span>
+                    <input disabled value={dateTimeText(modal?.engineer?.created_at ?? new Date().toISOString())}/>
                 </label>
             </form>
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
@@ -137,7 +143,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
         <DeleteDialog
             open={!!removeTarget}
             title="Remove Engineer"
-            message={`Remove ${removeTarget?.name ?? "this engineer"} from this project? The employee record is kept.`}
+            message={`Remove ${removeTarget?.name ?? "this engineer"} from this project? Work already entered for them stays.`}
             pending={saving}
             onClose={() => setRemoveTarget(null)}
             onDelete={reason => void run(() => axiosInstance.delete(`/construction/project-engineers/${removeTarget?.id}`, { data: { reason } }), "Engineer removed.")}

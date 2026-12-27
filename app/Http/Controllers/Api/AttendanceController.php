@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
+use App\Support\CancelledPayments;
 use App\Support\WorkWeek;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
@@ -111,7 +112,7 @@ class AttendanceController extends Controller
     {
         $week = WorkWeek::start($date);
         foreach ($employeeIds as $id) {
-            $paid = (float) DB::table('weekly_salary_payments')->where('company_id', $companyId)->where('employee_id', $id)->where('week_start', $week->toDateString())->sum('amount');
+            $paid = (float) CancelledPayments::leaveOut(DB::table('weekly_salary_payments'))->where('company_id', $companyId)->where('employee_id', $id)->where('week_start', $week->toDateString())->sum('amount');
             $earned = (float) DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
                 ->where('attendance.company_id', $companyId)->where('attendance_details.employee_id', $id)->where('attendance_details.status', 'present')
                 ->whereBetween('attendance.attendance_date', [$week->toDateString(), $week->addDays(6)->toDateString()])

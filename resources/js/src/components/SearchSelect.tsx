@@ -5,6 +5,8 @@ import Icon from "./Icon";
 
 /** `pick` is the one-line text shown in dropdowns (e.g. "Khadija Nur--612004100"); `label` is what tables show. */
 export type Choice = { value: string; label: string; hint?: string; pick?: string; image?: string };
+/** How a person shows in a dropdown: "Khadija Nur--612004100". */
+export const namePhone = (name: string, phone?: string | null) => phone ? `${name}--${phone}` : name;
 const shown = (c: Choice) => c.pick || c.label;
 
 type MenuPos = { top?: number; bottom?: number; left: number; width: number; maxHeight: number };
@@ -12,7 +14,9 @@ type MenuPos = { top?: number; bottom?: number; left: number; width: number; max
 const ChoiceImage = ({ choice }: { choice?: Choice }) => choice?.image ? <img className="search-select-image" src={choice.image} alt=""/> : null;
 
 /** Searchable dropdown (DreamPOS react-select look) rendered in a viewport portal so modals never clip or scroll. */
-export default function SearchSelect({ value, onChange, choices, placeholder = "Select", disabled }: { value: string; onChange: (value: string) => void; choices: Choice[]; placeholder?: string; disabled?: boolean }) {
+export default function SearchSelect({ value, onChange, choices, placeholder = "Select", disabled, onAdd, addLabel = "Add new" }: { value: string; onChange: (value: string) => void; choices: Choice[]; placeholder?: string; disabled?: boolean;
+    /** Shows a button under the choices that registers a new one; it gets what was typed. */
+    onAdd?: (typed: string) => void; addLabel?: string }) {
     const { tr } = useT();
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState("");
@@ -48,7 +52,6 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
                 : { bottom: window.innerHeight - rect.top + 4, left, width, maxHeight });
         };
         place();
-        const frame = window.requestAnimationFrame(() => search.current?.focus({ preventScroll: true }));
         const close = (event: MouseEvent) => {
             const target = event.target as Node;
             if (!ref.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
@@ -57,14 +60,23 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
         window.addEventListener("resize", place);
         window.addEventListener("scroll", place, true);
         return () => {
-            window.cancelAnimationFrame(frame);
             document.removeEventListener("mousedown", close);
             window.removeEventListener("resize", place);
             window.removeEventListener("scroll", place, true);
         };
     }, [open]);
 
+    // The list is only on the page once its place is known; from then on typing searches at once.
+    const placed = menuPos !== null;
+    useEffect(() => {
+        if (!placed) return;
+        const timer = window.setTimeout(() => search.current?.focus({ preventScroll: true }), 0);
+        return () => window.clearTimeout(timer);
+    }, [placed]);
+
     const pick = (choice: Choice) => { onChange(choice.value); setOpen(false); setQuery(""); };
+
+    const add = () => { const typed = query.trim(); setOpen(false); setQuery(""); onAdd?.(typed); };
 
     return <div className={`search-select ${open ? "is-open" : ""}`} ref={ref}>
         <button type="button" className="search-select-control" data-empty={value ? undefined : ""} disabled={disabled} onClick={() => setOpen(!open)} aria-haspopup="listbox" aria-expanded={open}>
@@ -87,7 +99,7 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
                 onKeyDown={e => {
                     if (e.key === "ArrowDown") { e.preventDefault(); setActive(i => Math.min(filtered.length - 1, i + 1)); }
                     else if (e.key === "ArrowUp") { e.preventDefault(); setActive(i => Math.max(0, i - 1)); }
-                    else if (e.key === "Enter") { e.preventDefault(); if (filtered[active]) pick(filtered[active]); }
+                    else if (e.key === "Enter") { e.preventDefault(); if (filtered[active]) pick(filtered[active]); else if (onAdd) add(); }
                     else if (e.key === "Escape") setOpen(false);
                 }}/></div>
             <div className="search-select-options" style={{ maxHeight: menuPos.maxHeight }}>
@@ -97,6 +109,7 @@ export default function SearchSelect({ value, onChange, choices, placeholder = "
                 </button>)}
                 {!filtered.length && <p>{tr("No matches")}</p>}
             </div>
+            {onAdd && <button type="button" className="search-select-add" onClick={add}><Icon name="plus" size={14}/> {tr(addLabel)}</button>}
         </div>, document.body)}
     </div>;
 }

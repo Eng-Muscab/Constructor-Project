@@ -27,7 +27,7 @@ class ConstructionCompanyController extends Controller
             'name' => ['required', 'string', 'max:180'],
             'registration_no' => ['nullable', 'string', 'max:100'],
             'email' => ['nullable', 'email', 'max:180'],
-            'phone' => ['nullable', 'string', 'max:40'],
+            'phone' => ['nullable', 'string', 'max:40', 'phone'],
             'address' => ['nullable', 'string', 'max:255'],
             'currency_code' => ['required', 'string', 'size:3'],
         ]);

@@ -59,7 +59,10 @@ export const constructionSections: MenuSection[] = [
         id: "inventory-equipment",
         label: "Equipment",
         items: [
-            link("equipment", "Equipment", "settings", "/construction/equipment", ["view equipment"]),
+            {
+                ...link("equipment", "Equipment", "settings", "/construction/materials", ["view materials", "view equipment"]),
+                matchRoutes: ["/construction/materials", "/construction/equipment"],
+            },
         ],
     },
     {
@@ -88,9 +91,9 @@ export const constructionSections: MenuSection[] = [
     {
         id: "reports",
         label: "Reports",
-        permissions: ["view dashboard"],
+        permissions: ["view reports"],
         items: [
-            link("reports", "Reports", "chart", "/construction/reports", ["view dashboard"]),
+            link("reports", "Reports", "chart", "/construction/reports", ["view reports"]),
         ],
     },
     {
@@ -160,6 +163,8 @@ const TAB_VIEW_PERMISSIONS: Record<string, string> = {
     "/construction/transactions": "view transactions",
     "/construction/payment-methods": "view payment methods",
     "/construction/waafi": "view waafi settings",
+    "/construction/materials": "view materials",
+    "/construction/equipment": "view equipment",
     "/construction/expense-categories": "view expense categories",
 };
 

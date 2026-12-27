@@ -17,10 +17,22 @@ type Props = {
     error?: string;
     onClose: () => void;
     onDelete: (reason: string) => void;
+    /** Other words for something that is not a delete, e.g. cancelling a payment. */
+    words?: Partial<typeof WORDS>;
+};
+
+const WORDS = {
+    keep: "Cancel", yes: "Yes Delete", heading: "Reason for Deleting", note: "This is saved with the deleted record.",
+    placeholder: "Explain why this record is being deleted", submit: "Delete", pending: "Deleting…",
+};
+export const CANCEL_PAYMENT_WORDS: Partial<typeof WORDS> = {
+    keep: "Close", yes: "Yes, cancel it", heading: "Reason for Cancelling", note: "This is saved with the cancelled payment.",
+    placeholder: "Explain why this payment is being cancelled", submit: "Cancel Payment", pending: "Cancelling…",
 };
 
 /** Two-step delete: confirm first, then require a written reason of at least 20 characters. */
-export default function DeleteDialog({ open, title, message, blocked, pending, error, onClose, onDelete }: Props) {
+export default function DeleteDialog({ open, title, message, blocked, pending, error, onClose, onDelete, words }: Props) {
+    const text = { ...WORDS, ...words };
     const { tr } = useT();
     const [step, setStep] = useState<"confirm" | "reason">("confirm");
     const [reason, setReason] = useState("");
@@ -30,13 +42,13 @@ export default function DeleteDialog({ open, title, message, blocked, pending, e
     const valid = length >= MIN_DELETE_REASON;
 
     if (step === "confirm" || blocked) return <Modal variant="confirm" open={open} onClose={onClose} title={tr(title)} subtitle={blocked ? tr(blocked) : tr(message)}
-        footer={<><button className="btn btn-cancel" onClick={onClose}>{blocked ? tr("Close") : tr("Cancel")}</button>{!blocked && <button className="btn btn-delete-confirm" onClick={() => setStep("reason")}>{tr("Yes Delete")}</button>}</>}><></></Modal>;
+        footer={<><button className="btn btn-cancel" onClick={onClose}>{blocked ? tr("Close") : tr(text.keep)}</button>{!blocked && <button className="btn btn-delete-confirm" onClick={() => setStep("reason")}>{tr(text.yes)}</button>}</>}><></></Modal>;
 
-    return <Modal open={open} onClose={onClose} title={tr("Reason for Deleting")} subtitle={tr("This is saved with the deleted record.")}
-        footer={<><button className="btn btn-cancel" onClick={onClose}>{tr("Cancel")}</button><button className="btn btn-delete-confirm" disabled={!valid || pending} onClick={() => onDelete(reason.trim())}>{pending ? tr("Deleting…") : tr("Delete")}</button></>}>
+    return <Modal open={open} onClose={onClose} title={tr(text.heading)} subtitle={tr(text.note)}
+        footer={<><button className="btn btn-cancel" onClick={onClose}>{tr(text.keep)}</button><button className="btn btn-delete-confirm" disabled={!valid || pending} onClick={() => onDelete(reason.trim())}>{pending ? tr(text.pending) : tr(text.submit)}</button></>}>
         <label className="field delete-reason">
             <span>{tr("Reason")} <i>*</i></span>
-            <textarea rows={4} autoFocus value={reason} onChange={event => setReason(event.target.value)} placeholder={tr("Explain why this record is being deleted")} aria-describedby="delete-reason-count"/>
+            <textarea rows={4} autoFocus value={reason} onChange={event => setReason(event.target.value)} placeholder={tr(text.placeholder)} aria-describedby="delete-reason-count"/>
             <small id="delete-reason-count" className={`reason-count ${valid ? "ok" : ""}`} aria-live="polite">
                 <b>{length}</b> / {MIN_DELETE_REASON}
             </small>

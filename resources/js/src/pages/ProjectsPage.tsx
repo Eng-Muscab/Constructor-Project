@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import ConstructionTable from "../components/ConstructionTable";
 import { Column } from "../components/DataTable";
-import DatePicker, { isoDate } from "../components/DatePicker";
+import DatePicker, { isoDate, isoDateTime } from "../components/DatePicker";
 import Icon from "../components/Icon";
 import DeleteDialog from "../components/DeleteDialog";
 import Modal from "../components/Modal";
@@ -66,7 +66,7 @@ const BUILDING_TYPES = ["Sar", "Dabaq"].map(type => ({ value: type, label: type 
 /** The customer choice that opens the quick add form instead of picking a customer. */
 const NEW_CUSTOMER = "__new__";
 const CUSTOMER_TYPES = [{ value: "company", label: "Company" }, { value: "person", label: "Person" }];
-const emptyCustomer = (name = "") => ({ customer_type: "company", name, phone: "", contact_name: "", contact_phone: "", register_date: isoDate(new Date()) });
+const emptyCustomer = (name = "") => ({ customer_type: "company", name, phone: "", contact_name: "", contact_phone: "", register_date: isoDateTime() });
 
 const emptyForm = () => ({
     name: "",
@@ -304,7 +304,7 @@ const ProjectsPage: React.FC = () => {
             location: p.location || "",
             planned_start_date: p.planned_start_date ? String(p.planned_start_date).slice(0, 10) : "",
             planned_end_date: p.planned_end_date ? String(p.planned_end_date).slice(0, 10) : "",
-            contract_amount: p.contract_amount != null ? String(p.contract_amount) : "",
+            contract_amount: Number(p.contract_amount) > 0 ? String(p.contract_amount) : "",
             currency_code: p.currency_code || "USD",
             manager_user_id: p.manager_user_id != null ? String(p.manager_user_id) : "",
             description: p.description || "",
@@ -395,23 +395,23 @@ const ProjectsPage: React.FC = () => {
                 rowActionsDisplay="inline"
                 loading={loading}
                 error={!formOpen && !statusModalProject ? error : ""}
-                onAddNew={openCreate}
+                onAddNew={hasPermission("create projects") ? openCreate : undefined}
                 onRefresh={() => void loadData()}
                 filters={filters}
                 rowActions={(row) => [
                     { label: "View", icon: "eye", onClick: () => navigate(`/construction/projects/${row.id}`) },
-                    { label: "Edit", icon: "edit", onClick: () => openEdit(row) },
-                    { label: "Delete", icon: "delete", danger: true, onClick: () => setDeleteTarget(row) },
-                    {
+                    ...(hasPermission("edit projects") ? [{ label: "Edit", icon: "edit" as const, onClick: () => openEdit(row) }] : []),
+                    ...(hasPermission("delete projects") ? [{ label: "Delete", icon: "delete" as const, danger: true, onClick: () => setDeleteTarget(row) }] : []),
+                    ...(hasPermission("manage project status") ? [{
                         label: "Change Status",
-                        icon: "refresh",
+                        icon: "refresh" as const,
                         onClick: () => {
                             setStatusModalProject(row);
                             setNextStatus(row.status || "active");
                             setStatusReason("");
                             setError("");
                         },
-                    },
+                    }] : []),
                 ]}
             />
 
@@ -457,7 +457,7 @@ const ProjectsPage: React.FC = () => {
                     </label>
                     <label className="field">
                         <span>Contract Amount</span>
-                        <input type="number" step="any" min="0" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
+                        <input type="number" step="any" min="0.01" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
                     </label>
                     <label className="field">
                         <span>Currency</span>
@@ -526,7 +526,7 @@ const ProjectsPage: React.FC = () => {
                         </label>
                         <label className="field">
                             <span>Phone *</span>
-                            <input required maxLength={40} value={quickCustomer.phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
+                            <input type="tel" required maxLength={40} value={quickCustomer.phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
                         </label>
                         <label className="field">
                             <span>Contact Name *</span>
@@ -534,11 +534,11 @@ const ProjectsPage: React.FC = () => {
                         </label>
                         <label className="field">
                             <span>Contact Phone *</span>
-                            <input required maxLength={40} value={quickCustomer.contact_phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
+                            <input type="tel" required maxLength={40} value={quickCustomer.contact_phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
                         </label>
                         <label className="field full">
                             <span>Register Date *</span>
-                            <DatePicker value={quickCustomer.register_date} onChange={(val) => setQuickCustomer({ ...quickCustomer, register_date: val })} placeholder="Select register date" ariaLabel="Register Date" />
+                            <DatePicker withTime value={quickCustomer.register_date} onChange={(val) => setQuickCustomer({ ...quickCustomer, register_date: val })} placeholder="Select register date" ariaLabel="Register Date" />
                         </label>
                     </form>
                 )}

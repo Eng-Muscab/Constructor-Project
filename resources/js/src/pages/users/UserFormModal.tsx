@@ -21,7 +21,7 @@ export default function UserFormModal({ state, roles }: { state: UserFormState; 
             <label className="field full"><span>Full Name <i>*</i></span><input required placeholder="Enter full name" value={form.name} onChange={event => update("name", event.target.value)}/></label>
             <label className="field"><span>Username / Login</span><input required={!form.email} data-required="Enter a username or an email." type="text" autoComplete="off" placeholder="e.g. abshir.maxamuud" value={form.username} onChange={event => update("username", event.target.value.toLowerCase())}/><small className="field-hint">Use a username, email, or both.</small></label>
             <label className="field"><span>Email Address</span><input required={!form.username} data-required="Enter a username or an email." type="email" autoComplete="off" placeholder="name@example.com" value={form.email} onChange={event => update("email", event.target.value)}/><small className="field-hint">A system email is generated for username-only accounts.</small></label>
-            <label className="field full"><span>Phone</span><input value={form.phone} onChange={event => update("phone", event.target.value)}/></label>
+            <label className="field full"><span>Phone</span><input type="tel" value={form.phone} onChange={event => update("phone", event.target.value)}/></label>
             <label className="field">
                 <span>Status</span>
                 <select value={form.status} onChange={event => update("status", event.target.value)}><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option></select>

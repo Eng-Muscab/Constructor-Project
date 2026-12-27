@@ -24,6 +24,12 @@ export const EXPENSE_TABS: ModuleTab[] = [
     { label: "Expense Payments", path: "/construction/expense-payments", icon: "wallet", permission: "view construction expenses" },
 ];
 
+/** Pages behind Equipment in the menu: what is bought and used up, and what is kept and used again. */
+export const EQUIPMENT_TABS: ModuleTab[] = [
+    { label: "Materials", path: "/construction/materials", icon: "store", permission: "view materials" },
+    { label: "Machines", path: "/construction/equipment", icon: "settings", permission: "view equipment" },
+];
+
 /** Tabs between pages that share one menu entry. */
 export default function ModuleTabs({ tabs }: { tabs: ModuleTab[] }) {
     const { hasPermission } = usePermission();

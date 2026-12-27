@@ -44,3 +44,14 @@ html[data-theme="dark"] .attendance-page .is-absent,html[data-theme="dark"] .tra
     .week-table .week-name{position:sticky;left:0;z-index:1;max-width:130px;white-space:normal;background:var(--surface)}
     .week-table .week-action{position:static}
 }
+
+.transaction-cancelled,
+.transaction-cancelled span {
+    display: block;
+    white-space: normal;
+}
+.transaction-cancelled {
+    max-width: 320px;
+    margin-top: 3px;
+    color: var(--text-muted);
+}

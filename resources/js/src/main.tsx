@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { Toaster } from "sonner";
 import AppLoader from "./components/AppLoader";
 import PageTranslator from "./lib/i18n/PageTranslator";
+import { guardNumberInputs } from "./lib/numberInputs";
 
 import "./styles/app.css";
 import "./styles/dreampos.css";
@@ -60,6 +61,8 @@ const queryClient = new QueryClient({
 setReduxStoreGetter(() => store.getState());
 
 installRequiredFields();
+
+guardNumberInputs();
 
 const root = ReactDOM.createRoot(document.getElementById("app")!);
 // Without StrictMode: in development it opens every page twice, and so sends every request twice.

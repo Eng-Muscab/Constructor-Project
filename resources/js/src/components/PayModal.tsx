@@ -2,7 +2,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { usePaymentMethods } from "../hooks/usePaymentMethods";
 import { usePermission } from "../hooks/usePermission";
-import DatePicker, { isoDate } from "./DatePicker";
+import DatePicker, { isoDateTime } from "./DatePicker";
 import Modal from "./Modal";
 import SearchSelect from "./SearchSelect";
 
@@ -33,7 +33,7 @@ export default function PayModal({ open, title, subtitle, submitLabel, onPay, on
     useEffect(() => {
         if (!open) return;
         setMethod("");
-        setDate(isoDate(new Date()));
+        setDate(isoDateTime());
         setReference("");
         setError("");
     }, [open]);
@@ -64,8 +64,8 @@ export default function PayModal({ open, title, subtitle, submitLabel, onPay, on
             <label className="field"><span>Payment method<i>*</i></span>
                 <SearchSelect value={method} choices={methods} onChange={setMethod} placeholder="Select payment method"/>
             </label>
-            <label className="field"><span>Payment date<i>*</i></span>
-                <DatePicker value={date} onChange={setDate} placeholder="Select payment date" ariaLabel="Payment date"/>
+            <label className="field"><span>Payment date & time<i>*</i></span>
+                <DatePicker withTime value={date} onChange={setDate} placeholder="Select payment date" ariaLabel="Payment date & time"/>
             </label>
             {!methods.length && hasPermission("create payment methods") && <p className="field full"><Link to="/construction/payment-methods">Add a payment method</Link></p>}
             <label className="field full"><span>Reference</span>

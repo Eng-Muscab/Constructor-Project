@@ -1,3 +1,4 @@
+import { usePermission } from "../../hooks/usePermission";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
 import { useNavigate } from "react-router-dom";
@@ -21,28 +22,30 @@ type SearchItem = {
     label: string;
     path: string;
     icon: IconName;
+    /** Only people who may open the page see it. */
+    permission: string;
 };
 
 const LOOKING_FOR: SearchItem[] = [
-    { label: "Projects", path: "/construction/projects", icon: "building" },
-    { label: "Departments", path: "/construction/work-categories", icon: "filter" },
-    { label: "Employees", path: "/construction/employees", icon: "users" },
-    { label: "Customers", path: "/construction/customers", icon: "users" },
-    { label: "Attendance", path: "/construction/attendance", icon: "calendar" },
-    { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet" },
-    { label: "Transactions", path: "/construction/transactions", icon: "receipt" },
-    { label: "Payment Methods", path: "/construction/payment-methods", icon: "wallet" },
-    { label: "Reports", path: "/construction/reports", icon: "chart" },
+    { label: "Projects", path: "/construction/projects", icon: "building", permission: "view projects" },
+    { label: "Departments", path: "/construction/work-categories", icon: "filter", permission: "view work categories" },
+    { label: "Employees", path: "/construction/employees", icon: "users", permission: "view employees" },
+    { label: "Customers", path: "/construction/customers", icon: "users", permission: "view customers" },
+    { label: "Attendance", path: "/construction/attendance", icon: "calendar", permission: "view attendance" },
+    { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet", permission: "view payroll periods" },
+    { label: "Transactions", path: "/construction/transactions", icon: "receipt", permission: "view transactions" },
+    { label: "Payment Methods", path: "/construction/payment-methods", icon: "wallet", permission: "view payment methods" },
+    { label: "Reports", path: "/construction/reports", icon: "chart", permission: "view reports" },
 ];
 
 const QUICK_ACTIONS: SearchItem[] = [
-    { label: "Projects Register", path: "/construction/projects", icon: "plus" },
-    { label: "Departments", path: "/construction/work-categories", icon: "plus" },
-    { label: "Revenue", path: "/construction/revenues", icon: "plus" },
-    { label: "Project Expenses", path: "/construction/construction-expenses", icon: "plus" },
-    { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "plus" },
-    { label: "Users & Access", path: "/users", icon: "users" },
-    { label: "Settings", path: "/settings", icon: "settings" },
+    { label: "Projects Register", path: "/construction/projects", icon: "plus", permission: "view projects" },
+    { label: "Departments", path: "/construction/work-categories", icon: "plus", permission: "view work categories" },
+    { label: "Revenue", path: "/construction/revenues", icon: "plus", permission: "view revenues" },
+    { label: "Expense Charges", path: "/construction/construction-expenses", icon: "plus", permission: "view construction expenses" },
+    { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "plus", permission: "view payroll periods" },
+    { label: "Users & Access", path: "/users", icon: "users", permission: "view users" },
+    { label: "Settings", path: "/settings", icon: "settings", permission: "manage settings" },
 ];
 
 const ALL_ITEMS = [...LOOKING_FOR, ...QUICK_ACTIONS];
@@ -75,6 +78,7 @@ const toggleFullscreen = async () => {
 
 export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme, language, setLanguage }: Props) {
     const navigate = useNavigate();
+    const { hasPermission } = usePermission();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
@@ -85,15 +89,13 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
 
     const filteredChips = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        if (!q) return LOOKING_FOR;
-        return LOOKING_FOR.filter((item) => item.label.toLowerCase().includes(q));
-    }, [searchQuery]);
+        return LOOKING_FOR.filter((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q));
+    }, [searchQuery, hasPermission]);
 
     const filteredActions = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        if (!q) return QUICK_ACTIONS;
-        return QUICK_ACTIONS.filter((item) => item.label.toLowerCase().includes(q));
-    }, [searchQuery]);
+        return QUICK_ACTIONS.filter((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q));
+    }, [searchQuery, hasPermission]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -130,7 +132,7 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
     const handleSubmitSearch = () => {
         const q = searchQuery.trim();
         if (!q) return;
-        const match = ALL_ITEMS.find((item) => item.label.toLowerCase().includes(q.toLowerCase()));
+        const match = ALL_ITEMS.find((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q.toLowerCase()));
         handleSelectItem(match ? { label: match.label, path: match.path } : { label: q });
     };
 

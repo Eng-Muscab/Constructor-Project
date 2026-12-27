@@ -27,5 +27,19 @@ class AppServiceProvider extends ServiceProvider
         \Spatie\Activitylog\Models\Activity::creating(function ($activity) {
             $activity->ip_address ??= request()?->ip();
         });
+
+        // A new version can bring new permissions; they are saved whenever the database is updated or checked.
+        \Illuminate\Support\Facades\Event::listen([
+            \Illuminate\Database\Events\MigrationsEnded::class,
+            \Illuminate\Database\Events\NoPendingMigrations::class,
+        ], function ($event) {
+            if (($event->method ?? 'up') === 'up') {
+                \App\Support\Permissions::sync();
+            }
+        });
+
+        // Digits and spaces, with an optional + in front; not only zeros.
+        \Illuminate\Support\Facades\Validator::extend('phone', fn ($attribute, $value) => is_string($value) && preg_match('/^\+?[0-9 ]*[1-9][0-9 ]*$/', $value) === 1,
+            'The :attribute can only have numbers, with + in front if needed.');
     }
 }

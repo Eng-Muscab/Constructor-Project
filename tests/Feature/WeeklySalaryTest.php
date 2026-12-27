@@ -120,6 +120,16 @@ class WeeklySalaryTest extends TestCase
 
         $this->getJson(self::API . "employees/{$ali}/details")->assertOk()->assertJsonCount(2, 'data.payments')
             ->assertJsonPath('data.payments.0.payment_method', 'EVC Plus')->assertJsonCount(4, 'data.attendance');
+        // Cancelling the 80 paid to both leaves only the first 10, and the days can be changed again.
+        $payment = self::API . 'payments/' . DB::table('payments')->where('payment_no', 'PAY-0002')->value('id');
+        $why = ['reason' => 'Paid to the wrong people today'];
+        $this->deleteJson($payment, $why)->assertForbidden();
+        $this->signIn([...self::ALL, 'manage cancelled payments']);
+        $this->deleteJson($payment, $why)->assertOk();
+        $this->assertEquals([20, 60], [$this->row($ali)['balance'], $this->row($omar)['balance']]);
+        $this->getJson(self::API . "employees/{$ali}/details")->assertJsonCount(1, 'data.payments');
+        $this->mark($project, '2026-12-21', [$ali => 'absent'])->assertOk();
+
         $this->signIn(['view payroll periods']);
         $pay([$ali => 1])->assertForbidden();
     }

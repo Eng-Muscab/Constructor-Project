@@ -111,15 +111,12 @@ const constructionResourcePermissions: Record<string, string> = {
     positions: "positions",
     employees: "employees",
     customers: "customers",
+    materials: "materials",
     equipment: "equipment",
     "payment-methods": "payment methods",
-    "chart-of-accounts": "chart of accounts",
-    "cash-accounts": "cash accounts",
-    "bank-accounts": "bank accounts",
     "expense-categories": "expense categories",
     "construction-expenses": "construction expenses",
     revenues: "revenues",
-    "fiscal-periods": "fiscal periods",
 };
 
 const constructionFeatureRoutes: RouteConfig[] = Object.entries(constructionResourcePermissions).map(([resource, permission]) => ({
@@ -165,7 +162,7 @@ export const protectedRoutes: RouteConfig[] = [
         path: "/construction/reports",
         element: page(<ConstructionReports />),
         layout: "default",
-        permissions: ["view dashboard"],
+        permissions: ["view reports"],
     },
     {
         path: "/construction/expense-payments",

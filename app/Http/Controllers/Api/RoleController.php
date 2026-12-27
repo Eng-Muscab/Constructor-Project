@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use Illuminate\Http\Request;
 use App\Models\Role;
+use App\Support\Permissions;
 use Spatie\Permission\Models\Permission;
 
 class RoleController extends BaseController
@@ -73,12 +74,14 @@ class RoleController extends BaseController
     }
 
     /**
-     * Get all available permissions (helper endpoint)
+     * The permissions a role can be given: exactly those of config/permissions.php
      */
     public function getAvailablePermissions()
     {
         try {
+            Permissions::sync();
             $permissions = Permission::select('id', 'name', 'guard_name')
+                ->whereIn('name', Permissions::names())
                 ->orderBy('name')
                 ->get();
 
