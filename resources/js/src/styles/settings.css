@@ -33,3 +33,6 @@ html[data-theme="dark"] .database-updates__run .database-updates__wait{color:#fb
 .database-updates__history h3{margin:0 0 12px;font-size:15px}
 .database-updates__history>p{margin:10px 0 0;color:var(--dp-body);font-size:12.5px}
 .database-updates__name small{display:block;color:var(--dp-body);font-size:11px;overflow-wrap:anywhere}
+/* The menu stays in place while the page scrolls; a card that hides its overflow would stop that. */
+.settings-page>.settings-shell.panel{overflow:visible!important}
+@media(min-width:1101px){.settings-page .settings-nav{max-height:calc(100vh - 98px);overflow-y:auto}}
