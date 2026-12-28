@@ -31,6 +31,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/reports/profit-loss', [ReportController::class, 'profitLoss']);
     Route::get('/reports/employees', [ReportController::class, 'employees']);
     Route::get('/reports/projects', [ReportController::class, 'projects']);
+    Route::get('/reports/customers', [ReportController::class, 'customers']);
     Route::get('/reports/payroll', [ReportController::class, 'payroll']);
     Route::get('/transactions', [TransactionController::class, 'index']);
     Route::delete('/payments/{paymentId}', PaymentCancelController::class)->whereNumber('paymentId');

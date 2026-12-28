@@ -72,6 +72,19 @@ class ReportsTest extends TestCase
         $this->assertEquals([0, 220], [$next['income']['amount'], $next['costs']['amount']]);
         $this->assertSame([], $this->report('profit-loss', ['date_from' => '2027-01-01'])->assertOk()->json('data.statements'));
 
+        // The contract does not follow the dates: 9000 agreed, 6000 paid so far, and all costs (745) come off the full amount.
+        foreach ([[], ['date_from' => '2027-01-01']] as $dates) {
+            $this->assertEquals([['currency_code' => 'USD', 'contract_amount' => 9000, 'received_amount' => 6000, 'left_amount' => 3000, 'result_amount' => 8255]], $this->report('profit-loss', $dates)->json('data.contracts'));
+        }
+        // Another customer paying too much does not lower what is left.
+        $second = $this->row('projects', ['reference' => 'PRJ-2', 'name' => 'Paid', 'currency_code' => 'USD', 'contract_amount' => 100, 'status' => 'active']);
+        $extra = $this->row('revenues', ['project_id' => $second, 'revenue_no' => 'R3', 'amount' => 150, 'currency_code' => 'USD', 'revenue_date' => '2026-12-05 10:00:00']);
+        $this->assertEquals([9100, 6150, 3000, 8405], array_slice(array_values($this->report('profit-loss')->json('data.contracts.0')), 1));
+        $this->assertEquals([9000, 6000, 3000, 8295], array_slice(array_values($this->report('profit-loss', ['project_id' => $this->project])->json('data.contracts.0')), 1));
+        $this->assertSame([], $this->report('profit-loss', ['project_id' => 'none'])->json('data.contracts'));
+        DB::table('revenues')->delete($extra);
+        DB::table('projects')->delete($second);
+
         // A record without a date of its own counts on the day it was entered.
         DB::table('project_items')->where('type', 'rental')->update(['start_date' => null]);
         $this->assertSame(['2026-11', '2026-12'], $this->report('profit-loss')->json('data.periods'));
@@ -96,6 +109,20 @@ class ReportsTest extends TestCase
         $this->assertEquals([1000, 465, 535], [$day['received_amount'], $day['spent_amount'], $day['profit_amount']]);
         // What is left of the contract does not follow the dates.
         $this->assertEquals([3000, 705], [$day['to_receive_amount'], $day['spent_ever_amount']]);
+    }
+
+    public function test_customers_report_shows_payments_and_balance(): void
+    {
+        $customer = $this->row('customers', ['customer_code' => 'CUS1', 'name' => 'Hodan', 'status' => 'active']);
+        DB::table('projects')->where('id', $this->project)->update(['customer_id' => $customer]);
+        $second = $this->row('projects', ['reference' => 'PRJ-2', 'name' => 'Annex', 'customer_id' => $customer, 'currency_code' => 'USD', 'contract_amount' => 100, 'status' => 'active']);
+        $this->row('revenues', ['project_id' => $second, 'revenue_no' => 'R3', 'amount' => 150, 'currency_code' => 'USD', 'revenue_date' => '2026-12-01 10:00:00']);
+        $this->signIn(['view reports', 'view customers', 'view revenues']);
+        $this->assertCount(1, $rows = $this->report('customers')->assertOk()->json('data.customers'));
+        // Paying 50 too much for one project does not pay the other one.
+        $this->assertEquals(['Hodan', ['Annex', 'Zope'], 9100, 6150, 3000, ['R2', 'R3', 'R1']], [$rows[0]['customer'], $rows[0]['projects'], $rows[0]['contract_amount'], $rows[0]['paid_amount'], $rows[0]['balance'], array_column($rows[0]['payments'], 'revenue_no')]);
+        $day = $this->report('customers', ['date_from' => '2026-12-05', 'date_to' => '2026-12-05'])->json('data.customers.0');
+        $this->assertEquals([1000, 3000, ['R2']], [$day['paid_amount'], $day['balance'], array_column($day['payments'], 'revenue_no')]);
     }
 
     public function test_employees_report_counts_days_and_money_in_the_dates(): void
@@ -125,14 +152,16 @@ class ReportsTest extends TestCase
     public function test_reports_need_their_permissions_and_stay_in_the_company(): void
     {
         $this->signIn(array_diff(self::MONEY, ['view reports']));
-        foreach (['profit-loss', 'projects', 'employees', 'payroll'] as $name) {
+        foreach (['profit-loss', 'projects', 'customers', 'employees', 'payroll'] as $name) {
             $this->report($name)->assertForbidden();
         }
         $this->signIn(['view reports']);
-        foreach (['profit-loss', 'projects', 'employees', 'payroll'] as $name) {
+        foreach (['profit-loss', 'projects', 'customers', 'employees', 'payroll'] as $name) {
             $this->report($name)->assertForbidden();
         }
         $this->signIn(self::MONEY, Company::create(['name' => 'Else', 'code' => 'ELSE']));
+        $this->signIn([...self::MONEY, 'view customers'], Company::create(['name' => 'Third', 'code' => 'THIRD']));
+        $this->assertSame([], $this->report('customers')->assertOk()->json('data.customers'));
         $this->assertSame([[], [], [], []], [$this->report('profit-loss')->json('data.statements'), $this->report('projects')->json('data.projects'), $this->report('employees')->json('data.employees'), $this->report('payroll')->json('data.salaries')]);
         $this->report('profit-loss', ['project_id' => $this->project])->assertNotFound();
     }

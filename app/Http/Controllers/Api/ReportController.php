@@ -53,8 +53,31 @@ class ReportController extends Controller
         return $this->successResponse([
             'periods' => $rows->pluck('month')->unique()->sort()->values(),
             'statements' => $statements,
+            'contracts' => $project === 'none' ? [] : $this->contracts($companyId, $project === null ? null : (int) $project),
             'projects' => DB::table('projects')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name']),
         ]);
+    }
+
+    /**
+     * The contracts per currency until today: customers pay in parts, so this shows what came in and what is left.
+     * The result is what stays when the rest is paid too, after every cost so far.
+     */
+    private function contracts(int $companyId, ?int $projectId): Collection
+    {
+        $money = MoneyReport::rows($companyId)->when($projectId, fn ($query) => $query->where('project_id', $projectId))->groupBy('project_id', 'currency_code')
+            ->selectRaw("project_id, currency_code, SUM(IF(kind = 'revenue', amount, 0)) as received, SUM(IF(kind = 'revenue', 0, amount)) as spent")->get()->groupBy('currency_code');
+
+        return DB::table('projects')->where('company_id', $companyId)->whereNull('deleted_at')->when($projectId, fn ($query) => $query->where('id', $projectId))
+            ->get(['id', 'currency_code', 'contract_amount'])->groupBy('currency_code')->map(function (Collection $projects, string $currency) use ($money) {
+                $rows = $money->get($currency, collect());
+                $received = $rows->pluck('received', 'project_id');
+                // A customer who paid too much does not lower what another one still has to pay.
+                $left = $projects->sum(fn ($project) => max(0, (float) $project->contract_amount - (float) ($received[$project->id] ?? 0)));
+
+                return ['currency_code' => $currency, 'contract_amount' => round((float) $projects->sum('contract_amount'), 2),
+                    'received_amount' => round((float) $projects->sum(fn ($project) => (float) ($received[$project->id] ?? 0)), 2), 'left_amount' => round($left, 2),
+                    'result_amount' => round((float) $rows->sum('received') + $left - (float) $rows->sum('spent'), 2)];
+            })->sortKeysDesc()->values();
     }
 
     /** What each project brought in, what it cost and what is left, and the company's costs that belong to no project. */
@@ -89,6 +112,42 @@ class ReportController extends Controller
                 }),
             'company_costs' => $sums->get(0, collect())->groupBy('currency_code')->map(fn ($rows, $currency) => ['currency_code' => $currency] + $figures($rows))->values(),
         ]);
+    }
+
+    /** What each customer agreed to, paid in the dates and still has to pay, with every payment. */
+    public function customers(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view reports');
+        $this->authorizeCompany($request, 'view customers');
+        $this->authorizeCompany($request, 'view revenues');
+        [$from, $to] = $this->dates($request);
+        $projects = DB::table('projects')->leftJoin('customers', 'customers.id', '=', 'projects.customer_id')->where('projects.company_id', $companyId)->whereNull('projects.deleted_at')
+            ->orderBy('projects.name')->get(['projects.id', 'projects.name', 'projects.customer_id', 'projects.currency_code', 'projects.contract_amount', 'customers.customer_code', 'customers.phone', DB::raw('COALESCE(customers.name, projects.client_name) as customer')])
+            ->filter(fn ($project) => $project->customer !== null && $project->customer !== '');
+        $payments = DB::table('revenues')->leftJoin('payment_methods', 'payment_methods.id', '=', 'revenues.payment_method_id')->where('revenues.company_id', $companyId)->whereNull('revenues.deleted_at')
+            ->whereIn('revenues.project_id', $projects->pluck('id'))->orderByDesc('revenues.revenue_date')->orderByDesc('revenues.id')
+            ->get(['revenues.id', 'revenues.revenue_no', 'revenues.project_id', 'revenues.amount', 'revenues.currency_code', 'revenues.revenue_date', 'payment_methods.name as method'])->groupBy('project_id');
+
+        $rows = $projects->groupBy(fn ($project) => ($project->customer_id ?? $project->customer) . '|' . $project->currency_code)->map(function (Collection $projects, string $key) use ($payments, $from, $to) {
+            $first = $projects->first();
+            // Money in another currency than the contract cannot be taken off it.
+            $all = $projects->flatMap(fn ($project) => $payments->get($project->id, collect())->where('currency_code', $project->currency_code)->map(fn ($payment) => (object) ((array) $payment + ['project' => $project->name])));
+            $paid = $all->groupBy('project_id')->map->sum('amount');
+            $inDates = $all->filter(fn ($payment) => (! $from || substr($payment->revenue_date, 0, 10) >= $from) && (! $to || substr($payment->revenue_date, 0, 10) <= $to))->sortByDesc('revenue_date')->values();
+
+            return [
+                'key' => $key, 'customer' => $first->customer, 'customer_code' => $first->customer_code, 'phone' => $first->phone, 'currency_code' => $first->currency_code,
+                'projects' => $projects->pluck('name')->values(),
+                'contract_amount' => round((float) $projects->sum('contract_amount'), 2),
+                'paid_amount' => round((float) $inDates->sum('amount'), 2),
+                'balance' => round($projects->sum(fn ($project) => max(0, (float) $project->contract_amount - (float) ($paid[$project->id] ?? 0))), 2),
+                'last_payment' => $all->max('revenue_date'),
+                'other_currency' => $projects->contains(fn ($project) => $payments->get($project->id, collect())->where('currency_code', '!=', $project->currency_code)->isNotEmpty()),
+                'payments' => $inDates->map(fn ($payment) => ['id' => $payment->id, 'revenue_no' => $payment->revenue_no, 'project' => $payment->project, 'date' => $payment->revenue_date, 'method' => $payment->method, 'amount' => (float) $payment->amount]),
+            ];
+        });
+
+        return $this->successResponse(['customers' => $rows->sortByDesc('balance')->values()]);
     }
 
     /** Days worked and missed, and for those who may see salaries what was earned, paid and is still owed. */
