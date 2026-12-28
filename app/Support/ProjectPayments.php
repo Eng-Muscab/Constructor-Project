@@ -5,11 +5,14 @@ namespace App\Support;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
-/** Money paid to the engineers of a project for their work, and to suppliers for its material invoices. */
+/** Money paid to the engineers of a project for their work, for things it rented, and to suppliers for its material invoices. */
 class ProjectPayments
 {
-    /** An engineer's work on a floor: project_items. */
+    /** An engineer's work on a floor, or something rented: project_items. */
     public const WORK = 'project_work';
+
+    /** The types of project_items that are paid on their own. */
+    public const PAID_ITEMS = ['labour', 'rental'];
 
     /** A whole material invoice, not one of its rows: project_material_invoices. */
     public const INVOICE = 'material_invoice';
@@ -56,12 +59,13 @@ class ProjectPayments
         return round((float) $rows - (float) $invoice->discount + (float) $invoice->tax, 2);
     }
 
-    /** Keeps the paid mark of a work line right after a payment or a new total, and refuses a total below what was paid. */
+    /** Keeps the paid mark of a work line or rental right after a payment or a new total, and refuses a total below what was paid. */
     public static function matchWork(int $itemId): void
     {
-        $total = (float) DB::table('project_items')->where('id', $itemId)->value('planned_amount');
+        $item = DB::table('project_items')->where('id', $itemId)->first(['type', 'planned_amount']);
+        $total = (float) $item->planned_amount;
         $paid = (float) (self::paid(self::WORK, [$itemId])[$itemId] ?? 0);
-        self::abortIfBelowPaid($total, $paid, 'This work');
+        self::abortIfBelowPaid($total, $paid, $item->type === 'rental' ? 'This rental' : 'This work');
         DB::table('project_items')->where('id', $itemId)->update(['payment_status' => self::status($total, $paid)]);
     }
 

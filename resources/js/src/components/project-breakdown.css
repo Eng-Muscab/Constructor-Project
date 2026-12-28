@@ -305,3 +305,10 @@ html[data-theme="dark"] .section-limit .is-over b, html[data-theme="dark"] .sect
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Ten columns: less room between them, so the actions stay in view. */
+.project-breakdown__rentals table :is(th, td) { padding-inline: 9px !important; }
+
+/* Dark mode makes all text white, so these labels need a strong background. */
+html[data-theme="dark"] .project-breakdown .status-pill:not(.inactive) { background: #23804f; }
+html[data-theme="dark"] .project-breakdown .status-pill.pending { background: #a85d0c; }

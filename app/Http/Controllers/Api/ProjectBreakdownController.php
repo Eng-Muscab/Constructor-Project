@@ -29,6 +29,9 @@ class ProjectBreakdownController extends Controller
 {
     use ApiResponseTrait, ResolvesWho, WorksOnProjects;
 
+    /** Parts that are bought or rented, shown after the work. */
+    private const LAST_PARTS = ['material', 'rental'];
+
     private const SPENT_STATUSES = ['approved', 'partially_paid', 'paid'];
 
     /** Discount and tax of the invoices of each Material part, keyed by part id, while a breakdown is built. */
@@ -333,6 +336,9 @@ class ProjectBreakdownController extends Controller
         if ($request->input('type') === 'labour') {
             return $this->storeWorkerLine($request, $companyId, $project);
         }
+        if ($request->input('type') === 'rental') {
+            return $this->storeRental($request, $companyId, $project);
+        }
         if (! $request->filled('parent_id')) {
             return $this->storePart($request, $companyId, $project);
         }
@@ -347,6 +353,7 @@ class ProjectBreakdownController extends Controller
         $id = ProjectBudget::guard($project->id, function () use ($companyId, $data, $request) {
             $values = $this->withoutMaterialForWork($data, $data['type']);
             $parent = isset($data['parent_id']) ? DB::table('project_items')->where('id', $data['parent_id'])->lockForUpdate()->first() : null;
+            abort_if($parent?->code === 'rental', 422, 'Only rented items go in Rentals.');
             if ($parent?->code === 'material') {
                 abort_unless($data['type'] === 'material' && isset($data['material_id']), 422, 'Choose the material from the materials list.');
                 abort_if(
@@ -366,7 +373,7 @@ class ProjectBreakdownController extends Controller
     }
 
     /**
-     * A part is added by its name only. Like Faryamo and Feyrole it gets one line per floor of the project,
+     * A part is added by its name, and by its place among the other parts. Like Faryamo and Feyrole it gets one line per floor of the project,
      * and its workers are paid per m² on those floors.
      */
     private function storePart(Request $request, int $companyId, object $project)
@@ -374,6 +381,7 @@ class ProjectBreakdownController extends Controller
         $data = $request->validate([
             'project_section_id' => ['required', 'integer', Rule::exists('project_sections', 'id')->where('project_id', $project->id)],
             'name' => ['required', 'string', 'max:180'],
+            'order_no' => ['nullable', 'integer', 'min:1', 'max:999'],
         ]);
 
         $id = DB::transaction(function () use ($companyId, $project, $data, $request) {
@@ -381,6 +389,7 @@ class ProjectBreakdownController extends Controller
             $values = ['project_section_id' => $data['project_section_id'], 'parent_id' => null, 'type' => 'work', 'name' => trim($data['name']), 'has_floors' => true, 'planned_amount' => 0];
             $id = DB::table('project_items')->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
             $this->matchFloors($data['project_section_id'], $id, (int) $project->floors);
+            $this->placePart((int) $data['project_section_id'], $id, isset($data['order_no']) ? (int) $data['order_no'] : null);
             $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
 
             return $id;
@@ -389,13 +398,72 @@ class ProjectBreakdownController extends Controller
         return $this->createdResponse(DB::table('project_items')->find($id), 'Part added.');
     }
 
+    /** The name of a part added by name, and the place of any part. */
+    private function updatePart(Request $request, int $companyId, int $itemId)
+    {
+        $data = $request->validate([
+            'name' => ['sometimes', 'string', 'max:180'],
+            'order_no' => ['sometimes', 'integer', 'min:1', 'max:999'],
+        ]);
+        abort_if($data === [], 422, 'No editable fields were provided.');
+        $projectId = $this->projectIdOf($itemId);
+
+        $part = DB::transaction(function () use ($request, $companyId, $projectId, $itemId, $data) {
+            DB::table('projects')->where('id', $projectId)->lockForUpdate()->value('id');
+            $part = $this->lockItem($companyId, $itemId);
+            abort_if(isset($data['name']) && $this->isFixed($part), 422, "{$part->name} cannot be renamed.");
+            if (isset($data['name'])) {
+                DB::table('project_items')->where('id', $itemId)->update(['name' => trim($data['name'])]);
+            }
+            if (isset($data['order_no'])) {
+                $this->placePart((int) $part->project_section_id, $itemId, (int) $data['order_no']);
+            }
+            DB::table('project_items')->where('id', $itemId)->update(['updated_at' => now()]);
+            $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $part, $data);
+
+            return DB::table('project_items')->find($itemId);
+        });
+
+        return $this->successResponse($part, 'Part updated.');
+    }
+
+    /** Puts a part at a place (1 is first) and numbers all parts of the section again. Without a place it goes after the last work part. */
+    private function placePart(int $sectionId, int $partId, ?int $place): void
+    {
+        $code = DB::table('project_sections')->where('id', $sectionId)->value('code');
+        $others = $this->inOrder($code, DB::table('project_items')->where('project_section_id', $sectionId)->whereNull('parent_id')->where('id', '!=', $partId)->get());
+        $place ??= $others->filter(fn ($part) => ! in_array($part->code, self::LAST_PARTS, true))->keys()->max() + 2;
+        $ids = $others->pluck('id')->all();
+        array_splice($ids, $place - 1, 0, [$partId]);
+        foreach ($ids as $index => $id) {
+            DB::table('project_items')->where('id', $id)->update(['sort_order' => $index + 1]);
+        }
+    }
+
+    /** Parts by the order people gave them; until then as in config/construction.php, then parts added by name, then Material and Rentals. */
+    private function inOrder(string $sectionCode, Collection $parts): Collection
+    {
+        $position = array_flip(array_column(config("construction.project_parts.{$sectionCode}", []), 'code'));
+
+        return $parts->sortBy(fn ($part) => [
+            $part->sort_order ?? PHP_INT_MAX,
+            in_array($part->code, self::LAST_PARTS, true) ? 2 : ($part->code === null ? 1 : 0),
+            $position[$part->code] ?? PHP_INT_MAX,
+            $part->id,
+        ])->values();
+    }
+
     public function updateItem(Request $request, int $itemId)
     {
         $companyId = $this->authorizeCompany($request, 'edit projects');
         $type = DB::table('project_items')->where('id', $itemId)->value('type');
-        // A part with floors only has a name to change.
-        if (DB::table('project_items')->where('id', $itemId)->whereNull('parent_id')->whereNull('code')->where('has_floors', true)->exists()) {
-            $request->replace($request->only('name'));
+        // Any part can be moved; a part with floors added by name has nothing else to change than its name and place.
+        if (DB::table('project_items')->where('id', $itemId)->whereNull('parent_id')
+            ->where(fn ($part) => $part->whereRaw($request->has('order_no') ? '1 = 1' : '1 = 0')->orWhere(fn ($named) => $named->whereNull('code')->where('has_floors', true)))->exists()) {
+            return $this->updatePart($request, $companyId, $itemId);
+        }
+        if ($type === 'rental') {
+            return $this->updateRental($request, $companyId, $itemId);
         }
         if ($type === 'labour') {
             return $this->updateWorkerLine($request, $companyId, $itemId);
@@ -412,6 +480,7 @@ class ProjectBreakdownController extends Controller
                 $data = array_diff_key($data, array_flip(['type', 'name', 'material_id']));
                 abort_if($data === [], 422, "{$item->name} cannot be renamed.");
             }
+            abort_if($item->floor_no !== null && ($data['progress'] ?? 0) > 0 && ! $this->hasEngineer($itemId), 422, 'Assign an engineer to this floor first.');
             $values = $this->withoutMaterialForWork($data, $data['type'] ?? $item->type);
             if (array_key_exists('planned_amount', $values)) {
                 $values['planned_amount'] = $values['planned_amount'] ?? 0;
@@ -578,7 +647,7 @@ class ProjectBreakdownController extends Controller
     }
 
     /**
-     * Sets the date, discount and tax of an invoice when they are sent; otherwise an invoice keeps them (a new one starts now, at 0).
+     * Sets the date, discount and tax of an invoice when they are sent; otherwise an invoice keeps them (a new one starts today, at 0).
      * The discount cannot be more than what the invoice's rows cost.
      */
     private function saveInvoiceCharges(int $companyId, Request $request, int $partId, ?string $invoiceNo, array $data): void
@@ -590,13 +659,8 @@ class ProjectBreakdownController extends Controller
         $values = [
             'discount' => round((float) ($data['discount'] ?? $current->discount ?? 0), 2),
             'tax' => round((float) ($data['tax'] ?? $current->tax ?? 0), 2),
-            'invoice_date' => $current->invoice_date ?? LocalTime::now(),
+            'invoice_date' => isset($data['invoice_date']) ? LocalTime::day($data['invoice_date']) : ($current->invoice_date ?? LocalTime::day(LocalTime::now())),
         ];
-        if (isset($data['invoice_date'])) {
-            $date = LocalTime::from($data['invoice_date'], $current->invoice_date ?? null);
-            // Forms send no seconds, so the same minute is the same date.
-            $values['invoice_date'] = $current && substr((string) $current->invoice_date, 0, 16) === substr($date, 0, 16) ? $current->invoice_date : $date;
-        }
         $rows = round((float) DB::table('project_items')->where('parent_id', $partId)->where('invoice_no', $invoiceNo)->sum('planned_amount'), 2);
         if ($values['discount'] > $rows) {
             throw ValidationException::withMessages(['discount' => "The discount cannot be more than the invoice's rows ({$rows})."]);
@@ -649,6 +713,7 @@ class ProjectBreakdownController extends Controller
 
         $id = ProjectBudget::guard($project->id, function () use ($companyId, $project, $data, $request) {
             $floor = $this->workerFloor($companyId, (int) $data['parent_id'], (int) $project->id);
+            $this->startFloor($floor->id);
             $values = $this->workerValues($data + $this->engineer((int) $project->id, (int) $data['engineer_id'])) + [
                 'project_section_id' => $floor->project_section_id,
                 'type' => 'labour',
@@ -677,6 +742,7 @@ class ProjectBreakdownController extends Controller
                 $floor = $this->workerFloor($companyId, (int) $data['parent_id']);
                 $current = DB::table('project_items')->find($line->parent_id);
                 abort_unless($floor->parent_id === $current?->parent_id, 422, 'Choose a floor of the same part.');
+                $this->startFloor($floor->id);
             }
             // An engineer who has left the project stays on the lines they already have.
             if (isset($data['engineer_id']) && (int) $data['engineer_id'] !== (int) $line->engineer_id) {
@@ -692,6 +758,75 @@ class ProjectBreakdownController extends Controller
         });
 
         return $this->successResponse($line, 'Line updated.');
+    }
+
+    /** Something rented from someone else, in the Rentals part of a section. It costs days × price per day. */
+    private function storeRental(Request $request, int $companyId, object $project)
+    {
+        $data = $request->validate(['parent_id' => ['required', 'integer']] + $this->rentalRules(true));
+
+        $id = ProjectBudget::guard($project->id, function () use ($companyId, $project, $data, $request) {
+            $part = $this->lockItem($companyId, (int) $data['parent_id']);
+            abort_unless($part->code === 'rental' && $part->parent_id === null && $this->projectIdOf($part->id) === (int) $project->id, 422, 'Choose a Rentals part of this project.');
+            $values = $this->rentalValues($data) + [
+                'project_section_id' => $part->project_section_id,
+                'parent_id' => $part->id,
+                'type' => 'rental',
+                'payment_status' => 'unpaid',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ];
+            $id = DB::table('project_items')->insertGetId($values);
+            $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
+
+            return $id;
+        });
+
+        return $this->createdResponse(DB::table('project_items')->find($id), 'Rental added.');
+    }
+
+    private function updateRental(Request $request, int $companyId, int $itemId)
+    {
+        $data = $request->validate($this->rentalRules(false));
+        abort_if($data === [], 422, 'No editable fields were provided.');
+
+        $rental = ProjectBudget::guard($this->projectIdOf($itemId), function () use ($companyId, $itemId, $data, $request) {
+            $rental = $this->lockItem($companyId, $itemId);
+            abort_if($this->isFixed($rental), 422, "{$rental->name} cannot be renamed.");
+            $values = $this->rentalValues($data + ['days' => (int) $rental->quantity, 'price_per_day' => $rental->unit_price]) + ['updated_at' => now()];
+            DB::table('project_items')->where('id', $itemId)->update($values);
+            ProjectPayments::matchWork($itemId);
+            $this->audit($companyId, $request, 'updated', 'project_items', $itemId, (array) $rental, $values);
+
+            return DB::table('project_items')->find($itemId);
+        });
+
+        return $this->successResponse($rental, 'Rental updated.');
+    }
+
+    private function rentalRules(bool $creating): array
+    {
+        $presence = $creating ? 'required' : 'sometimes';
+
+        return [
+            'name' => [$presence, 'string', 'max:180'],
+            'days' => [$presence, 'integer', 'min:1', 'max:3650'],
+            'price_per_day' => [$presence, 'numeric', 'decimal:0,2', 'gt:0', 'max:999999999'],
+            'start_date' => [$presence, 'date'],
+        ];
+    }
+
+    private function rentalValues(array $data): array
+    {
+        return array_filter([
+            'name' => isset($data['name']) ? trim($data['name']) : null,
+            'start_date' => isset($data['start_date']) ? LocalTime::day($data['start_date']) : null,
+        ], fn ($value) => $value !== null) + [
+            'quantity' => $data['days'],
+            'unit' => 'day',
+            'unit_price' => $data['price_per_day'],
+            'planned_amount' => round((int) $data['days'] * (float) $data['price_per_day'], 2),
+        ];
     }
 
     private function workerRules(bool $creating): array
@@ -747,6 +882,20 @@ class ProjectBreakdownController extends Controller
         return $floor;
     }
 
+    /** Work on a floor is done by an engineer, so a floor without one has no progress. */
+    private function hasEngineer(int $floorId): bool
+    {
+        return DB::table('project_items')->where('parent_id', $floorId)->where('type', 'labour')->exists();
+    }
+
+    /** The first engineer on a floor starts it at 0%, whatever was marked on it before. */
+    private function startFloor(int $floorId): void
+    {
+        if (! $this->hasEngineer($floorId)) {
+            DB::table('project_items')->where('id', $floorId)->update(['progress' => 0, 'updated_at' => now()]);
+        }
+    }
+
     private function breakdown(object $project): array
     {
         $sections = DB::table('project_sections')->where('project_id', $project->id)->orderBy('sort_order')->get();
@@ -758,7 +907,7 @@ class ProjectBreakdownController extends Controller
             ->get(['project_items.*', 'materials.name as material_name']);
         $this->invoicesByPart = DB::table('project_material_invoices')->whereIn('part_id', $items->where('code', 'material')->pluck('id'))
             ->orderBy('invoice_no')->get()->groupBy('part_id');
-        $this->workPayments = ProjectPayments::list(ProjectPayments::WORK, $items->where('type', 'labour')->pluck('id'));
+        $this->workPayments = ProjectPayments::list(ProjectPayments::WORK, $items->whereIn('type', ProjectPayments::PAID_ITEMS)->pluck('id'));
         $this->invoicePayments = ProjectPayments::list(ProjectPayments::INVOICE, $this->invoicesByPart->flatten(1)->pluck('id'));
         $items = $this->attachWho($project->company_id, 'project_items', $items)->groupBy('project_section_id');
 
@@ -802,13 +951,7 @@ class ProjectBreakdownController extends Controller
                 // Null when the section has no limit.
                 $limit = ProjectBudget::hasLimit($section) ? round($shares[$section->id] + $extra, 2) : null;
                 $byParent = $items->get($section->id, collect())->groupBy(fn ($item) => $item->parent_id ?? 0);
-                // The parts follow config/construction.php (also ones added there later), then parts added by name, Material last.
-                $position = array_flip(array_column(config("construction.project_parts.{$section->code}", []), 'code'));
-                $byParent->put(0, $byParent->get(0, collect())->sortBy(fn ($part) => [
-                    $part->code === 'material' ? 2 : ($part->code === null ? 1 : 0),
-                    $position[$part->code] ?? PHP_INT_MAX,
-                    $part->id,
-                ])->values());
+                $byParent->put(0, $this->inOrder($section->code, $byParent->get(0, collect())));
                 $tree = $this->tree($byParent, 0);
 
                 return [
@@ -883,8 +1026,9 @@ class ProjectBreakdownController extends Controller
         return $byParent->get($parentId, collect())->map(function ($item) use ($byParent) {
             $children = $this->tree($byParent, $item->id);
             $inside = $this->average($children);
-            // Materials are bought and worker lines are paid for, so neither has a progress of its own.
-            $progress = in_array($item->type, ['material', 'labour'], true) ? null : ($inside ?? (float) $item->progress);
+            $own = $item->floor_no !== null && ! in_array('labour', array_column($children, 'type'), true) ? 0.0 : (float) $item->progress;
+            // Materials are bought, things are rented and worker lines are paid for, so none has a progress of its own.
+            $progress = in_array($item->type, ['material', 'labour', 'rental'], true) ? null : ($inside ?? $own);
             // A Material part also pays the tax, and saves the discount, of the invoices its rows come from.
             $invoices = $item->code === 'material' && $item->parent_id === null ? $this->invoiceCharges($item->id, $children) : [];
             $charges = array_sum(array_map(fn ($invoice) => $invoice['tax'] - $invoice['discount'], $invoices));
@@ -915,10 +1059,12 @@ class ProjectBreakdownController extends Controller
                 'worker_phone' => $item->worker_phone,
                 'unit_price' => $item->unit_price === null ? null : (float) $item->unit_price,
                 'payment_status' => $item->payment_status,
-                ...$this->paidSoFar($item->type === 'labour' ? $this->workPayments?->get($item->id) : null),
+                ...$this->paidSoFar(in_array($item->type, ProjectPayments::PAID_ITEMS, true) ? $this->workPayments?->get($item->id) : null),
+                'start_date' => $item->start_date,
                 'invoice_no' => $item->invoice_no,
                 'category' => $item->category,
                 'invoice_file' => $item->invoice_file,
+                'created_at' => $item->created_at,
                 'updated_at' => $item->updated_at,
                 'who' => $item->who,
                 'who_action' => $item->who_action,
@@ -1001,7 +1147,7 @@ class ProjectBreakdownController extends Controller
         }
         // A floor the project no longer has goes away, unless something was already entered on it.
         $extra = DB::table('project_items')->where('parent_id', $partId)->where('floor_no', '>', $floors)
-            ->where('planned_amount', 0)->where('progress', 0)->whereNull('quantity')->whereNull('notes')->pluck('id');
+            ->where('planned_amount', 0)->whereNull('quantity')->whereNull('notes')->pluck('id');
         $used = DB::table('project_items')->whereIn('parent_id', $extra)->pluck('parent_id');
         DB::table('project_items')->whereIn('id', $extra->diff($used))->delete();
     }

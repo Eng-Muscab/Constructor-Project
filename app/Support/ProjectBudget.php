@@ -39,7 +39,7 @@ class ProjectBudget
     }
 
     /**
-     * What each section already uses: section id => amount. Workers, material invoices (− discount + tax) and the section's
+     * What each section already uses: section id => amount. Workers, rentals, material invoices (− discount + tax) and the section's
      * expenses, also those still awaiting approval. Expenses in another currency cannot be compared, so they are left out.
      */
     public static function used(object $project, Collection $sections): array
@@ -112,7 +112,7 @@ class ProjectBudget
         }
     }
 
-    /** What the workers and the material invoices of a project cost so far. */
+    /** What the workers, the rentals and the material invoices of a project cost so far. */
     public static function work(int $projectId): array
     {
         $ids = DB::table('project_sections')->where('project_id', $projectId)->pluck('id');
@@ -122,6 +122,7 @@ class ProjectBudget
         return [
             'workers' => round((float) $workers()->sum('planned_amount'), 2),
             'workers_not_paid' => round((float) $workers()->sum('planned_amount') - ProjectPayments::paid(ProjectPayments::WORK, $workers()->pluck('id'))->sum(), 2),
+            'rentals' => round((float) $items()->where('type', 'rental')->sum('planned_amount'), 2),
             'materials' => round((float) $items()->where('type', 'material')->whereNotNull('invoice_no')->sum('planned_amount')
                 + (float) self::invoiceCharges($ids)->sum(DB::raw('invoice.tax - invoice.discount')), 2),
         ];

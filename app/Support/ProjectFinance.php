@@ -46,11 +46,12 @@ class ProjectFinance
         $expenses = fn (array $statuses) => DB::table('construction_expenses')->where('project_id', $project->id)->whereNull('deleted_at')->whereIn('status', $statuses);
 
         $received = $sum(DB::table('revenues')->where('project_id', $project->id)->whereNull('deleted_at'), 'amount', 'currency_code');
-        // Workers paid per m² and material invoices, both entered in the project's own currency.
+        // Workers paid per m², material invoices and rentals, all entered in the project's own currency.
         $work = ProjectBudget::work($project->id);
         $costs = [
             'Workers' => $work['workers'],
             'Materials' => $work['materials'],
+            'Rentals' => $work['rentals'],
             'Expenses' => $sum($expenses(self::OWED), 'amount', 'currency_code'),
             // Each present day was charged to the project it was worked on.
             'Wages' => self::salaries($project, DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')

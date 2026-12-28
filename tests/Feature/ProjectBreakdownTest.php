@@ -63,8 +63,8 @@ class ProjectBreakdownTest extends TestCase
     {
         $names = fn (array $items) => array_column($items, 'name');
         [$structural, $finishing, $other] = $this->sections();
-        $this->assertSame(['Faryamo', 'Feyrole', 'Material'], $names($structural['items']));
-        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Material'], $names($finishing['items']));
+        $this->assertSame(['Faryamo', 'Feyrole', 'Material', 'Rentals'], $names($structural['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Material', 'Rentals'], $names($finishing['items']));
         $this->assertSame([], $other['items']);
         $this->assertSame([], $structural['items'][0]['children']);
 
@@ -88,7 +88,7 @@ class ProjectBreakdownTest extends TestCase
 
         // An added part comes before Material.
         $this->postJson($this->url('items'), ['project_section_id' => $finishing['id'], 'type' => 'work', 'name' => 'Painting'])->assertCreated();
-        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Painting', 'Material'], $names($this->sections()[1]['items']));
+        $this->assertSame(['Tubiste', 'Korontiste', 'Fuundi B', 'Fuundi S', 'Batuuto', 'Mutuleeliste', 'Rinjiile', 'Painting', 'Material', 'Rentals'], $names($this->sections()[1]['items']));
 
         // The project can still be deleted with everything in its breakdown.
         $this->signIn(['view projects', 'delete projects']);
@@ -104,6 +104,24 @@ class ProjectBreakdownTest extends TestCase
         [$faryamo, $feyrole, $material] = $this->sections()[0]['items'];
         $this->patchJson($item . $faryamo['children'][0]['id'], ['progress' => 101])->assertStatus(422);
 
+        // A floor nobody was given to cannot be done, also when it was marked before.
+        $first = $faryamo['children'][0]['id'];
+        $this->patchJson($item . $first, ['progress' => 100])->assertUnprocessable()->assertJsonPath('message', 'Assign an engineer to this floor first.');
+        DB::table('project_items')->where('id', $first)->update(['progress' => 100]);
+        $this->assertSame(0, $this->sections()[0]['items'][0]['progress']);
+        $assign = fn (array $floor) => $this->postJson($this->url('items'), $this->worker($floor['id'], 1, 1))->assertCreated()->json('data.id');
+        $line = $assign($faryamo['children'][0]);
+        $this->assertSame(0, $this->sections()[0]['items'][0]['children'][0]['progress']);
+        $set($faryamo['children'][0], 100);
+        $assign($faryamo['children'][0]);
+        $this->assertSame(100, $this->sections()[0]['items'][0]['children'][0]['progress']);
+        // Moved to another floor, it starts there.
+        DB::table('project_items')->where('id', $faryamo['children'][1]['id'])->update(['progress' => 70]);
+        $this->patchJson($item . $line, ['parent_id' => $faryamo['children'][1]['id']])->assertOk();
+        $this->assertSame([100, 0, 0], array_column($this->sections()[0]['items'][0]['children'], 'progress'));
+
+        $assign($faryamo['children'][2]);
+        $assign($feyrole['children'][0]);
         foreach ($faryamo['children'] as $floor) {
             $set($floor, 100);
         }
@@ -111,12 +129,12 @@ class ProjectBreakdownTest extends TestCase
         $this->assertNull($material['progress']);
 
         $data = $this->getJson($this->url('breakdown'))->json('data');
-        $this->assertSame([100, 16, null], array_column($data['sections'][0]['items'], 'progress'));
+        $this->assertSame([100, 16, null, null], array_column($data['sections'][0]['items'], 'progress'));
         $this->assertSame(58, $data['sections'][0]['progress']); // (100 + 16.67) / 2
         $this->assertSame(0, $data['sections'][1]['progress']); // its trades have no work done yet
         $this->assertSame(23, $data['progress']); // 40% of the budget x 58.33%; finishing has not started
 
-        // Work inside a floor replaces the floor's own percent, and a floor with progress is never removed.
+        // Work inside a floor replaces the floor's own percent, and a floor with an engineer is never removed.
         $this->postJson($this->url('items'), ['project_section_id' => $data['sections'][0]['id'], 'parent_id' => $faryamo['children'][2]['id'], 'type' => 'work', 'name' => 'Columns'])->assertCreated();
         $this->assertSame(66, $this->sections()[0]['items'][0]['progress']);
         $this->project->forceFill(['floors' => null])->save();
@@ -431,13 +449,13 @@ class ProjectBreakdownTest extends TestCase
             $inv3 = collect($this->sections()[0]['items'][2]['children'])->firstWhere('invoice_no', 'INV-3');
             $date = fn () => DB::table('project_material_invoices')->where('invoice_no', 'INV-3')->value('invoice_date');
             $this->patchJson($item . $inv3['id'], ['discount' => 5, 'tax' => 0])->assertOk();
-            $this->assertSame('2026-12-20 09:30:00', $date());
+            $this->assertSame('2026-12-20', $date());
             $this->patchJson($item . $inv3['id'], ['invoice_date' => 'soon'])->assertUnprocessable()->assertJsonValidationErrors(['invoice_date']);
             $this->patchJson($item . $inv3['id'], ['invoice_date' => '2026-12-21 14:05'])->assertOk();
-            $this->assertSame('2026-12-21 14:05:00', $date());
+            $this->assertSame('2026-12-21', $date());
             $part = $this->sections()[0]['items'][2];
             $this->assertEquals([5, 0, 280, 'unpaid'], $charges($part));
-            $this->assertSame('2026-12-21 14:05:00', collect($part['invoices'])->firstWhere('invoice_no', 'INV-3')['invoice_date']);
+            $this->assertSame('2026-12-21', collect($part['invoices'])->firstWhere('invoice_no', 'INV-3')['invoice_date']);
             $this->assertEquals(319 + 200 + 85 - 5, $part['planned_total']);
 
             // The finishing Material part takes invoices too; another company cannot add to this project.
@@ -856,6 +874,75 @@ class ProjectBreakdownTest extends TestCase
     }
 
     /** Registers an engineer on the project; the same name is registered once. */
+    public function test_things_are_rented_per_day_and_paid_in_parts(): void
+    {
+        $this->signIn(['view projects', 'edit projects', 'pay construction expenses', 'manage cancelled payments', 'view transactions']);
+        $rentals = fn () => collect($this->sections()[0]['items'])->firstWhere('code', 'rental');
+        $part = $rentals();
+        $material = collect($this->sections()[0]['items'])->firstWhere('code', 'material');
+        $new = ['type' => 'rental', 'parent_id' => $part['id'], 'name' => 'Concrete mixer', 'days' => 10, 'price_per_day' => 25.5, 'start_date' => '2026-12-28 09:00'];
+        $add = fn (array $change) => $this->postJson($this->url('items'), $change + $new);
+
+        foreach (['name' => '', 'days' => 0, 'price_per_day' => 0, 'start_date' => 'soon'] as $field => $wrong) {
+            $add([$field => $wrong])->assertUnprocessable()->assertJsonValidationErrors([$field]);
+        }
+        $add(['days' => 1.5])->assertUnprocessable();
+        $add(['parent_id' => $material['id']])->assertUnprocessable();
+        // Only rentals go in the Rentals part.
+        $this->postJson($this->url('items'), ['type' => 'work', 'name' => 'x', 'parent_id' => $part['id'], 'project_section_id' => $this->sections()[0]['id']])->assertUnprocessable();
+
+        $id = $add([])->assertCreated()->json('data.id');
+        $row = $rentals()['children'][0];
+        $this->assertEquals([10, 25.5, 255, '2026-12-28', 'unpaid'], [$row['quantity'], $row['unit_price'], $row['planned_total'], $row['start_date'], $row['payment_status']]);
+        $this->assertNotNull($row['created_at']);
+        $this->assertEquals(255, $this->sections()[0]['used_amount']);
+        // It cannot cost more than the section has.
+        $add(['price_per_day' => 5000])->assertUnprocessable();
+
+        $method = DB::table('payment_methods')->insertGetId(['company_id' => $this->company->id, 'code' => 'PMT-R', 'name' => 'Waafi', 'method_type' => 'mobile', 'is_active' => true]);
+        $item = "/api/v1/construction/project-items/{$id}";
+        $pay = fn (float $amount, ?string $url = null) => $this->postJson(($url ?? $item) . '/payments', ['amount' => $amount, 'payment_method_id' => $method, 'payment_date' => '2026-12-28 10:00']);
+        $pay(300)->assertUnprocessable();
+        $pay(5, "/api/v1/construction/project-items/{$part['id']}")->assertNotFound();
+        $payment = $pay(100)->assertCreated()->json('data.id');
+        $this->assertEquals(['partially_paid', 100], [$rentals()['children'][0]['payment_status'], $rentals()['children'][0]['paid_amount']]);
+        $this->getJson('/api/v1/construction/transactions?type=rental')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.details', 'Concrete mixer — Zope');
+        $this->getJson('/api/v1/construction/transactions?type=engineer')->assertOk()->assertJsonCount(0, 'data');
+
+        $this->patchJson($item, ['days' => 3])->assertStatus(409);
+        $this->patchJson($item, ['days' => 20])->assertOk();
+        $this->assertEquals([510, '2026-12-28'], [$rentals()['children'][0]['planned_total'], $rentals()['children'][0]['start_date']]);
+        $reason = ['reason' => 'Entered for the wrong rented item'];
+        $this->deleteJson($item, $reason)->assertStatus(409);
+        $this->deleteJson("/api/v1/construction/payments/{$payment}", $reason)->assertOk();
+        $this->assertSame('unpaid', $rentals()['children'][0]['payment_status']);
+        $this->assertEquals(510, \App\Support\ProjectBudget::work($this->project->id)['rentals']);
+        $this->deleteJson($item, $reason)->assertNoContent();
+        $this->assertSame([], $rentals()['children']);
+    }
+
+    public function test_parts_are_shown_by_their_order_number(): void
+    {
+        $names = fn () => array_column($this->sections()[0]['items'], 'name');
+        $section = $this->sections()[0];
+        $add = fn (array $data) => $this->postJson($this->url('items'), $data + ['project_section_id' => $section['id']]);
+
+        $add(['name' => 'Columns'])->assertCreated();
+        $this->assertSame(['Faryamo', 'Feyrole', 'Columns', 'Material', 'Rentals'], $names());
+        $add(['name' => 'Digging', 'order_no' => 0])->assertUnprocessable();
+        $digging = $add(['name' => 'Digging', 'order_no' => 1])->assertCreated()->json('data.id');
+        $this->assertSame(['Digging', 'Faryamo', 'Feyrole', 'Columns', 'Material', 'Rentals'], $names());
+
+        $this->patchJson("/api/v1/construction/project-items/{$digging}", ['name' => 'Deep digging', 'order_no' => 3])->assertOk();
+        $this->assertSame(['Faryamo', 'Feyrole', 'Deep digging', 'Columns', 'Material', 'Rentals'], $names());
+        // The parts every project has can move too, but keep their name.
+        $material = collect($section['items'])->firstWhere('code', 'material')['id'];
+        $this->patchJson("/api/v1/construction/project-items/{$material}", ['order_no' => 99])->assertOk();
+        $this->assertSame('Material', $names()[5]);
+        $this->patchJson("/api/v1/construction/project-items/{$material}", ['order_no' => 1, 'name' => 'Stuff'])->assertUnprocessable();
+        $this->assertSame('Material', $names()[5]);
+    }
+
     private function engineer(string $first, string $last, string $phone = '0615000000'): int
     {
         $name = trim("{$first} {$last}");

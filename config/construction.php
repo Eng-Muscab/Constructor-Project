@@ -46,6 +46,7 @@ return [
             ['code' => 'faryamo', 'name' => 'Faryamo', 'type' => 'work', 'floors' => true],
             ['code' => 'feyrole', 'name' => 'Feyrole', 'type' => 'work', 'floors' => true],
             ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
+            ['code' => 'rental', 'name' => 'Rentals', 'type' => 'rental', 'floors' => false],
         ],
         'finishing' => [
             ['code' => 'tubiste', 'name' => 'Tubiste', 'type' => 'work', 'floors' => true],
@@ -56,6 +57,7 @@ return [
             ['code' => 'mutuleeliste', 'name' => 'Mutuleeliste', 'type' => 'work', 'floors' => true],
             ['code' => 'rinjiile', 'name' => 'Rinjiile', 'type' => 'work', 'floors' => true],
             ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
+            ['code' => 'rental', 'name' => 'Rentals', 'type' => 'rental', 'floors' => false],
         ],
     ],
     // 'date' names the column that date_from and date_to filter; without it they filter created_at.

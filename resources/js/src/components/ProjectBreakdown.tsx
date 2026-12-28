@@ -6,7 +6,7 @@ import { currencySign, dateTimeText, money as moneyText } from "../lib/construct
 import { dateText } from "../lib/dates";
 import axiosInstance from "../utils/axios";
 import AppLoader from "./AppLoader";
-import DatePicker, { isoDateTime } from "./DatePicker";
+import DatePicker, { isoDate } from "./DatePicker";
 import DeleteDialog, { CANCEL_PAYMENT_WORDS } from "./DeleteDialog";
 import Icon, { type IconName } from "./Icon";
 import Modal from "./Modal";
@@ -18,7 +18,7 @@ import SearchSelect, { namePhone } from "./SearchSelect";
 import { WhoCell } from "./whoColumn";
 import "./project-breakdown.css";
 
-type ItemType = "work" | "material" | "labour";
+type ItemType = "work" | "material" | "labour" | "rental";
 type PaymentStatus = "unpaid" | "partially_paid" | "paid";
 type Payment = { id: number; payment_no: string; payment_date: string; amount: number; payment_method: string | null; reference: string | null; who: string | null };
 type BreakdownItem = {
@@ -55,6 +55,9 @@ type BreakdownItem = {
     invoice_file: string | null;
     /** On a Material part: the discount and tax of each invoice its rows come from (already in planned_total). */
     invoices?: InvoiceCharges[];
+    /** Rentals: the day it was rented from. The days are its quantity, the price per day its unit_price. */
+    start_date: string | null;
+    created_at: string | null;
     updated_at: string | null;
     who: string;
     who_action: string | null;
@@ -75,11 +78,13 @@ type Breakdown = Omit<ProjectContract, "sections"> & {
     unassigned_expenses: { spent_amount: number; pending_amount: number };
     other_currency_expense_count: number;
 };
-type ItemForm = { type: ItemType; name: string; material_id: string; quantity: string; unit: string; planned_amount: string; progress: string; notes: string };
+type ItemForm = { type: ItemType; name: string; material_id: string; quantity: string; unit: string; planned_amount: string; progress: string; notes: string; order_no: string };
 /** `material` is the row of the materials list being planned. */
 type ItemModal = { item: BreakdownItem | null; parent: BreakdownItem | null; material?: Material };
 
-const EMPTY_ITEM: ItemForm = { type: "work", name: "", material_id: "", quantity: "", unit: "", planned_amount: "", progress: "0", notes: "" };
+const EMPTY_ITEM: ItemForm = { type: "work", name: "", material_id: "", quantity: "", unit: "", planned_amount: "", progress: "0", notes: "", order_no: "" };
+
+type RentalForm = { name: string; days: string; price_per_day: string; start_date: string };
 
 type WorkerForm = { parent_id: string; engineer_id: string; quantity: string; unit_price: string };
 const EMPTY_WORKER: WorkerForm = { parent_id: "", engineer_id: "", quantity: "", unit_price: "" };
@@ -113,6 +118,8 @@ const messageOf = (error: unknown): string => {
 /** Structural is the building itself, Finishing the painting and fitting out, Other Expenses everything else. */
 const SECTION_ICONS: Record<string, IconName> = { structural: "building", finishing: "brush", other: "receipt" };
 const isFixed = (item: BreakdownItem | null | undefined) => !!item && (item.code !== null || item.floor_no !== null);
+const isRentalPart = (item: BreakdownItem | null | undefined) => item?.code === "rental";
+const partIcon = (item: BreakdownItem): IconName => isRentalPart(item) ? "clock" : item.type === "material" ? "store" : "building";
 const isMaterialPart = (item: BreakdownItem | null | undefined) => item?.code === "material";
 const numberOrNull = (value: string): number | null => value === "" ? null : Number(value);
 
@@ -152,6 +159,8 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     /** The worker line being added (line null) or edited. */
     const [workerModal, setWorkerModal] = useState<{ line: BreakdownItem | null } | null>(null);
     const [workerForm, setWorkerForm] = useState<WorkerForm>(EMPTY_WORKER);
+    /** The rental being added (row null) or edited. */
+    const [rentalModal, setRentalModal] = useState<{ row: BreakdownItem | null; form: RentalForm } | null>(null);
     /** Adding an invoice to the open Material part, and editing one of its rows. */
     const [invoiceForm, setInvoiceForm] = useState<InvoiceForm | null>(null);
     /** Materials registered from an invoice since the page was loaded, and the one being registered. */
@@ -243,8 +252,11 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             planned_amount: amountText(item.planned_amount),
             progress: String(item.progress ?? 0),
             notes: item.notes ?? "",
+            order_no: item.parent_id === null ? String(section.items.findIndex(entry => entry.id === item.id) + 1) : "",
         } : {
             ...EMPTY_ITEM,
+            // After the last work part, so before Material and Rentals.
+            order_no: String(section.items.reduce((last, entry, index) => isMaterialPart(entry) || isRentalPart(entry) ? last : index + 1, 0) + 1),
             type: isMaterialPart(parent) ? "material" : "work",
             ...(material ? { material_id: String(material.id), name: material.name, unit: material.unit ?? "" } : {}),
         });
@@ -267,13 +279,14 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             notes: form.notes.trim() || null,
         };
         const { item, parent } = itemModal;
-        // A part has only its name; it gets the project's floors by itself.
+        // A part has only its name and its place; it gets the project's floors by itself.
         if (!parent && (!item || item.parent_id === null)) {
             const name = form.name.trim();
+            const order_no = Number(form.order_no);
             void save(
                 () => item
-                    ? axiosInstance.patch(`/construction/project-items/${item.id}`, { name })
-                    : axiosInstance.post(`/construction/projects/${projectId}/items`, { project_section_id: section.id, name }),
+                    ? axiosInstance.patch(`/construction/project-items/${item.id}`, isFixed(item) ? { order_no } : { name, order_no })
+                    : axiosInstance.post(`/construction/projects/${projectId}/items`, { project_section_id: section.id, name, order_no }),
                 item ? "Part updated." : "Part added.",
                 () => setItemModal(null),
             );
@@ -409,7 +422,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     /** An invoice already entered in the open Material part, so more rows of it keep its discount and tax. */
     const chargesOf = (invoiceNo: string) => part?.invoices?.find(invoice => invoice.invoice_no === invoiceNo.trim());
     const openInvoice = () => {
-        setInvoiceForm({ invoice_no: "", invoice_date: isoDateTime(), file: null, rows: [{ ...EMPTY_ROW }], discount: "", tax: "" });
+        setInvoiceForm({ invoice_no: "", invoice_date: isoDate(new Date()), file: null, rows: [{ ...EMPTY_ROW }], discount: "", tax: "" });
         setFormError("");
     };
     const setRow = (index: number, change: Partial<InvoiceRow>) => setInvoiceForm(current => current && ({ ...current, rows: current.rows.map((row, at) => at === index ? { ...row, ...change } : row) }));
@@ -443,7 +456,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const openRowEdit = (row: BreakdownItem) => {
         setRowEdit({ row, form: {
             invoice_no: row.invoice_no ?? "",
-            invoice_date: chargesOf(row.invoice_no ?? "")?.invoice_date?.slice(0, 16) ?? "",
+            invoice_date: chargesOf(row.invoice_no ?? "")?.invoice_date?.slice(0, 10) ?? "",
             material_id: row.material_id == null ? "" : String(row.material_id),
             quantity: row.quantity == null ? "" : String(row.quantity),
             unit_price: row.unit_price == null ? "" : String(row.unit_price),
@@ -474,6 +487,73 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         body.append("tax", values.tax || "0");
         if (values.file) body.append("invoice_file", values.file);
         void save(() => axiosInstance.post(`/construction/project-items/${row.id}`, body, MULTIPART), "Row updated.", () => setRowEdit(null));
+    };
+
+    const openRental = (row: BreakdownItem | null) => {
+        setRentalModal({ row, form: {
+            name: row?.name ?? "",
+            days: row?.quantity == null ? "" : String(row.quantity),
+            price_per_day: row?.unit_price == null ? "" : String(row.unit_price),
+            start_date: row ? row.start_date?.slice(0, 10) ?? "" : isoDate(new Date()),
+        } });
+        setFormError("");
+    };
+    const setRental = (change: Partial<RentalForm>) => setRentalModal(current => current && { ...current, form: { ...current.form, ...change } });
+    const submitRental = (event: FormEvent) => {
+        event.preventDefault();
+        if (!rentalModal || !part) return;
+        const { row, form: values } = rentalModal;
+        if (!values.start_date) {
+            setFormError("Choose the start date.");
+            return;
+        }
+        const payload = { name: values.name.trim(), days: Number(values.days), price_per_day: Number(values.price_per_day), start_date: values.start_date };
+        void save(
+            () => row
+                ? axiosInstance.patch(`/construction/project-items/${row.id}`, payload)
+                : axiosInstance.post(`/construction/projects/${projectId}/items`, { ...payload, type: "rental", parent_id: part.id }),
+            row ? "Rental updated." : "Rental added.",
+            () => setRentalModal(null),
+        );
+    };
+
+    /** Things rented from someone else, newest first: days × price per day, and what is still owed. */
+    const renderRentals = (list: BreakdownItem) => {
+        const rows = [...list.children].sort((a, b) => b.id - a.id);
+        const paid = cents(rows.reduce((sum, row) => sum + row.paid_amount, 0));
+        const actions = canEdit || canPay || rows.some(row => row.payments.length > 0);
+        return <div className="construction-record-detail__table-wrap project-breakdown__rentals"><table>
+            <thead><tr>
+                <th>Item Name</th><th>Days</th><th className="project-breakdown__amount">Price per Day</th><th>Start Date</th>
+                <th className="project-breakdown__amount">Total</th><th className="project-breakdown__amount">Balance</th>
+                <th>Status</th><th>Who</th><th>Registered</th>{actions && <th className="project-breakdown__actions">Actions</th>}
+            </tr></thead>
+            <tbody>
+                {rows.map(row => <tr key={row.id}>
+                    <td><b>{row.name}</b></td>
+                    <td>{(row.quantity ?? 0).toLocaleString()}</td>
+                    <td className="project-breakdown__amount">{money(row.unit_price ?? 0)}</td>
+                    <td>{dateText(row.start_date) || "—"}</td>
+                    <td className="project-breakdown__amount"><b>{money(row.planned_total)}</b></td>
+                    <td className="project-breakdown__amount">{money(cents(row.planned_total - row.paid_amount))}</td>
+                    <td><PaymentPill status={row.payment_status}/></td>
+                    <td><WhoCell who={row.who} who_action={row.who_action}/></td>
+                    <td>{dateTimeText(row.created_at)}</td>
+                    {actions && <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
+                        {payButton(workPay(row))}
+                        {canEdit && <button type="button" title="Edit rental" aria-label={`Edit ${row.name}`} onClick={() => openRental(row)}><Icon name="edit" size={15}/></button>}
+                        {canEdit && <button type="button" className="danger" title="Delete rental" aria-label={`Delete ${row.name}`} onClick={() => setDeleteTarget(row)}><Icon name="delete" size={15}/></button>}
+                    </div></td>}
+                </tr>)}
+                {!rows.length && <tr><td colSpan={actions ? 10 : 9} className="construction-record-detail__empty">Nothing rented yet.</td></tr>}
+            </tbody>
+            {rows.length > 0 && <tfoot className="project-breakdown__totals"><tr className="is-total">
+                <td colSpan={4} className="project-breakdown__amount">Total</td>
+                <td className="project-breakdown__amount"><b>{money(list.planned_total)}</b></td>
+                <td className="project-breakdown__amount"><b>{money(cents(list.planned_total - paid))}</b></td>
+                <td colSpan={actions ? 4 : 3}/>
+            </tr></tfoot>}
+        </table></div>;
     };
 
     const hasFloors = !!part?.has_floors;
@@ -534,9 +614,11 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         );
     };
 
+    /** Only floors given to an engineer are worked on, so only those are shown. */
+    const startedFloors = floors.filter(floor => floor.children.length > 0);
     /** How far each floor is. Its percent counts in the part, the section and the whole project. */
-    const renderFloors = () => floors.length > 0 && <ul className="project-floors" aria-label={`${part?.name} progress`}>
-        {floors.map(floor => <li key={floor.id} className={floor.progress === 100 ? "is-done" : floor.progress ? "is-started" : ""}>
+    const renderFloors = () => startedFloors.length > 0 && <ul className="project-floors" aria-label={`${part?.name} progress`}>
+        {startedFloors.map(floor => <li key={floor.id} className={floor.progress === 100 ? "is-done" : floor.progress ? "is-started" : ""}>
             <ProgressRing value={floor.progress ?? 0} label={`${floor.name} progress`}/>
             <div className="project-floors__name"><b>{floor.name}</b><span>{progressLabel(floor.progress ?? 0)}</span>{floor.notes && <small title={floor.notes}>{floor.notes}</small>}</div>
             {canEdit && <div className="row-actions construction-row-actions">
@@ -610,7 +692,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         {section.code === "other" ? <OtherExpenses key={section.id} projectId={projectId} sectionId={section.id} currencyCode={data.currency_code} onChange={reload}/> : <div className="project-breakdown__items">
             <div className="project-breakdown__parts" role="tablist" aria-label={`${section.name} parts`}>
                 {section.items.map((entry, index) => <button key={entry.id} type="button" role="tab" aria-selected={entry.id === part?.id} className={entry.id === part?.id ? "active" : ""} onClick={() => { setActivePart(entry.id); setMaterialSearch(""); }}>
-                    <Icon name={entry.type === "material" ? "store" : "building"} size={15}/>
+                    <Icon name={partIcon(entry)} size={15}/>
                     <span>{index + 1}. {entry.name}</span>
                     <b>{entry.progress === null ? money(entry.planned_total) : `${entry.progress}%`}</b>
                 </button>)}
@@ -622,21 +704,21 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <h4>{part.name}{part.notes && <small>{part.notes}</small>}</h4>
                     <div className="project-breakdown__tools">
                         {isMaterialPart(part) && <input type="search" value={materialSearch} onChange={event => setMaterialSearch(event.target.value)} placeholder="Search invoice, item or category" aria-label="Search invoice, item or category"/>}
-                        {canEdit && !isFixed(part) && <>
-                            <button type="button" className="btn btn-light" onClick={() => openItem(part, null)}><Icon name="edit" size={15}/> Edit part</button>
-                            <button type="button" className="btn btn-light" onClick={() => setDeleteTarget(part)}><Icon name="delete" size={15}/> Delete part</button>
-                        </>}
+                        {canEdit && <button type="button" className="btn btn-light" onClick={() => openItem(part, null)}><Icon name="edit" size={15}/> Edit part</button>}
+                        {canEdit && !isFixed(part) && <button type="button" className="btn btn-light" onClick={() => setDeleteTarget(part)}><Icon name="delete" size={15}/> Delete part</button>}
                         {canEdit && (hasFloors
                             ? <button type="button" className="btn btn-primary" onClick={() => floors.length
                                 ? data.engineers.length ? openWorker(null) : toast.error("This project has no engineers yet. Add them in the Engineers tab first.")
                                 : toast.error("This project has no floors yet. Edit the project and enter its number of floors, then add lines here.")}><Icon name="plus" size={15}/> Add {part.name}</button>
+                            : isRentalPart(part)
+                                ? <button type="button" className="btn btn-primary" onClick={() => openRental(null)}><Icon name="plus" size={15}/> Add rental</button>
                             : isMaterialPart(part)
                                 ? <button type="button" className="btn btn-primary" onClick={openInvoice}><Icon name="plus" size={15}/> Add invoice</button>
                                 : <button type="button" className="btn btn-primary" onClick={() => openItem(null, part)}><Icon name="plus" size={15}/> Add item</button>)}
                     </div>
                 </div>
                 {hasFloors && !data.floors && <p className="project-breakdown__note">This project has no number of floors yet. Edit the project and enter its floors to see them here.</p>}
-                {isMaterialPart(part) ? renderMaterials(part) : hasFloors ? <>{renderFloors()}{renderWorkers()}</> : part.children.length
+                {isRentalPart(part) ? renderRentals(part) : isMaterialPart(part) ? renderMaterials(part) : hasFloors ? <>{renderFloors()}{renderWorkers()}</> : part.children.length
                     ? <div className="construction-record-detail__table-wrap"><table>
                         <thead><tr><th>Item</th><th className="project-breakdown__minor">Type</th><th>Quantity</th><th>Progress</th><th className="project-breakdown__amount">Planned cost</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
                         <tbody>{renderItems(part.children)}</tbody>
@@ -648,7 +730,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         <Modal
             open={!!itemModal}
             size={newPart || editingPart || editingFloor ? "normal" : "wide"}
-            title={editingFixed || itemModal?.material ? form.name : `${itemModal?.item ? "Edit" : "Add"} ${newPart || editingPart ? "Part" : inMaterialPart ? "Material" : "Item"}`}
+            title={(editingFixed && !editingPart) || itemModal?.material ? form.name : `${itemModal?.item ? "Edit" : "Add"} ${newPart || editingPart ? "Part" : inMaterialPart ? "Material" : "Item"}`}
             subtitle={editingFloor ? `${section.name} › ${part?.name}` : itemModal?.parent ? `${section.name} › ${itemModal.parent.name}` : section.name}
             onClose={() => setItemModal(null)}
             footer={<>
@@ -667,8 +749,12 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <SearchSelect value={form.material_id} onChange={pickMaterial} placeholder="Select material"
                         choices={[{ value: "", label: "Not in the list" }, ...materials.map(entry => ({ value: String(entry.id), label: entry.name, hint: entry.code }))]}/>
                 </label>}
-                {!editingFixed && !itemModal?.material && <label className={`field${newPart || editingPart || inMaterialPart ? " full" : ""}`}><span>Name *</span>
-                    <input required maxLength={180} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder={newPart || editingPart ? "e.g. Painting" : inMaterialPart ? "e.g. Bir 16 mm" : "e.g. Columns"}/>
+                {(!editingFixed || editingPart) && !itemModal?.material && <label className={`field${newPart || editingPart || inMaterialPart ? " full" : ""}`}><span>Name *</span>
+                    <input required disabled={editingFixed} maxLength={180} value={form.name} onChange={event => setForm({ ...form, name: event.target.value })} placeholder={newPart || editingPart ? "e.g. Painting" : inMaterialPart ? "e.g. Bir 16 mm" : "e.g. Columns"}/>
+                </label>}
+                {(newPart || editingPart) && <label className="field full"><span>Order number *</span>
+                    <input type="number" required min="1" max="999" step="1" value={form.order_no} onChange={event => setForm({ ...form, order_no: event.target.value })}/>
+                    <small>1 is shown first. The other parts move by themselves.</small>
                 </label>}
                 {!newPart && !editingPart && <>
                 {!editingFloor && <><label className="field"><span>Quantity</span>
@@ -712,12 +798,12 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                 <label className="field"><span>Invoice number *</span>
                     <input required maxLength={80} value={invoiceForm.invoice_no} placeholder="e.g. INV-2041" onChange={event => {
                         const existing = chargesOf(event.target.value);
-                        setInvoiceForm({ ...invoiceForm, invoice_no: event.target.value, ...(existing ? { invoice_date: existing.invoice_date?.slice(0, 16) ?? invoiceForm.invoice_date, discount: amountText(existing.discount), tax: amountText(existing.tax) } : {}) });
+                        setInvoiceForm({ ...invoiceForm, invoice_no: event.target.value, ...(existing ? { invoice_date: existing.invoice_date?.slice(0, 10) ?? invoiceForm.invoice_date, discount: amountText(existing.discount), tax: amountText(existing.tax) } : {}) });
                     }}/>
                     {chargesOf(invoiceForm.invoice_no) && <small>This invoice is already entered: these rows are added to it.</small>}
                 </label>
                 <div className="field"><span>Invoice date *</span>
-                    <DatePicker withTime value={invoiceForm.invoice_date} onChange={invoice_date => setInvoiceForm({ ...invoiceForm, invoice_date })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
+                    <DatePicker value={invoiceForm.invoice_date} onChange={invoice_date => setInvoiceForm({ ...invoiceForm, invoice_date })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
                 </div>
                 <label className="field"><span>Upload invoice</span>
                     <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={event => setInvoiceForm({ ...invoiceForm, file: event.target.files?.[0] ?? null })}/>
@@ -773,7 +859,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <input required maxLength={80} value={rowEdit.form.invoice_no} onChange={event => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, invoice_no: event.target.value } })}/>
                 </label>
                 <div className="field"><span>Invoice date</span>
-                    <DatePicker withTime value={rowEdit.form.invoice_date} onChange={invoice_date => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, invoice_date } })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
+                    <DatePicker value={rowEdit.form.invoice_date} onChange={invoice_date => setRowEdit({ ...rowEdit, form: { ...rowEdit.form, invoice_date } })} placeholder="Select invoice date" ariaLabel="Invoice date"/>
                     <small>For the whole invoice, not only this row.</small>
                 </div>
                 <label className="field full"><span>{rowEdit.row.invoice_file ? "Replace invoice" : "Upload invoice"}</span>
@@ -835,6 +921,37 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                     <small>M² × price</small>
                 </label>
             </form>
+            {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
+        </Modal>
+
+        <Modal
+            open={!!rentalModal}
+            title={rentalModal?.row ? "Edit Rental" : "Add Rental"}
+            subtitle={part ? `${section.name} › ${part.name}` : section.name}
+            onClose={() => setRentalModal(null)}
+            footer={<>
+                <button type="button" className="btn btn-cancel" onClick={() => setRentalModal(null)}>Cancel</button>
+                <button type="submit" form="project-rental-form" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : "Save"}</button>
+            </>}
+        >
+            {rentalModal && <form id="project-rental-form" className="form-grid" onSubmit={submitRental}>
+                <label className="field full"><span>Item name *</span>
+                    <input required maxLength={180} value={rentalModal.form.name} onChange={event => setRental({ name: event.target.value })} placeholder="e.g. Concrete mixer"/>
+                </label>
+                <label className="field"><span>How many days *</span>
+                    <input type="number" required min="1" max="3650" step="1" value={rentalModal.form.days} onChange={event => setRental({ days: event.target.value })} placeholder="e.g. 10"/>
+                </label>
+                <label className="field"><span>Price per day ({currencySign(data.currency_code)}) *</span>
+                    <input type="number" required min="0.01" step="0.01" value={rentalModal.form.price_per_day} onChange={event => setRental({ price_per_day: event.target.value })} placeholder="0.00"/>
+                </label>
+                <div className="field"><span>Start date *</span>
+                    <DatePicker value={rentalModal.form.start_date} onChange={start_date => setRental({ start_date })} placeholder="Select start date" ariaLabel="Start date"/>
+                </div>
+                <label className="field"><span>Total</span>
+                    <input readOnly value={money(rowTotal({ quantity: rentalModal.form.days, unit_price: rentalModal.form.price_per_day }))} aria-label="Total, days times price"/>
+                    <small>Days × price</small>
+                </label>
+            </form>}
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
         </Modal>
 

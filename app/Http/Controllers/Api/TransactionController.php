@@ -13,12 +13,12 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Carbon;
 
-/** All money that came in (revenues) and went out (salaries, expenses, engineers, materials, supplier invoices) in one list. */
+/** All money that came in (revenues) and went out (salaries, expenses, engineers, materials, rentals, supplier invoices) in one list. */
 class TransactionController extends Controller
 {
     use ApiResponseTrait, WorksOnProjects;
 
-    private const TYPES = ['revenue', 'salary', 'expense', 'engineer', 'material', 'supplier', 'other'];
+    private const TYPES = ['revenue', 'salary', 'expense', 'engineer', 'material', 'rental', 'supplier', 'other'];
 
     public function index(Request $request)
     {
@@ -121,13 +121,16 @@ class TransactionController extends Controller
     private function moneyOut(int $companyId, string $status = 'posted'): Builder
     {
         $target = '(SELECT MIN(target.target_type) FROM payment_allocations target WHERE target.payment_id = payments.id)';
+        $rented = "(SELECT CONCAT(rental.name, ' — ', projects.name) FROM payment_allocations paid JOIN project_items rental ON rental.id = paid.target_id
+                    JOIN project_sections sections ON sections.id = rental.project_section_id JOIN projects ON projects.id = sections.project_id
+                    WHERE paid.payment_id = payments.id AND paid.target_type = 'project_work' AND rental.type = 'rental' LIMIT 1)";
         $employee = "TRIM(CONCAT(employees.first_name, ' ', employees.last_name))";
 
         return DB::table('payments')
             ->leftJoin('suppliers', 'suppliers.id', '=', 'payments.supplier_id')
             ->where('payments.company_id', $companyId)->where('payments.status', $status)
             ->selectRaw("payments.id, 'out' as direction,
-                CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'project_work' THEN 'engineer' WHEN 'material_invoice' THEN 'material' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END as type,
+                CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'project_work' THEN IF({$rented} IS NULL, 'engineer', 'rental') WHEN 'material_invoice' THEN 'material' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END as type,
                 payments.payment_no as number, payments.reference,
                 COALESCE(suppliers.name,
                     (SELECT GROUP_CONCAT({$employee} ORDER BY employees.first_name SEPARATOR ', ') FROM weekly_salary_payments weekly JOIN employees ON employees.id = weekly.employee_id WHERE weekly.payment_id = payments.id),
@@ -137,6 +140,7 @@ class TransactionController extends Controller
                     JOIN project_items floor ON floor.id = work.parent_id JOIN project_items part ON part.id = floor.parent_id
                     JOIN project_sections sections ON sections.id = work.project_section_id JOIN projects ON projects.id = sections.project_id
                     WHERE paid.payment_id = payments.id AND paid.target_type = 'project_work' LIMIT 1),
+                {$rented},
                 (SELECT CONCAT('Invoice ', invoices.invoice_no, ' — ', projects.name) FROM payment_allocations paid JOIN project_material_invoices invoices ON invoices.id = paid.target_id
                     JOIN project_items part ON part.id = invoices.part_id
                     JOIN project_sections sections ON sections.id = part.project_section_id JOIN projects ON projects.id = sections.project_id

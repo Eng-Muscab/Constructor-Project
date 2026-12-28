@@ -15,6 +15,12 @@ class LocalTime
         return now(config('construction.timezone'))->toDateTimeString();
     }
 
+    /** A date that is a whole day, also when it was sent with a time. */
+    public static function day(string $value): string
+    {
+        return substr(self::from($value), 0, 10);
+    }
+
     /** A date sent without a time keeps the saved time when the day is the same, and otherwise gets the current time. */
     public static function from(string $value, ?string $saved = null): string
     {

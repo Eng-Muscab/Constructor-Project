@@ -11,7 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 
-/** Pays an engineer for the work on a floor, or a material invoice: all of it or a part. */
+/** Pays an engineer for the work on a floor, something rented, or a material invoice: all of it or a part. */
 class ProjectPaymentController extends Controller
 {
     use ApiResponseTrait, GeneratesCodes, TakesPayments, WorksOnProjects;
@@ -36,7 +36,7 @@ class ProjectPaymentController extends Controller
             // Locking the project first makes a payment and a change to the same project wait for each other.
             $project = DB::table('projects')->where('id', $projectId)->where('company_id', $companyId)->whereNull('deleted_at')->lockForUpdate()->first();
             $record = $project ? DB::table($table)->where('id', $id)->first() : null;
-            abort_if(! $record || ($type === ProjectPayments::WORK && $record->type !== 'labour'), 404, 'Item not found.');
+            abort_if(! $record || ($type === ProjectPayments::WORK && ($record->parent_id === null || ! in_array($record->type, ProjectPayments::PAID_ITEMS, true))), 404, 'Item not found.');
 
             $total = $type === ProjectPayments::WORK ? (float) $record->planned_amount : ProjectPayments::invoiceTotal($record);
             $left = round($total - (float) (ProjectPayments::paid($type, [$id])[$id] ?? 0), 2);
