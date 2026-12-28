@@ -28,7 +28,7 @@ return [
         'waafi settings' => ['view', 'edit'],
         'revenues' => ['view', 'create', 'edit', 'delete'],
         'expense categories' => ['view', 'create', 'edit', 'delete'],
-        'construction expenses' => ['view', 'create', 'edit', 'delete', 'approve', 'pay'],
+        'construction expenses' => ['view', 'create', 'edit', 'delete', 'pay'],
         'payroll periods' => ['view'],
         'payroll' => ['create', 'approve', 'pay'],
 

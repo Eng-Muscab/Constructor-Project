@@ -94,13 +94,13 @@ async function loadNotifications(): Promise<Omit<ErpNotification, "unread">[]> {
 
     if (expRes.status === "fulfilled") {
         const expenses = extractRows(expRes.value);
-        const pending = expenses.filter((e) => String(e.status || "").toLowerCase() === "pending");
-        if (pending.length > 0) {
-            const total = pending.reduce((s, e) => s + Number(e.amount || 0), 0);
+        const unpaid = expenses.filter((e) => Number(e.balance) > 0);
+        if (unpaid.length > 0) {
+            const total = unpaid.reduce((s, e) => s + Number(e.balance), 0);
             built.push({
-                id: `exp-pending-${pending.length}`,
-                title: `${pending.length} Pending Expense Approval${pending.length > 1 ? "s" : ""}`,
-                detail: `$${total.toLocaleString(undefined, { minimumFractionDigits: 2 })} in construction expenses awaiting approval.`,
+                id: `exp-unpaid-${unpaid.length}`,
+                title: `${unpaid.length} Unpaid Expense${unpaid.length > 1 ? "s" : ""}`,
+                detail: `$${total.toLocaleString(undefined, { minimumFractionDigits: 2 })} of registered expenses is not paid yet.`,
                 category: "finance",
                 severity: "warning",
                 time: "Action needed",

@@ -67,7 +67,6 @@ type Section = SectionBudget & {
     planned_amount: number;
     progress: number | null;
     spent_amount: number;
-    pending_amount: number;
     items: BreakdownItem[];
 };
 type Breakdown = Omit<ProjectContract, "sections"> & {
@@ -75,7 +74,7 @@ type Breakdown = Omit<ProjectContract, "sections"> & {
     /** Registered in the project's Engineers tab; the work on a floor is given to one of them. */
     engineers: { engineer_id: number; name: string; phone: string | null }[];
     sections: Section[];
-    unassigned_expenses: { spent_amount: number; pending_amount: number };
+    unassigned_expenses: { spent_amount: number };
     other_currency_expense_count: number;
 };
 type ItemForm = { type: ItemType; name: string; material_id: string; quantity: string; unit: string; planned_amount: string; progress: string; notes: string; order_no: string };
@@ -192,7 +191,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const part = section.items.find(entry => entry.id === activePart) ?? section.items[0];
     const materials = [...data.materials, ...addedMaterials.filter(added => !data.materials.some(entry => entry.id === added.id))];
     const splitTotal = split ? Math.round(Object.values(split).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100 : 0;
-    const unassigned = data.unassigned_expenses.spent_amount + data.unassigned_expenses.pending_amount;
+    const unassigned = data.unassigned_expenses.spent_amount;
 
     const reload = () => { onChange?.(); void load(); };
 

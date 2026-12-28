@@ -15,6 +15,12 @@ class LocalTime
         return now(config('construction.timezone'))->toDateTimeString();
     }
 
+    /** A saved created_at or updated_at, which are kept in UTC. */
+    public static function ofStamp(?string $stamp): ?string
+    {
+        return $stamp === null ? null : CarbonImmutable::parse($stamp, 'UTC')->setTimezone(config('construction.timezone'))->toDateTimeString();
+    }
+
     /** A date that is a whole day, also when it was sent with a time. */
     public static function day(string $value): string
     {

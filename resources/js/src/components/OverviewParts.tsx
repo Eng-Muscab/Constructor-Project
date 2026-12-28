@@ -144,12 +144,8 @@ export function DonutChart({ slices, total, caption, format = String }: { slices
     );
 }
 
-export type Series = { key: "approved" | "pending" | "revenue" | "expense"; label: string; color: string };
+export type Series = { key: "revenue" | "expense"; label: string; color: string };
 
-export const APPROVAL_SERIES: Series[] = [
-    { key: "approved", label: "Approved", color: "var(--ov-series-1)" },
-    { key: "pending", label: "Waiting for approval", color: "var(--ov-series-2)" },
-];
 export const REVENUE_SERIES: Series[] = [
     { key: "revenue", label: "Revenue", color: "var(--ov-series-3)" },
     { key: "expense", label: "Expenses", color: "var(--ov-series-2)" },

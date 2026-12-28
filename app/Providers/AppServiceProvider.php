@@ -38,6 +38,14 @@ class AppServiceProvider extends ServiceProvider
             }
         });
 
+        // Database updates run on the command line are remembered too.
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\MigrationEnded::class, function ($event) {
+            if ($event->method === 'up') {
+                \App\Support\MigrationHistory::migrationEnded($event->migration);
+            }
+        });
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Database\Events\MigrationsEnded::class, fn () => \App\Support\MigrationHistory::runEnded());
+
         // Digits and spaces, with an optional + in front; not only zeros.
         \Illuminate\Support\Facades\Validator::extend('phone', fn ($attribute, $value) => is_string($value) && preg_match('/^\+?[0-9 ]*[1-9][0-9 ]*$/', $value) === 1,
             'The :attribute can only have numbers, with + in front if needed.');

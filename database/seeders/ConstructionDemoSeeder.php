@@ -367,9 +367,9 @@ class ConstructionDemoSeeder extends Seeder
                     'amount' => 135 + ($index * 245),
                     'currency_code' => 'USD',
                     'expense_date' => $today->copy()->subDays($index * 3)->toDateString(),
-                    'status' => ['approved', 'pending', 'approved'][$index % 3],
-                    'approved_by' => $index % 3 === 1 ? null : $users[0],
-                    'approved_at' => $index % 3 === 1 ? null : now(),
+                    'status' => 'unpaid',
+                    'approved_by' => null,
+                    'approved_at' => null,
                 ],
                 $expenseDescriptions,
                 array_keys($expenseDescriptions)

@@ -183,7 +183,6 @@ class RecordRulesTest extends TestCase
 
         $category = $this->create('expense-categories', ['name' => 'Government'])['id'];
         $expense = $this->create('construction-expenses', ['description' => 'Permit', 'amount' => 80, 'expense_date' => '2026-12-01', 'expense_category_id' => $category])['id'];
-        $this->postJson(self::API . "construction-expenses/{$expense}/decision", ['decision' => 'approved'])->assertOk();
         $this->postJson(self::API . "construction-expenses/{$expense}/payments", ['payment_date' => '2026-12-02', 'amount' => 30, 'payment_method_id' => $method])->assertCreated();
         $this->getJson(self::API . 'expense-payments')->assertOk()
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.description', 'Permit')->assertJsonPath('data.0.category', 'Government')

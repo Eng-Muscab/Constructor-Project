@@ -1,6 +1,12 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
+import DataTable, { type Column } from "../../components/DataTable";
 import Icon from "../../components/Icon";
+import StatusBadge from "../../components/StatusBadge";
+import TableFilters, { type FilterValues } from "../../components/TableFilters";
+import { isoDate } from "../../components/DatePicker";
+import { dateTimeText } from "../../lib/constructionFigures";
+import { utcTime } from "../../lib/dates";
 import axiosInstance from "../../utils/axios";
 import { apiError } from "../../utils/apiError";
 
@@ -12,10 +18,23 @@ type MigrationStatus = {
     can_update: boolean;
 };
 
+type Migration = { name: string; title: string; status: "ran" | "pending"; batch: number | null; ran_at: string | null; who: string | null };
+type MigrationRow = Migration & { id: string };
+
+const COLUMNS: Column<MigrationRow>[] = [
+    { key: "title", header: "Migration", value: row => `${row.title} ${row.name}`, render: row => <div className="database-updates__name"><b>{row.title}</b><small>{row.name}</small></div> },
+    { key: "status", header: "Status", render: row => <StatusBadge value={row.status}/> },
+    { key: "ran_at", header: "Date & Time", value: row => row.ran_at ?? "", render: row => dateTimeText(row.ran_at) },
+    { key: "who", header: "Who", render: row => row.who ?? "—" },
+    { key: "batch", header: "Batch", render: row => row.batch ?? "—" },
+];
+
 const CONFIRM_WORD = "MIGRATE";
 
 export default function DatabaseUpdates() {
     const [status, setStatus] = useState<MigrationStatus | null>(null);
+    const [history, setHistory] = useState<MigrationRow[] | null>(null);
+    const [filters, setFilters] = useState<FilterValues>({});
     const [busy, setBusy] = useState<"" | "check" | "migrate" | "cache">("check");
     const [confirm, setConfirm] = useState("");
     const [applied, setApplied] = useState<string[]>([]);
@@ -24,7 +43,12 @@ export default function DatabaseUpdates() {
     const load = useCallback(async () => {
         try {
             const response = await axiosInstance.get("/system/status");
-            setStatus(response.data.data as MigrationStatus);
+            const current = response.data.data as MigrationStatus;
+            setStatus(current);
+            if (current.can_manage) {
+                const migrations = (await axiosInstance.get("/system/migrations")).data.data as Migration[];
+                setHistory(migrations.map(row => ({ ...row, id: row.name })));
+            }
         } catch (failure) {
             toast.error(apiError(failure));
         }
@@ -65,6 +89,11 @@ export default function DatabaseUpdates() {
         setBusy("");
     };
 
+    const rows = useMemo(() => (history ?? []).filter(row => {
+        if (filters.status && row.status !== filters.status) return false;
+        const day = row.ran_at ? isoDate(new Date(utcTime(row.ran_at))) : "";
+        return (!filters.date_from || day >= filters.date_from) && (!filters.date_to || (!!day && day <= filters.date_to));
+    }), [history, filters]);
     const pending = status?.pending_migrations ?? [];
     const locked = !!busy || !pending.length || !status?.can_update;
     return <div className="database-updates">
@@ -99,5 +128,11 @@ export default function DatabaseUpdates() {
                 {!!applied.length && <div className="database-migration-list"><b>Applied now</b>{applied.map(name => <code key={name}>{name}</code>)}</div>}
             </form>
         </section>
+        {status?.can_manage && <div className="database-updates__history">
+            <h3>All migrations</h3>
+            <DataTable title="Migrations" rows={rows} columns={COLUMNS} selectable={false} loading={!history} emptyText="No migrations found."
+                filters={<TableFilters selects={[{ key: "status", all: "All statuses", options: [{ value: "pending", label: "Pending" }, { value: "ran", label: "Ran" }] }]} dateLabel="Date" values={filters} onChange={setFilters}/>}/>
+            <p>A dash means the migration ran before runs were recorded.</p>
+        </div>}
     </div>;
 }

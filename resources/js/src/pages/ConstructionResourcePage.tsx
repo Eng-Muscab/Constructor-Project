@@ -119,7 +119,7 @@ const words = (...values: string[]): FilterOption[] => values.map((value) => ({ 
 const STATUSES: Record<string, FilterOption[]> = {
     employees: words("active", "inactive", "on_leave", "terminated"),
     equipment: words("available", "in_use", "maintenance", "retired"),
-    "construction-expenses": words("pending", "approved", "rejected", "partially_paid", "paid"),
+    "construction-expenses": words("unpaid", "partially_paid", "paid"),
 };
 
 
@@ -202,10 +202,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const [viewTarget, setViewTarget] = useState<ResourceRow | null>(null);
     const [archiving, setArchiving] = useState(false);
     const [archiveError, setArchiveError] = useState("");
-    const [decision, setDecision] = useState<{ row: ResourceRow; value: "approved" | "rejected" } | null>(null);
-    const [decisionReason, setDecisionReason] = useState("");
-    const [decisionError, setDecisionError] = useState("");
-    const [deciding, setDeciding] = useState(false);
 
     const [payTarget, setPayTarget] = useState<ResourceRow | null>(null);
     const [payAmount, setPayAmount] = useState("");
@@ -365,9 +361,9 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         return field;
     });
 
-    // Mirrors the API: approval locks what was charged.
-    const approvedExpense = resource === "construction-expenses" && ["approved", "partially_paid", "paid"].includes(String(editingRow?.status));
-    const isLocked = (key: string) => approvedExpense && ["amount", "currency_code"].includes(key);
+    // Mirrors the API: a payment locks what was charged.
+    const paidExpense = resource === "construction-expenses" && ["partially_paid", "paid"].includes(String(editingRow?.status));
+    const isLocked = (key: string) => paidExpense && ["amount", "currency_code"].includes(key);
 
     const showCustomers = (type: string) => setSearchParams(type ? { type } : {}, { replace: true });
 
@@ -469,32 +465,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         }
     };
 
-    const openDecision = (row: ResourceRow, value: "approved" | "rejected") => {
-        setDecision({ row, value });
-        setDecisionReason("");
-        setDecisionError("");
-    };
-
-    const decide = async () => {
-        if (!decision) return;
-        setDeciding(true);
-        setDecisionError("");
-        try {
-            await axiosInstance.post(`${endpoint}/${Number(decision.row.id)}/decision`, {
-                decision: decision.value,
-                reason: decisionReason.trim() || null,
-            });
-            toast.success(decision.value === "approved" ? "Expense approved." : "Expense rejected.");
-            setDecision(null);
-            setChanges((count) => count + 1);
-            await loadRows();
-        } catch (requestError) {
-            setDecisionError(errorMessage(requestError));
-        } finally {
-            setDeciding(false);
-        }
-    };
-
     const openPayment = (row: ResourceRow) => {
         setPayTarget(row);
         setPayAmount(Number(row.balance).toFixed(2));
@@ -538,7 +508,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     const canCreate = hasPermission(`create ${module}`);
     const canEdit = hasPermission(`edit ${module}`);
     const canDelete = hasPermission(`delete ${module}`);
-    const canDecide = resource === "construction-expenses" && hasPermission("approve construction expenses");
     const canPay = resource === "construction-expenses" && hasPermission("pay construction expenses");
     const isEmployees = resource === "employees";
     const isDepartments = resource === "departments";
@@ -796,11 +765,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     {columns.map((column) => <td key={column}>{formatCell(row, column)}</td>)}
                                     <td><div className="row-actions construction-row-actions">
                                         <button type="button" title={`View ${singularTitle.toLowerCase()}`} aria-label={`View ${singularTitle.toLowerCase()}`} onClick={() => ["employees", "customers"].includes(resource) ? navigate(`/construction/${resource}/${row.id}`) : setViewTarget(row)}><Icon name="eye" size={15}/></button>
-                                        {canDecide && row.status === "pending" && <>
-                                            <button type="button" title="Approve expense" aria-label={`Approve expense ${row.expense_no}`} onClick={() => openDecision(row, "approved")}><Icon name="check" size={15}/></button>
-                                            <button type="button" className="danger" title="Reject expense" aria-label={`Reject expense ${row.expense_no}`} onClick={() => openDecision(row, "rejected")}><Icon name="close" size={15}/></button>
-                                        </>}
-                                        {canPay && ["approved", "partially_paid"].includes(String(row.status)) && <button type="button" title="Pay expense" aria-label={`Pay expense ${row.expense_no}`} onClick={() => openPayment(row)}><Icon name="wallet" size={15}/></button>}
+                                        {canPay && ["unpaid", "partially_paid"].includes(String(row.status)) && <button type="button" title="Pay expense" aria-label={`Pay expense ${row.expense_no}`} onClick={() => openPayment(row)}><Icon name="wallet" size={15}/></button>}
                                         {canEdit && <button type="button" title="Edit record" aria-label="Edit record" onClick={() => openEdit(row)}><Icon name="edit" size={15}/></button>}
                                         {canDelete && <button type="button" className="danger" title="Delete record" aria-label="Delete record" onClick={() => { setArchiveTarget(row); setArchiveError(""); }}><Icon name="delete" size={15}/></button>}
                                     </div></td>
@@ -842,7 +807,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                             ))}
                         </div>
                     )}
-                    {approvedExpense && <p className="field full">This expense is approved, so its amount and currency are locked.</p>}
+                    {paidExpense && <p className="field full">Money was already paid for this expense, so its amount and currency are locked.</p>}
                     {formFields.filter((field) => field.key !== "customer_type").map((field) => {
                         const isLongText = ["description", "notes", "address"].includes(field.key);
                         const placeholder = placeholderForField(field);
@@ -901,22 +866,6 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                     </label>}
                     {error && <div role="alert" className="alert alert-danger">{error}</div>}
                 </form>
-            </Modal>
-            <Modal
-                open={!!decision}
-                title={decision?.value === "rejected" ? "Reject Expense" : "Approve Expense"}
-                subtitle={decision ? `${decision.row.expense_no} — ${decision.row.description} (${money(Number(decision.row.amount), String(decision.row.currency_code))})` : undefined}
-                onClose={() => { if (!deciding) setDecision(null); }}
-                footer={<>
-                    <button type="button" className="btn btn-cancel" onClick={() => setDecision(null)} disabled={deciding}>Cancel</button>
-                    <button type="button" className={`btn ${decision?.value === "rejected" ? "btn-danger" : "btn-primary"}`} onClick={() => void decide()} disabled={deciding}>{deciding ? "Saving…" : decision?.value === "rejected" ? "Reject" : "Approve"}</button>
-                </>}
-            >
-                <p>This cannot be changed afterwards.</p>
-                <label className="field"><span>Reason (optional)</span>
-                    <textarea rows={3} maxLength={2000} value={decisionReason} onChange={(event) => setDecisionReason(event.target.value)}/>
-                </label>
-                {decisionError && <div role="alert" className="alert alert-danger">{decisionError}</div>}
             </Modal>
             <PayModal open={!!payTarget} title="Pay Expense" subtitle={payTarget ? `${payTarget.expense_no} — ${payTarget.description}` : undefined} submitLabel="Pay Expense" onPay={payExpense} onClose={() => setPayTarget(null)}>
                 <label className="field full"><span>Amount (balance {money(Number(payTarget?.balance ?? 0), String(payTarget?.currency_code ?? "USD"))})<i>*</i></span>

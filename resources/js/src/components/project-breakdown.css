@@ -307,7 +307,8 @@ html[data-theme="dark"] .section-limit .is-over b, html[data-theme="dark"] .sect
 }
 
 /* Ten columns: less room between them, so the actions stay in view. */
-.project-breakdown__rentals table :is(th, td) { padding-inline: 9px !important; }
+.project-breakdown__rentals table :is(th, td),
+.project-expenses__table table :is(th, td) { padding-inline: 9px !important; }
 
 /* Dark mode makes all text white, so these labels need a strong background. */
 html[data-theme="dark"] .project-breakdown .status-pill:not(.inactive) { background: #23804f; }

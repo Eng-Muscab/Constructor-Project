@@ -72,7 +72,7 @@ class PaymentCancelController extends Controller
         if ($type === 'construction_expense' || $type === 'supplier_invoice') {
             $paid = ProjectPayments::paid($type, $ids);
             foreach ($ids as $id) {
-                $values = ['status' => ($paid[$id] ?? 0) > 0 ? 'partially_paid' : 'approved', 'updated_at' => now()];
+                $values = ['status' => ($paid[$id] ?? 0) > 0 ? 'partially_paid' : ($type === 'construction_expense' ? 'unpaid' : 'approved'), 'updated_at' => now()];
                 if ($type === 'construction_expense') {
                     // The expense points at its latest payment.
                     $values['payment_id'] = ProjectPayments::list($type, [$id])->get($id)?->max('id');

@@ -13,7 +13,7 @@ class ProjectBudget
 {
     private const WITHOUT_LIMIT = 'other';
 
-    private const COUNTED_EXPENSES = ['pending', 'approved', 'partially_paid', 'paid'];
+    public const COUNTED_EXPENSES = ['unpaid', 'partially_paid', 'paid'];
 
     public static function hasLimit(object $section): bool
     {
@@ -40,7 +40,7 @@ class ProjectBudget
 
     /**
      * What each section already uses: section id => amount. Workers, rentals, material invoices (− discount + tax) and the section's
-     * expenses, also those still awaiting approval. Expenses in another currency cannot be compared, so they are left out.
+     * expenses. Expenses in another currency cannot be compared, so they are left out.
      */
     public static function used(object $project, Collection $sections): array
     {

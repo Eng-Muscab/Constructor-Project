@@ -26,7 +26,7 @@ export type SectionBudget = {
     extra_amount: number | null;
     /** Share + extra money; null when the section has no limit. */
     limit_amount: number | null;
-    /** Workers, material invoices and expenses, also those awaiting approval. */
+    /** Workers, material invoices and expenses. */
     used_amount: number;
     left_amount: number | null;
     extras: BudgetExtra[];

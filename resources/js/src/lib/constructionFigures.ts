@@ -2,8 +2,6 @@ import { utcTime } from "./dates";
 import { isoDate } from "../components/DatePicker";
 import { ConstructionRecord } from "../services/constructionOverview";
 
-export type ExpenseGroup = "approved" | "pending" | "rejected";
-
 export const amountOf = (value: unknown): number => {
     const number = Number(value);
     return Number.isFinite(number) ? number : 0;
@@ -11,11 +9,8 @@ export const amountOf = (value: unknown): number => {
 
 export const currencyOf = (row: ConstructionRecord): string => row.currency_code || "USD";
 
-export const expenseGroup = (row: ConstructionRecord): ExpenseGroup => {
-    const status = String(row.status || "").toLowerCase();
-    if (["approved", "partially_paid", "paid"].includes(status)) return "approved";
-    return ["rejected", "cancelled"].includes(status) ? "rejected" : "pending";
-};
+/** Rejected expenses are from before expenses stopped needing approval. */
+export const isCounted = (row: ConstructionRecord): boolean => !["rejected", "cancelled"].includes(String(row.status || "").toLowerCase());
 
 export const sumAmounts = (rows: ConstructionRecord[], key: "amount" | "contract_amount" = "amount"): number =>
     rows.reduce((sum, row) => sum + amountOf(row[key]), 0);
@@ -69,9 +64,9 @@ export const periodTotals = (rows: ConstructionRecord[], dateKey: "expense_date"
     };
 };
 
-export type MonthFigure = { key: string; month: string; approved: number; pending: number; revenue: number; expense: number };
+export type MonthFigure = { key: string; month: string; revenue: number; expense: number };
 
-/** One entry for every month from `start` to `end` (YYYY-MM-DD), including the empty ones. Rejected expenses are left out. */
+/** One entry for every month from `start` to `end` (YYYY-MM-DD), including the empty ones. */
 export const monthlyFigures = (expenses: ConstructionRecord[], revenues: ConstructionRecord[], start: string, end: string): MonthFigure[] => {
     const [startYear, startMonth] = start.split("-").map(Number);
     const [endYear, endMonth] = end.split("-").map(Number);
@@ -81,19 +76,14 @@ export const monthlyFigures = (expenses: ConstructionRecord[], revenues: Constru
         return {
             key: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`,
             month: date.toLocaleDateString("en-GB", { month: "short", year: "2-digit" }),
-            approved: 0,
-            pending: 0,
             revenue: 0,
             expense: 0,
         };
     });
     const byKey = new Map(months.map((month) => [month.key, month]));
     expenses.forEach((row) => {
-        const group = expenseGroup(row);
         const month = byKey.get(String(row.expense_date || "").slice(0, 7));
-        if (!month || group === "rejected") return;
-        month[group] += amountOf(row.amount);
-        month.expense += amountOf(row.amount);
+        if (month && isCounted(row)) month.expense += amountOf(row.amount);
     });
     revenues.forEach((row) => {
         const month = byKey.get(String(row.revenue_date || "").slice(0, 7));
@@ -102,22 +92,19 @@ export const monthlyFigures = (expenses: ConstructionRecord[], revenues: Constru
     return months;
 };
 
-export type ProjectFigure = { project: ConstructionRecord; contract: number; approved: number; pending: number; used: number | null };
+export type ProjectFigure = { project: ConstructionRecord; contract: number; spent: number; used: number | null };
 
-/** Contract and spending per project, in the project's own currency. */
+/** Contract and expenses per project, in the project's own currency. */
 export const projectFigures = (projects: ConstructionRecord[], expenses: ConstructionRecord[], currency: string): ProjectFigure[] => {
-    const spent = new Map<number, { approved: number; pending: number }>();
+    const totals = new Map<number, number>();
     expenses.forEach((row) => {
-        const group = expenseGroup(row);
-        if (row.project_id == null || group === "rejected" || currencyOf(row) !== currency) return;
-        const totals = spent.get(Number(row.project_id)) || { approved: 0, pending: 0 };
-        totals[group] += amountOf(row.amount);
-        spent.set(Number(row.project_id), totals);
+        if (row.project_id == null || !isCounted(row) || currencyOf(row) !== currency) return;
+        totals.set(Number(row.project_id), (totals.get(Number(row.project_id)) ?? 0) + amountOf(row.amount));
     });
     return projects.filter((project) => currencyOf(project) === currency).map((project) => {
-        const { approved, pending } = spent.get(Number(project.id)) || { approved: 0, pending: 0 };
+        const spent = totals.get(Number(project.id)) ?? 0;
         const contract = amountOf(project.contract_amount);
-        return { project, contract, approved, pending, used: contract > 0 ? (approved / contract) * 100 : null };
+        return { project, contract, spent, used: contract > 0 ? (spent / contract) * 100 : null };
     });
 };
 

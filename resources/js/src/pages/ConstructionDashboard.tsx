@@ -9,11 +9,11 @@ import {
 import { isoDate } from "../components/DatePicker";
 import DateTimeNow from "../components/DateTimeNow";
 import { MODULE_VISUALS, RecordThumbnail } from "../components/ModuleVisual";
-import { APPROVAL_SERIES, BarRows, CountStrip, CurrencySelect, DonutChart, EmptyNote, Figure, FigurePanel, MonthlyChart, OverviewCard, OverviewErrors, OverviewLoading, PROJECT_STATUSES } from "../components/OverviewParts";
+import { REVENUE_SERIES, BarRows, CountStrip, CurrencySelect, DonutChart, EmptyNote, Figure, FigurePanel, MonthlyChart, OverviewCard, OverviewErrors, OverviewLoading, PROJECT_STATUSES } from "../components/OverviewParts";
 import PageHead from "../components/PageHead";
 import StatusBadge from "../components/StatusBadge";
 import { useConstructionOverview } from "../hooks/useConstructionOverview";
-import { counted, currencyOf, expenseGroup, amountOf, money, monthlyFigures, percent, periodTotals, PeriodTotals, projectFigures, shortDate, statusLabel, sumAmounts } from "../lib/constructionFigures";
+import { counted, currencyOf, isCounted, amountOf, money, monthlyFigures, percent, periodTotals, PeriodTotals, projectFigures, shortDate, statusLabel, sumAmounts } from "../lib/constructionFigures";
 import { useT } from "../lib/i18n";
 import { ConstructionRecord, ConstructionResourceKey } from "../services/constructionOverview";
 import type { IRootState } from "../store";
@@ -44,18 +44,17 @@ export default function ConstructionDashboard() {
     const figures = useMemo(() => {
         const [year, month] = today.split("-").map(Number);
         const inCurrency = expenses.filter((row) => currencyOf(row) === currency);
-        const accepted = inCurrency.filter((row) => expenseGroup(row) !== "rejected");
+        const spent = inCurrency.filter(isCounted);
+        const received = revenues.filter((row) => currencyOf(row) === currency);
         const contracts = projects.filter((row) => currencyOf(row) === currency && row.status !== "cancelled");
-        const approved = accepted.filter((row) => expenseGroup(row) === "approved");
-        const pending = accepted.filter((row) => expenseGroup(row) === "pending");
         return {
-            contracts, approved, pending,
-            revenue: periodTotals(revenues.filter((row) => currencyOf(row) === currency), "revenue_date"),
-            expense: periodTotals(accepted, "expense_date"),
-            months: monthlyFigures(inCurrency, [], isoDate(new Date(year, month - 6, 1)), today),
+            contracts, expenses: spent, unpaid: spent.filter((row) => amountOf(row.balance) > 0),
+            revenue: periodTotals(received, "revenue_date"),
+            expense: periodTotals(spent, "expense_date"),
+            months: monthlyFigures(spent, received, isoDate(new Date(year, month - 6, 1)), today),
             spending: projectFigures(projects, expenses, currency)
-                .filter((row) => row.approved + row.pending > 0)
-                .sort((a, b) => (b.used ?? 0) - (a.used ?? 0) || b.approved - a.approved)
+                .filter((row) => row.spent > 0)
+                .sort((a, b) => (b.used ?? 0) - (a.used ?? 0) || b.spent - a.spent)
                 .slice(0, 5),
         };
     }, [projects, expenses, revenues, currency, today]);
@@ -85,17 +84,17 @@ export default function ConstructionDashboard() {
     const totals: Figure[] = [
         ...(showProjects ? [{ tone: "primary" as const, icon: Wallet, label: "Contract Value", value: money(sumAmounts(figures.contracts, "contract_amount"), currency), note: counted(figures.contracts.length, "project") }] : []),
         ...(showExpenses ? [
-            { tone: "teal" as const, icon: CircleCheck, label: "Approved Expenses", value: money(sumAmounts(figures.approved), currency), note: counted(figures.approved.length, "expense") },
-            { tone: "orange" as const, icon: Clock3, label: "Waiting for Approval", value: money(sumAmounts(figures.pending), currency), note: counted(figures.pending.length, "expense") },
+            { tone: "teal" as const, icon: CircleCheck, label: "Total Expenses", value: money(sumAmounts(figures.expenses), currency), note: counted(figures.expenses.length, "expense") },
+            { tone: "orange" as const, icon: Clock3, label: "Unpaid Expenses", value: money(figures.unpaid.reduce((sum, row) => sum + amountOf(row.balance), 0), currency), note: counted(figures.unpaid.length, "expense") },
         ] : []),
     ];
-    const waiting = expenses.filter((row) => expenseGroup(row) === "pending").length;
+    const series = REVENUE_SERIES.filter(({ key }) => key === "expense" ? showExpenses : show("revenues"));
 
     return (
         <div className="ov-page ov-page--color">
             <PageHead
                 title={`${tr("Welcome")}, ${user?.name || ""}`}
-                description={showExpenses && waiting ? `${waiting} ${waiting === 1 ? "expense is" : "expenses are"} waiting for approval` : "Here is what is happening across your projects"}
+                description="Here is what is happening across your projects"
                 onRefresh={() => void refresh()}
                 beforeTools={<DateTimeNow />}
             >
@@ -112,8 +111,8 @@ export default function ConstructionDashboard() {
                 <FigurePanel figures={totals} />
 
                 <div className="ov-grid">
-                    {showExpenses && <OverviewCard className="ov-span-8" icon={ChartColumn} title="Expenses in the Last 6 Months" link={{ to: "/dashboard/analysis", label: "Open analysis" }}>
-                        <MonthlyChart data={figures.months} currency={currency} series={APPROVAL_SERIES} look="area" />
+                    {showExpenses && <OverviewCard className="ov-span-8" icon={ChartColumn} title={show("revenues") ? "Revenue and Expenses in the Last 6 Months" : "Expenses in the Last 6 Months"} link={{ to: "/dashboard/analysis", label: "Open analysis" }}>
+                        <MonthlyChart data={figures.months} currency={currency} series={series} look="area" />
                     </OverviewCard>}
 
                     {showProjects && <OverviewCard className="ov-span-4" icon={Building2} title="Project Status">
@@ -159,7 +158,7 @@ export default function ConstructionDashboard() {
                             value: percent(row.used),
                             share: row.used ?? 0,
                             danger: (row.used ?? 0) > 100,
-                            note: `${money(row.approved, currency)} approved of ${money(row.contract, currency)}`,
+                            note: `${money(row.spent, currency)} spent of ${money(row.contract, currency)}`,
                         }))} />}
                     </OverviewCard>}
 

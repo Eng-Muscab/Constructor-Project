@@ -26,7 +26,7 @@ class ProjectBreakdownTest extends TestCase
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         $this->company = Company::create(['name' => 'Breakdown Co', 'code' => 'BRK-TEST']);
         $this->project = $this->makeProject($this->company, 'Zope', 100000);
-        $this->signIn(['view projects', 'edit projects', 'create construction expenses', 'edit construction expenses', 'approve construction expenses', 'manage extra money']);
+        $this->signIn(['view projects', 'edit projects', 'create construction expenses', 'edit construction expenses', 'manage extra money']);
     }
 
     public function test_each_project_gets_three_sections_with_a_40_60_budget_split(): void
@@ -147,7 +147,7 @@ class ProjectBreakdownTest extends TestCase
         $company = $this->company->id;
         $row = fn (string $table, array $values) => DB::table($table)->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
         $category = $row('expense_categories', ['company_id' => $company, 'name' => 'Site', 'code' => 'SITE']);
-        foreach ([['approved', 'USD', 1000], ['paid', 'USD', 500], ['pending', 'USD', 70], ['rejected', 'USD', 9000], ['approved', 'EUR', 40]] as $index => [$status, $currency, $amount]) {
+        foreach ([['unpaid', 'USD', 1000], ['paid', 'USD', 500], ['rejected', 'USD', 9000], ['unpaid', 'EUR', 40]] as $index => [$status, $currency, $amount]) {
             $row('construction_expenses', ['company_id' => $company, 'project_id' => $this->project->id, 'expense_category_id' => $category, 'expense_no' => "S-{$index}", 'description' => 'Test', 'amount' => $amount, 'currency_code' => $currency, 'expense_date' => '2026-12-01', 'status' => $status]);
         }
         $row('revenues', ['company_id' => $company, 'project_id' => $this->project->id, 'revenue_no' => 'REV-0001', 'amount' => 4000, 'currency_code' => 'USD', 'revenue_date' => '2026-12-01']);
@@ -164,20 +164,24 @@ class ProjectBreakdownTest extends TestCase
 
         $this->signIn(['view projects', 'view revenues', 'view construction expenses', 'view payroll periods']);
         $finance = $this->getJson($this->url('summary'))->assertOk()->json('data.finance');
-        $this->assertEquals([4000, 96000, 1520, 70, 98480, 2480, 1], [$finance['received_amount'], $finance['to_receive_amount'], $finance['spent_amount'], $finance['pending_expenses_amount'], $finance['left_of_contract'], $finance['profit_amount'], $finance['other_currency_count']]);
+        $this->assertEquals([4000, 96000, 1520, 98480, 2480, 1], [$finance['received_amount'], $finance['to_receive_amount'], $finance['spent_amount'], $finance['left_of_contract'], $finance['profit_amount'], $finance['other_currency_count']]);
         $this->assertSame(['Expenses', 'Wages'], array_column($finance['costs'], 'label'));
 
         // The profit report lists every project with the same figures, plus what belongs to no project.
-        $report = '/api/v1/construction/reports/project-profit';
+        $report = '/api/v1/construction/reports/projects';
         $this->getJson($report)->assertForbidden();
         $this->signIn(['view reports', 'view revenues', 'view construction expenses']);
         $this->getJson($report)->assertForbidden();
-        $row('construction_expenses', ['company_id' => $company, 'expense_category_id' => $category, 'expense_no' => 'OFFICE', 'description' => 'Rent', 'amount' => 300, 'currency_code' => 'USD', 'expense_date' => '2026-12-01', 'status' => 'approved']);
+        $row('construction_expenses', ['company_id' => $company, 'expense_category_id' => $category, 'expense_no' => 'OFFICE', 'description' => 'Rent', 'amount' => 300, 'currency_code' => 'USD', 'expense_date' => '2026-12-01', 'status' => 'unpaid']);
         $money = ['view reports', 'view revenues', 'view construction expenses', 'view payroll periods'];
         $this->signIn($money);
         $data = $this->getJson($report)->assertOk()->assertJsonCount(2, 'data.projects')->json('data');
-        $this->assertEquals($finance, array_intersect_key(collect($data['projects'])->firstWhere('id', $this->project->id), $finance));
-        $this->assertEquals([['label' => 'Expenses', 'currency_code' => 'USD', 'amount' => 300]], $data['company_costs']);
+        $line = collect($data['projects'])->firstWhere('id', $this->project->id);
+        foreach (['contract_amount', 'received_amount', 'spent_amount', 'profit_amount'] as $figure) {
+            $this->assertEquals($finance[$figure], $line[$figure]);
+        }
+        $this->assertTrue($line['other_currency']);
+        $this->assertEquals([['USD', 300, -300]], array_map(fn ($cost) => [$cost['currency_code'], $cost['expenses'], $cost['profit_amount']], $data['company_costs']));
 
         $other = Company::create(['name' => 'Other', 'code' => 'OTHER-SUM']);
         $this->signIn($money, $other);
@@ -227,7 +231,7 @@ class ProjectBreakdownTest extends TestCase
         $this->assertEquals(500, $this->sections()[0]['planned_amount']);
     }
 
-    public function test_only_approved_expenses_count_as_spent_and_sections_must_match_the_project(): void
+    public function test_expenses_count_when_registered_and_sections_must_match_the_project(): void
     {
         $structuralId = $this->sections()[0]['id'];
         $categoryId = DB::table('expense_categories')->insertGetId([
@@ -238,31 +242,28 @@ class ProjectBreakdownTest extends TestCase
             'expense_no' => $no, 'description' => 'Test', 'amount' => 250, 'currency_code' => 'USD', 'expense_date' => '2026-12-01',
         ]);
 
-        $approvedId = $expense('E-1')->assertCreated()->json('data.id');
+        // Nobody approves an expense.
+        $id = $expense('E-1')->assertCreated()->assertJsonPath('data.status', 'unpaid')->json('data.id');
+        $this->postJson("/api/v1/construction/construction-expenses/{$id}/decision", ['decision' => 'approved'])->assertNotFound();
         $expense('E-2')->assertCreated();
         $expense('E-3', ['currency_code' => 'EUR'])->assertCreated();
         $expense('E-4', ['project_section_id' => null])->assertCreated();
-        $rejectedId = $expense('E-7')->assertCreated()->json('data.id');
-        $this->postJson("/api/v1/construction/construction-expenses/{$approvedId}/decision", ['decision' => 'approved'])->assertOk();
-        $this->postJson("/api/v1/construction/construction-expenses/{$rejectedId}/decision", ['decision' => 'rejected'])->assertOk();
-        $this->postJson("/api/v1/construction/construction-expenses/{$rejectedId}/decision", ['decision' => 'approved'])->assertStatus(409);
 
         $this->getJson($this->url('breakdown'))->assertOk()
-            ->assertJsonPath('data.sections.0.spent_amount', 250)
-            ->assertJsonPath('data.sections.0.pending_amount', 250)
-            ->assertJsonPath('data.unassigned_expenses.pending_amount', 250)
+            ->assertJsonPath('data.sections.0.spent_amount', 500)
+            ->assertJsonPath('data.unassigned_expenses.spent_amount', 250)
             ->assertJsonPath('data.other_currency_expense_count', 1);
 
         $expense('E-6', ['currency_code' => null])->assertCreated()->assertJsonPath('data.currency_code', 'USD');
 
         $second = $this->makeProject($this->company, 'Second', 10);
         $expense('E-5', ['project_id' => $second->id])->assertStatus(422);
-        $pendingId = DB::table('construction_expenses')->where('expense_no', 'EXPCH0002')->value('id');
-        $this->patchJson("/api/v1/construction/construction-expenses/{$pendingId}", ['project_id' => $second->id, 'expense_category_id' => $categoryId])
+        $unpaidId = DB::table('construction_expenses')->where('expense_no', 'EXPCH0002')->value('id');
+        $this->patchJson("/api/v1/construction/construction-expenses/{$unpaidId}", ['project_id' => $second->id, 'expense_category_id' => $categoryId])
             ->assertOk()->assertJsonPath('data.project_section_id', null);
     }
 
-    public function test_approved_expenses_are_locked_and_deleted_ones_are_not_counted(): void
+    public function test_paid_expenses_are_locked_and_deleted_ones_are_not_counted(): void
     {
         [$structural, $finishing] = $this->sections();
         $categoryId = DB::table('expense_categories')->insertGetId([
@@ -277,7 +278,7 @@ class ProjectBreakdownTest extends TestCase
 
         $patch(['amount' => 1300])->assertOk();
 
-        foreach (['approved', 'partially_paid', 'paid'] as $status) {
+        foreach (['partially_paid', 'paid'] as $status) {
             DB::table('construction_expenses')->where('id', $id)->update(['status' => $status, 'project_section_id' => null]);
             $patch(['amount' => 5000])->assertStatus(409);
             $patch(['currency_code' => 'EUR'])->assertStatus(409);
@@ -473,9 +474,9 @@ class ProjectBreakdownTest extends TestCase
         [$fuel, $food] = [$category('Fuel'), $category('Food')];
         $other = $this->makeProject($this->company, 'Elsewhere', 1000);
         foreach ([
-            [$fuel, 100, 'USD', 'approved', $this->project->id], [$fuel, 50.5, 'USD', 'pending', $this->project->id],
+            [$fuel, 100, 'USD', 'unpaid', $this->project->id], [$fuel, 50.5, 'USD', 'partially_paid', $this->project->id],
             [$food, 30, 'USD', 'paid', $this->project->id], [$food, 999, 'USD', 'rejected', $this->project->id],
-            [$food, 70, 'EUR', 'approved', $this->project->id], [$fuel, 500, 'USD', 'approved', $other->id],
+            [$food, 70, 'EUR', 'unpaid', $this->project->id], [$fuel, 500, 'USD', 'unpaid', $other->id],
         ] as $index => [$categoryId, $amount, $currency, $status, $projectId]) {
             DB::table('construction_expenses')->insert(['company_id' => $this->company->id, 'project_id' => $projectId, 'expense_category_id' => $categoryId, 'expense_no' => "E-{$index}", 'description' => 'Test', 'amount' => $amount, 'currency_code' => $currency, 'expense_date' => '2026-12-01', 'status' => $status, 'created_at' => now(), 'updated_at' => now()]);
         }
@@ -488,9 +489,7 @@ class ProjectBreakdownTest extends TestCase
         $this->assertSame(['Fuel', 'Food'], array_column($data['categories'], 'name'));
         $this->assertEquals([150.5, 30], array_column($data['categories'], 'subtotal'));
         $this->assertSame([2, 2], array_column($data['categories'], 'count'));
-        $this->assertEquals(50.5, $data['categories'][0]['pending_amount']);
         $this->assertEquals(180.5, $data['total']);
-        $this->assertEquals(50.5, $data['pending_amount']);
         $this->assertSame(1, $data['other_currency_count']);
         $this->assertNotContains('rejected', array_column(array_merge(...array_column($data['categories'], 'expenses')), 'status'));
     }
@@ -503,14 +502,66 @@ class ProjectBreakdownTest extends TestCase
         $type = DB::table('expense_categories')->insertGetId(['company_id' => $this->company->id, 'name' => 'Government', 'code' => 'GOV', 'created_at' => now(), 'updated_at' => now()]);
         $expenses = '/api/v1/construction/construction-expenses';
 
-        $this->postJson($expenses, ['project_id' => $this->project->id, 'project_section_id' => $other['id'], 'expense_category_id' => $type, 'description' => 'Building permit', 'amount' => 250, 'expense_date' => '2026-12-20'])
-            ->assertCreated()->assertJsonPath('data.status', 'pending');
+        // Registered is paid, so it needs to say how, and the payment is saved with it.
+        $permit = ['project_id' => $this->project->id, 'project_section_id' => $other['id'], 'expense_category_id' => $type, 'description' => 'Building permit', 'amount' => 250, 'expense_date' => '2026-12-20 08:15'];
+        $this->postJson($expenses, $permit)->assertUnprocessable()->assertJsonValidationErrors(['payment_method_id']);
+        $this->assertSame(0, DB::table('construction_expenses')->count());
+        $id = $this->postJson($expenses, $permit + ['payment_method_id' => $this->method()])->assertCreated()->assertJsonPath('data.status', 'paid')->assertJsonPath('data.balance', 0)->json('data.id');
+        $payment = fn () => DB::table('payments')->first();
+        $this->assertEquals([250, '2026-12-20 08:15:00', 'posted'], [$payment()->amount, $payment()->payment_date, $payment()->status]);
         $this->postJson($expenses, ['project_id' => $this->project->id, 'expense_category_id' => $type, 'description' => 'No section', 'amount' => 10, 'expense_date' => '2026-12-20'])->assertCreated();
 
-        // The section shows only its own expenses, and counts them as awaiting approval.
+        // The section shows only its own expenses, and counts them as spent.
         $listed = $this->getJson("{$expenses}?project_id={$this->project->id}&project_section_id={$other['id']}")->assertOk()->json('data');
         $this->assertSame(['Building permit'], array_column($listed, 'description'));
-        $this->assertEquals(250, $this->sections()[2]['pending_amount']);
+        $this->assertEquals(250, $this->sections()[2]['spent_amount']);
+
+        // The amount is locked, the date moves with its payment, and deleting it cancels the payment.
+        $this->signIn(['edit construction expenses', 'delete construction expenses']);
+        $this->patchJson("{$expenses}/{$id}", ['amount' => 300])->assertStatus(409);
+        $this->patchJson("{$expenses}/{$id}", ['expense_date' => '2026-12-21 10:00'])->assertOk();
+        $this->assertSame('2026-12-21 10:00:00', $payment()->payment_date);
+        $reason = ['reason' => 'Entered with the wrong amount'];
+        $this->deleteJson("{$expenses}/{$id}", $reason)->assertForbidden();
+        $this->assertSame('posted', $payment()->status);
+        $this->signIn(['delete construction expenses', 'manage cancelled payments']);
+        $this->deleteJson("{$expenses}/{$id}", $reason)->assertNoContent();
+        $this->assertSame(['cancelled', 0], [$payment()->status, DB::table('construction_expenses')->where('id', $id)->count()]);
+    }
+
+    public function test_the_expenses_tab_shows_everything_the_project_costs(): void
+    {
+        $this->project->forceFill(['floors' => 1])->save();
+        [$formwork, , $material, $rentals] = $this->sections()[0]['items'];
+        $this->postJson($this->url('items'), $this->worker($formwork['children'][0]['id'], 100, 2.5))->assertCreated();
+        $this->postJson($this->url('items'), ['type' => 'rental', 'parent_id' => $rentals['id'], 'name' => 'Mixer', 'days' => 4, 'price_per_day' => 10, 'start_date' => '2026-12-28'])->assertCreated();
+        $this->postJson($this->url('material-invoices'), ['parent_id' => $material['id'], 'invoice_no' => 'INV-1', 'invoice_date' => '2026-12-27', 'tax' => 5, 'rows' => [['material_id' => $this->material('Cement'), 'quantity' => 10, 'unit_price' => 8]]])->assertCreated();
+        $employee = DB::table('employees')->insertGetId(['company_id' => $this->company->id, 'employee_no' => 'EMP1', 'first_name' => 'Asha', 'last_name' => 'Nur', 'hire_date' => '2026-01-01']);
+        foreach (['2026-12-01', '2026-12-02'] as $date) {
+            $day = DB::table('attendance')->insertGetId(['company_id' => $this->company->id, 'project_id' => $this->project->id, 'attendance_date' => $date]);
+            DB::table('attendance_details')->insert(['attendance_id' => $day, 'employee_id' => $employee, 'status' => 'present', 'amount' => 20]);
+        }
+
+        // Salaries are only for people who may see them.
+        $this->signIn(['view projects', 'view construction expenses']);
+        $data = $this->getJson($this->url('expenses'))->assertOk()->assertJsonPath('data.salaries_hidden', true)->json('data');
+        $this->assertSame(['Workers', 'Materials', 'Rentals'], array_column($data['categories'], 'name'));
+        $this->assertEquals([[250, 85, 40], 375], [array_column($data['categories'], 'subtotal'), $data['total']]);
+        [$worker, $invoice, $rental] = array_map(fn ($group) => $group['expenses'][0], $data['categories']);
+        $this->assertSame(['Faryamo · 1st Floor · 100 m² × 2.5', 'Structural', 'unpaid'], [$worker['description'], $worker['section'], $worker['status']]);
+        $this->assertSame(['INV-1', 'Cement', '2026-12-27'], [$invoice['expense_no'], $invoice['description'], $invoice['expense_date']]);
+        $this->assertSame(['Mixer · 4 days × 10', '2026-12-28'], [$rental['description'], $rental['expense_date']]);
+
+        $this->signIn(['view projects', 'view construction expenses', 'view payroll periods']);
+        $data = $this->getJson($this->url('expenses'))->assertOk()->json('data');
+        $this->assertEquals(['Wages', 40, 415], [$data['categories'][3]['name'], $data['categories'][3]['subtotal'], $data['total']]);
+        $this->assertSame(['Asha Nur', '2 days worked'], [$data['categories'][3]['expenses'][0]['paid_to'], $data['categories'][3]['expenses'][0]['description']]);
+    }
+
+    private function method(): int
+    {
+        return DB::table('payment_methods')->where('company_id', $this->company->id)->value('id')
+            ?? DB::table('payment_methods')->insertGetId(['company_id' => $this->company->id, 'code' => 'PMT-O', 'name' => 'Waafi', 'method_type' => 'mobile', 'is_active' => true]);
     }
 
     public function test_floors_and_money_added_later_raise_the_contract_and_every_limit(): void
@@ -568,7 +619,7 @@ class ProjectBreakdownTest extends TestCase
         $expenses = '/api/v1/construction/construction-expenses';
         $invoice = fn (float $price, array $more = []) => $this->postJson($this->url('material-invoices'), $more + ['parent_id' => $material, 'invoice_no' => 'INV-1', 'rows' => [['material_id' => $this->material('Cement'), 'quantity' => 1, 'unit_price' => $price]]]);
 
-        // $40,000: workers 20,000, invoice 15,000 - 1,000 + 500, and an expense still awaiting approval 3,000.
+        // $40,000: workers 20,000, invoice 15,000 - 1,000 + 500, and an expense 3,000.
         $lineId = $this->postJson($this->url('items'), $this->worker($floor, 100, 200))->assertCreated()->json('data.id');
         $invoice(15000, ['discount' => 1000, 'tax' => 500])->assertCreated();
         $expenseId = $this->postJson($expenses, $expense($structural, 3000))->assertCreated()->json('data.id');
@@ -592,7 +643,7 @@ class ProjectBreakdownTest extends TestCase
 
         // Finishing has its own limit; Other Expenses has none.
         $this->postJson($expenses, $expense($finishing, 60001))->assertStatus(422);
-        $this->postJson($expenses, $expense($other, 500000))->assertCreated();
+        $this->postJson($expenses, $expense($other, 500000) + ['payment_method_id' => $this->method()])->assertCreated();
         $this->assertNull($this->sections()[2]['limit_amount']);
 
         // Extra money approved by someone who may opens it up, and is listed with who and why.
@@ -776,7 +827,7 @@ class ProjectBreakdownTest extends TestCase
         $lineId = $this->postJson($this->url('items'), $this->worker($items[0]['children'][0]['id'], 100, 10))->assertCreated()->json('data.id');
         $this->postJson($this->url('material-invoices'), ['parent_id' => $items[2]['id'], 'invoice_no' => 'INV-1', 'rows' => [['material_id' => $this->material('Cement'), 'quantity' => 1, 'unit_price' => 50]]])->assertCreated();
         $expenseId = DB::table('construction_expenses')->insertGetId(['company_id' => $this->company->id, 'project_id' => $this->project->id, 'expense_no' => 'EXP-1', 'description' => 'Permit',
-            'amount' => 80, 'currency_code' => 'USD', 'expense_date' => '2026-12-27', 'status' => 'approved', 'created_at' => now(), 'updated_at' => now()]);
+            'amount' => 80, 'currency_code' => 'USD', 'expense_date' => '2026-12-27', 'status' => 'unpaid', 'created_at' => now(), 'updated_at' => now()]);
         $method = DB::table('payment_methods')->insertGetId(['company_id' => $this->company->id, 'name' => 'Waafi', 'code' => 'WAAFI', 'method_type' => 'mobile', 'is_active' => true, 'created_at' => now(), 'updated_at' => now()]);
         $api = '/api/v1/construction/';
         $pay = fn (string $what, float $amount) => $this->postJson($api . $what . '/payments', ['amount' => $amount, 'payment_method_id' => $method, 'payment_date' => '2026-12-27'])->assertCreated()->json('data.id');
@@ -800,7 +851,7 @@ class ProjectBreakdownTest extends TestCase
         $this->deleteJson("{$api}payments/{$rest}", $why)->assertOk();
         $this->assertEquals(['status' => 'partially_paid', 'payment_id' => $part], $expense());
         $this->deleteJson("{$api}payments/{$part}", $why)->assertOk();
-        $this->assertEquals(['status' => 'approved', 'payment_id' => null], $expense());
+        $this->assertEquals(['status' => 'unpaid', 'payment_id' => null], $expense());
         $this->deleteJson("{$api}payments/{$invoice}", $why)->assertOk();
         $this->assertSame('unpaid', $this->sections()[0]['items'][2]['invoices'][0]['payment_status']);
 
@@ -841,7 +892,7 @@ class ProjectBreakdownTest extends TestCase
         $this->signIn(['view projects', 'view construction expenses', 'create construction expenses']);
         $other = collect($this->sections())->firstWhere('code', 'other')['id'];
         $this->postJson('/api/v1/construction/construction-expenses', [
-            'project_id' => $this->project->id, 'project_section_id' => $other, 'description' => 'Permit',
+            'project_id' => $this->project->id, 'project_section_id' => $other, 'payment_method_id' => $this->method(), 'description' => 'Permit',
             'paid_to' => 'Hodan District office', 'notes' => 'Second building permit', 'amount' => 50, 'expense_date' => '2026-12-27',
         ])->assertCreated()->assertJsonPath('data.paid_to', 'Hodan District office')->assertJsonPath('data.notes', 'Second building permit');
         $this->getJson('/api/v1/construction/construction-expenses?search=Hodan')->assertOk()->assertJsonPath('total', 1);

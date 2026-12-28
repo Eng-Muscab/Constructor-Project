@@ -1,6 +1,6 @@
 import { useT } from "../lib/i18n";
 
-const GOOD = ["active", "paid", "approved", "published", "present", "available", "returned", "completed", "sent", "pass", "promoted", "balanced", "cleared"];
+const GOOD = ["active", "ran", "paid", "approved", "published", "present", "available", "returned", "completed", "sent", "pass", "promoted", "balanced", "cleared"];
 const BAD = ["inactive", "rejected", "overdue", "absent", "cancelled", "expired", "fail", "closed", "unavailable", "overloaded", "high", "failed", "timeout", "reversed"];
 const INFO = ["upcoming", "scheduled", "issued", "transferred", "excused", "on leave", "graduated"];
 

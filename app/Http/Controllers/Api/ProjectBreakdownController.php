@@ -9,6 +9,7 @@ use App\Support\LocalTime;
 use App\Support\ProjectBudget;
 use App\Support\ProjectFinance;
 use App\Support\ProjectPayments;
+use App\Support\WorkWeek;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -32,7 +33,6 @@ class ProjectBreakdownController extends Controller
     /** Parts that are bought or rented, shown after the work. */
     private const LAST_PARTS = ['material', 'rental'];
 
-    private const SPENT_STATUSES = ['approved', 'partially_paid', 'paid'];
 
     /** Discount and tax of the invoices of each Material part, keyed by part id, while a breakdown is built. */
     private ?Collection $invoicesByPart = null;
@@ -67,8 +67,8 @@ class ProjectBreakdownController extends Controller
     }
 
     /**
-     * Every expense of the project, grouped by expense category with a subtotal for each and a total.
-     * Rejected expenses are left out; expenses in another currency are listed but not added up.
+     * Everything that costs the project money: workers, material invoices, rentals, its expenses by category, and salaries for
+     * those who may see them. Each group has a subtotal. Rejected expenses are left out; expenses in another currency are listed but not added up.
      */
     public function expenses(Request $request, int $projectId)
     {
@@ -91,12 +91,11 @@ class ProjectBreakdownController extends Controller
         $expenses = $this->attachWho($companyId, 'construction_expenses', $expenses);
         $sameCurrency = fn ($expense) => $expense->currency_code === $project->currency_code;
 
-        $categories = $expenses->groupBy(fn ($expense) => $expense->expense_category_id ?? 0)->map(fn (Collection $rows) => [
+        $byCategory = $expenses->groupBy(fn ($expense) => $expense->expense_category_id ?? 0)->map(fn (Collection $rows) => [
             'id' => $rows->first()->expense_category_id,
             'name' => $rows->first()->category ?? 'Other Expenses',
             'count' => $rows->count(),
             'subtotal' => round((float) $rows->filter($sameCurrency)->sum('amount'), 2),
-            'pending_amount' => round((float) $rows->filter($sameCurrency)->where('status', 'pending')->sum('amount'), 2),
             'expenses' => $rows->map(fn ($expense) => [
                 'id' => $expense->id,
                 'expense_no' => $expense->expense_no,
@@ -112,14 +111,80 @@ class ProjectBreakdownController extends Controller
                 'who_action' => $expense->who_action,
             ])->values()->all(),
         ])->sortByDesc('subtotal')->values();
+        $seesSalaries = WorkWeek::salariesVisibleTo($request->user());
+        $salaries = $seesSalaries ? $this->salaryCosts($project) : [];
+        $categories = collect([...$this->workCosts($project), ...$byCategory, ...$salaries]);
 
         return $this->successResponse([
             'currency_code' => $project->currency_code,
             'categories' => $categories->all(),
             'total' => round((float) $categories->sum('subtotal'), 2),
-            'pending_amount' => round((float) $categories->sum('pending_amount'), 2),
-            'other_currency_count' => $expenses->reject($sameCurrency)->count(),
+            'other_currency_count' => $expenses->reject($sameCurrency)->count() + collect($salaries)->sum(fn ($group) => collect($group['expenses'])->reject(fn ($row) => $row['currency_code'] === $project->currency_code)->count()),
+            'salaries_hidden' => ! $seesSalaries,
         ]);
+    }
+
+    /** One group of the Expenses tab that is not an expense category. */
+    private function costGroup(object $project, string $id, string $name, Collection $rows): array
+    {
+        $rows = $rows->map(fn ($row) => $row + ['expense_no' => null, 'paid_to' => null, 'section' => null, 'currency_code' => $project->currency_code, 'who' => null, 'who_action' => null])
+            ->sortByDesc('expense_date')->values();
+
+        return ['id' => $id, 'name' => $name, 'count' => $rows->count(), 'subtotal' => round((float) $rows->where('currency_code', $project->currency_code)->sum('amount'), 2), 'expenses' => $rows->all()];
+    }
+
+    /** Workers, material invoices and rentals, as entered in the Breakdown. */
+    private function workCosts(object $project): array
+    {
+        $number = fn ($value) => rtrim(rtrim(number_format((float) $value, 2), '0'), '.');
+        $rows = ['workers' => [], 'materials' => [], 'rentals' => []];
+        foreach ($this->breakdown($project)['sections'] as $section) {
+            foreach ($section['items'] as $part) {
+                $lines = collect($part['children']);
+                foreach ($lines->whereNotNull('floor_no') as $floor) {
+                    foreach (collect($floor['children'])->where('type', 'labour') as $line) {
+                        $rows['workers'][] = [
+                            'id' => "work-{$line['id']}", 'description' => "{$part['name']} · {$floor['name']} · {$number($line['quantity'])} m² × {$number($line['unit_price'])}", 'paid_to' => $line['worker_name'],
+                            'section' => $section['name'], 'amount' => $line['planned_total'], 'expense_date' => LocalTime::ofStamp($line['created_at']), 'status' => $line['payment_status'], 'who' => $line['who'], 'who_action' => $line['who_action'],
+                        ];
+                    }
+                }
+                foreach ($part['invoices'] as $invoice) {
+                    $items = $lines->filter(fn ($line) => mb_strtolower((string) $line['invoice_no']) === mb_strtolower($invoice['invoice_no']));
+                    $rows['materials'][] = [
+                        'id' => "invoice-{$invoice['id']}", 'expense_no' => $invoice['invoice_no'], 'description' => $items->pluck('name')->unique()->join(', '),
+                        'section' => $section['name'], 'amount' => $invoice['total'], 'expense_date' => $invoice['invoice_date'], 'status' => $invoice['payment_status'], 'who' => $items->last()['who'], 'who_action' => $items->last()['who_action'],
+                    ];
+                }
+                foreach ($lines->where('type', 'rental') as $line) {
+                    $rows['rentals'][] = [
+                        'id' => "rental-{$line['id']}", 'description' => "{$line['name']} · {$number($line['quantity'])} days × {$number($line['unit_price'])}",
+                        'section' => $section['name'], 'amount' => $line['planned_total'], 'expense_date' => $line['start_date'], 'status' => $line['payment_status'], 'who' => $line['who'], 'who_action' => $line['who_action'],
+                    ];
+                }
+            }
+        }
+
+        return collect(['workers' => 'Workers', 'materials' => 'Materials', 'rentals' => 'Rentals'])->filter(fn ($name, $id) => $rows[$id] !== [])
+            ->map(fn ($name, $id) => $this->costGroup($project, $id, $name, collect($rows[$id])))->values()->all();
+    }
+
+    /** Days worked on the project, one row per employee, and monthly salaries charged to it. The same salaries as in the project's profit. */
+    private function salaryCosts(object $project): array
+    {
+        $name = "TRIM(CONCAT(employees.first_name, ' ', employees.last_name)) as name";
+        $wages = DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')->join('employees', 'employees.id', '=', 'attendance_details.employee_id')
+            ->where('attendance.project_id', $project->id)->where('attendance_details.status', 'present')->where('attendance_details.amount', '>', 0)
+            ->groupBy('employees.id', 'employees.first_name', 'employees.last_name')
+            ->selectRaw("employees.id, {$name}, COUNT(*) as days, SUM(attendance_details.amount) as amount, MAX(attendance.attendance_date) as date")->get()
+            // A week is paid for all its projects together, so these rows have no paid mark of their own.
+            ->map(fn ($row) => ['id' => "wage-{$row->id}", 'description' => $row->days . ($row->days == 1 ? ' day worked' : ' days worked'), 'paid_to' => $row->name, 'amount' => (float) $row->amount, 'currency_code' => 'USD', 'expense_date' => $row->date, 'status' => null]);
+        $payroll = DB::table('payroll_records')->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')->join('employees', 'employees.id', '=', 'payroll_records.employee_id')
+            ->where('payroll_records.project_id', $project->id)->whereIn('payroll_records.status', ['approved', 'paid'])
+            ->selectRaw("payroll_records.id, {$name}, payroll_periods.name as period, payroll_periods.end_date as date, payroll_records.net_amount as amount, payroll_records.status")->get()
+            ->map(fn ($row) => ['id' => "payroll-{$row->id}", 'description' => $row->period, 'paid_to' => $row->name, 'amount' => (float) $row->amount, 'currency_code' => 'USD', 'expense_date' => $row->date, 'status' => $row->status]);
+
+        return array_values(array_filter([$this->costGroup($project, 'wages', 'Wages', $wages), $this->costGroup($project, 'payroll', 'Payroll', $payroll)], fn ($group) => $group['count'] > 0));
     }
 
     /** Moving money between sections raises a limit, so it needs the same permission as approving extra money. */
@@ -913,7 +978,7 @@ class ProjectBreakdownController extends Controller
 
         // Expenses in another currency cannot be compared with the contract, so they are only counted.
         $expenses = DB::table('construction_expenses')->where('project_id', $project->id)->whereNull('deleted_at')
-            ->whereIn('status', ['pending', ...self::SPENT_STATUSES])
+            ->whereIn('status', ProjectBudget::COUNTED_EXPENSES)
             ->get(['project_section_id', 'amount', 'currency_code', 'status']);
         [$comparable, $otherCurrency] = $expenses->partition(fn ($expense) => $expense->currency_code === $project->currency_code);
 
@@ -1012,12 +1077,7 @@ class ProjectBreakdownController extends Controller
 
     private function expenseTotals(Collection $expenses): array
     {
-        [$pending, $spent] = $expenses->partition(fn ($expense) => $expense->status === 'pending');
-
-        return [
-            'spent_amount' => round((float) $spent->sum('amount'), 2),
-            'pending_amount' => round((float) $pending->sum('amount'), 2),
-        ];
+        return ['spent_amount' => round((float) $expenses->sum('amount'), 2)];
     }
 
     /** An item with children costs what its children cost; otherwise it costs its own planned amount. */

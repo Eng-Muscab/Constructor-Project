@@ -77,7 +77,7 @@ export default function ExpensePaymentsPage() {
     ], []);
 
     return <section className="construction-page construction-page--flat">
-        <PageHead title="Expense Payments" description="Payments made against expense charges. Pay an approved charge from the Expense Charges tab." onRefresh={() => void load()}/>
+        <PageHead title="Expense Payments" description="Payments made against expense charges. Pay a charge from the Expense Charges tab." onRefresh={() => void load()}/>
         <ModuleTabs tabs={EXPENSE_TABS}/>
         {error && <div role="alert" className="alert alert-danger">{error}</div>}
         <div className="payroll-summary-grid">

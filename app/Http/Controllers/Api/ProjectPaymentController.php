@@ -43,24 +43,7 @@ class ProjectPaymentController extends Controller
             abort_if($left <= 0, 409, 'This is already paid in full.');
             abort_if(round((float) $data['amount'], 2) > $left, 422, 'The amount is more than what is left to pay (' . number_format($left, 2) . ').');
 
-            $now = now();
-            $paymentId = DB::table('payments')->insertGetId([
-                'company_id' => $companyId,
-                'payment_method_id' => $method->id,
-                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
-                'payment_date' => $data['payment_date'],
-                'amount' => $data['amount'],
-                'currency_code' => $project->currency_code,
-                'payment_method' => $method->method_type,
-                'reference' => $data['reference'] ?? null,
-                'status' => 'posted',
-                'created_by' => $request->user()->id,
-                'approved_by' => $request->user()->id,
-                'approved_at' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-            DB::table('payment_allocations')->insert(['payment_id' => $paymentId, 'target_type' => $type, 'target_id' => $id, 'amount' => $data['amount'], 'created_at' => $now, 'updated_at' => $now]);
+            $paymentId = $this->postPayment($request, $companyId, $data, $method, $project->currency_code, $type, $id);
             if ($type === ProjectPayments::WORK) {
                 ProjectPayments::matchWork($id);
             }

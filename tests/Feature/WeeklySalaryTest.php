@@ -145,7 +145,7 @@ class WeeklySalaryTest extends TestCase
         $this->postJson(self::API . 'revenues', ['project_id' => $project, 'amount' => 500, 'currency_code' => 'USD', 'revenue_date' => '2026-12-24', 'payment_method_id' => $waafi])->assertCreated();
         $this->postJson(self::API . 'revenues', ['project_id' => $project, 'amount' => 90, 'currency_code' => 'USD', 'revenue_date' => '2026-11-30', 'payment_method_id' => $cash])->assertCreated();
         $category = DB::table('expense_categories')->insertGetId(['company_id' => $this->company->id, 'code' => 'EC-1', 'name' => 'Fuel']);
-        $expense = DB::table('construction_expenses')->insertGetId(['company_id' => $this->company->id, 'project_id' => $project, 'expense_category_id' => $category, 'expense_no' => 'EXP-1', 'description' => 'Diesel', 'amount' => 1000, 'currency_code' => 'SOS', 'expense_date' => '2026-12-20', 'status' => 'approved']);
+        $expense = DB::table('construction_expenses')->insertGetId(['company_id' => $this->company->id, 'project_id' => $project, 'expense_category_id' => $category, 'expense_no' => 'EXP-1', 'description' => 'Diesel', 'amount' => 1000, 'currency_code' => 'SOS', 'expense_date' => '2026-12-20', 'status' => 'unpaid']);
         $this->postJson(self::API . "construction-expenses/{$expense}/payments", ['payment_date' => '2026-12-25', 'amount' => 1001, 'payment_method_id' => $cash])->assertUnprocessable();
         $this->postJson(self::API . "construction-expenses/{$expense}/payments", ['payment_date' => '2026-12-25', 'amount' => 400, 'payment_method_id' => $cash, 'reference' => 'R-77'])
             ->assertCreated()->assertJsonPath('data.currency_code', 'SOS');

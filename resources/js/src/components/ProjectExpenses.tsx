@@ -9,23 +9,24 @@ import { WhoCell } from "./whoColumn";
 import "./project-breakdown.css";
 
 type Expense = {
-    id: number;
-    expense_no: string;
+    id: number | string;
+    expense_no: string | null;
     description: string;
     paid_to: string | null;
     section: string | null;
     amount: number;
     currency_code: string;
-    expense_date: string;
-    status: string;
-    updated_at: string | null;
-    who: string;
+    expense_date: string | null;
+    /** Null for wages: a week is paid for all projects together. */
+    status: string | null;
+    who: string | null;
     who_action: string | null;
 };
-type Category = { id: number | null; name: string; count: number; subtotal: number; pending_amount: number; expenses: Expense[] };
-type ExpensesByCategory = { currency_code: string; categories: Category[]; total: number; pending_amount: number; other_currency_count: number };
+/** An expense category, or "workers", "materials", "rentals", "wages" or "payroll". */
+type Category = { id: number | string | null; name: string; count: number; subtotal: number; expenses: Expense[] };
+type ExpensesByCategory = { currency_code: string; categories: Category[]; total: number; other_currency_count: number; salaries_hidden: boolean };
 
-/** Every expense of a project, grouped by expense category, with a subtotal for each category and a total. */
+/** Everything a project costs: workers, materials, rentals, expenses by category and salaries, with a subtotal for each and a total. */
 export default function ProjectExpenses({ projectId }: { projectId: string }) {
     const [data, setData] = useState<ExpensesByCategory | null>(null);
     const [error, setError] = useState("");
@@ -53,7 +54,7 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
     });
 
     return <div className="project-expenses">
-        <div className="construction-record-detail__table-wrap"><table>
+        <div className="construction-record-detail__table-wrap project-expenses__table"><table>
             <thead><tr>
                 <th>Category</th><th>Expense</th><th>Description</th><th>Money given to</th><th>Section</th><th>Date</th><th>Status</th><th>Who</th>
                 <th className="project-breakdown__amount">Amount</th>
@@ -68,20 +69,20 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
                                 <button type="button" aria-expanded={expanded} onClick={() => toggle(key)}>
                                     <span className="project-expenses__chevron" aria-hidden="true">{expanded ? "▾" : "▸"}</span>
                                     <b>{category.name}</b>
-                                    <small>{counted(category.count, "expense")}{category.pending_amount > 0 ? ` · ${money(category.pending_amount)} awaiting approval` : ""}</small>
+                                    <small>{counted(category.count, "expense")}</small>
                                 </button>
                             </td>
                             <td className="project-breakdown__amount"><b>{money(category.subtotal)}</b></td>
                         </tr>
                         {expanded && category.expenses.map(expense => <tr key={expense.id}>
                             <td/>
-                            <td><span className="record-id">{expense.expense_no}</span></td>
+                            <td>{expense.expense_no ? <span className="record-id">{expense.expense_no}</span> : "—"}</td>
                             <td>{expense.description}</td>
                             <td>{expense.paid_to || "—"}</td>
                             <td>{expense.section ?? "—"}</td>
-                            <td>{dateText(expense.expense_date)}</td>
-                            <td><StatusBadge value={expense.status}/></td>
-                            <td><WhoCell who={expense.who} who_action={expense.who_action}/></td>
+                            <td>{dateText(expense.expense_date) || "—"}</td>
+                            <td>{expense.status ? <StatusBadge value={expense.status.replace(/_/g, " ")}/> : "—"}</td>
+                            <td>{expense.who ? <WhoCell who={expense.who} who_action={expense.who_action}/> : "—"}</td>
                             <td className="project-breakdown__amount">{money(expense.amount, expense.currency_code)}</td>
                         </tr>)}
                         {expanded && <tr className="project-expenses__subtotal">
@@ -96,7 +97,7 @@ export default function ProjectExpenses({ projectId }: { projectId: string }) {
                 <td className="project-breakdown__amount"><b>{money(data.total)}</b></td>
             </tr></tfoot>
         </table></div>
-        {data.pending_amount > 0 && <p className="project-breakdown__note">{`${money(data.pending_amount)} of this total is still awaiting approval. Rejected expenses are not listed.`}</p>}
+        {data.salaries_hidden && <p className="project-breakdown__note">Salaries are not shown here, because you do not have permission to see them.</p>}
         {data.other_currency_count > 0 && <p className="project-breakdown__note">{counted(data.other_currency_count, "expense")} in another currency are listed but not added to the subtotals.</p>}
     </div>;
 }

@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
+use App\Http\Controllers\Api\Concerns\TakesPayments;
 use App\Support\DeletedRecords;
 use App\Support\LocalTime;
 use App\Support\ProjectBudget;
+use App\Support\ProjectPayments;
 use App\Support\TableSearch;
 use App\Support\WaafiSettings;
 use App\Support\WorkWeek;
@@ -19,7 +21,7 @@ use Illuminate\Support\Facades\Schema;
 
 class ConstructionResourceController extends Controller
 {
-    use ApiResponseTrait, GeneratesCodes, ResolvesWho;
+    use ApiResponseTrait, GeneratesCodes, ResolvesWho, TakesPayments;
 
     /** Lists the dashboard adds up; of the other resources it only shows how many there are. */
     private const OVERVIEW_LISTS = ['projects', 'construction-expenses', 'revenues', 'expense-categories', 'employees'];
@@ -113,8 +115,15 @@ class ConstructionResourceController extends Controller
         $data = $this->fillBlanks($definition['table'], $this->prepare($resource, $data));
         $now = now();
 
+        // Other Expenses of a project are written down when the money is given, so they are paid at once.
+        $payment = null;
+        if ($resource === 'construction-expenses' && $this->isOtherExpense($data)) {
+            $request->merge(['payment_date' => $data['expense_date']]);
+            $payment = $this->paymentFields($request, $companyId);
+        }
+
         // An expense may not make its section use more than its limit.
-        $id = ProjectBudget::guard($resource === 'construction-expenses' ? $data['project_id'] ?? null : null, function () use ($definition, $data, $companyId, $request, $now) {
+        $id = ProjectBudget::guard($resource === 'construction-expenses' ? $data['project_id'] ?? null : null, function () use ($definition, $data, $companyId, $request, $now, $payment) {
             $data['company_id'] = $companyId;
             if ($code = $definition['code'] ?? null) {
                 $data[$code['column']] = $this->nextCode($companyId, $definition['table'], $code['column'], $code['prefix'], $code['separator'] ?? '-');
@@ -130,8 +139,16 @@ class ConstructionResourceController extends Controller
                 $data['updated_at'] = $now;
             }
 
+            if ($definition['table'] === 'construction_expenses') {
+                $data['status'] = 'unpaid';
+            }
+
             $id = DB::table($definition['table'])->insertGetId($data);
             $this->audit($companyId, $request, 'created', $definition['table'], $id, [], $data);
+            if ($payment) {
+                $paymentId = $this->postPayment($request, $companyId, $payment[0] + ['amount' => $data['amount']], $payment[1], $data['currency_code'], 'construction_expense', $id);
+                DB::table('construction_expenses')->where('id', $id)->update(['status' => 'paid', 'payment_id' => $paymentId, 'approved_by' => $request->user()->id, 'approved_at' => $now]);
+            }
 
             return $id;
         });
@@ -165,6 +182,10 @@ class ConstructionResourceController extends Controller
 
             $data['updated_at'] = now();
             $query->update($data);
+            // The money was given on the date of the expense.
+            if ($resource === 'construction-expenses' && isset($data['expense_date']) && $old['payment_id'] && $this->isOtherExpense($data + $old)) {
+                DB::table('payments')->where('id', $old['payment_id'])->where('status', 'posted')->update(['payment_date' => $data['expense_date'], 'updated_at' => now()]);
+            }
             if ($resource === 'customers' && isset($data['name'])) {
                 DB::table('projects')->where('customer_id', $id)->update(['client_name' => $data['name']]);
             }
@@ -197,6 +218,10 @@ class ConstructionResourceController extends Controller
             $old = (array) $query->lockForUpdate()->first();
             abort_if($old === [], 404, 'Record not found.');
             abort_if($definition['table'] === 'payment_methods' && WaafiSettings::receivesInto($companyId, $id), 409, 'Waafi payments go to this method. Choose another one on the Waafi tab first.');
+            // An Other Expense and its payment were written down together, so they also go together.
+            if ($definition['table'] === 'construction_expenses' && $this->isOtherExpense($old)) {
+                ProjectPayments::list('construction_expense', [$id])->flatten(1)->each(fn ($payment) => app(PaymentCancelController::class)($request, $payment->id));
+            }
             DeletedRecords::remove($request, $definition['table'], (object) $old);
             $this->audit($companyId, $request, 'deleted', $definition['table'], $id, $old, ['reason' => $request->input('reason')]);
         });
@@ -458,18 +483,22 @@ class ConstructionResourceController extends Controller
 
         // Only the Other Expenses section takes expenses without a type.
         $current = $data + $old;
-        if (empty($current['expense_category_id'])
-            && DB::table('project_sections')->where('id', $current['project_section_id'] ?? null)->value('code') !== 'other') {
+        if (empty($current['expense_category_id']) && ! $this->isOtherExpense($current)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['expense_category_id' => 'Choose the expense category.']);
         }
 
         $data = $this->withCurrency($data, $old, $projectId);
 
-        if (in_array($old['status'] ?? null, ['approved', 'partially_paid', 'paid'], true)) {
-            $this->abortIfApprovedExpenseChanges($data, $old);
+        if (in_array($old['status'] ?? null, ['partially_paid', 'paid'], true)) {
+            $this->abortIfPaidExpenseChanges($data, $old);
         }
 
         return $data;
+    }
+
+    private function isOtherExpense(array $expense): bool
+    {
+        return isset($expense['project_section_id']) && DB::table('project_sections')->where('id', $expense['project_section_id'])->value('code') === 'other';
     }
 
     /** A blank currency falls back to the saved one, then to the project's. */
@@ -484,8 +513,8 @@ class ConstructionResourceController extends Controller
         return $data;
     }
 
-    /** Approval covers what was charged and where. A section that was never set can still be filled in once. */
-    private function abortIfApprovedExpenseChanges(array $data, array $old): void
+    /** A payment covers what was charged and where. A section that was never set can still be filled in once. */
+    private function abortIfPaidExpenseChanges(array $data, array $old): void
     {
         $changed = fn (string $field) => array_key_exists($field, $data) && (string) $data[$field] !== (string) $old[$field];
 
@@ -495,7 +524,7 @@ class ConstructionResourceController extends Controller
                 || ($old['project_section_id'] !== null && $changed('project_section_id'))
                 || (array_key_exists('amount', $data) && round((float) $data['amount'], 2) !== round((float) $old['amount'], 2)),
             409,
-            'The project, section, amount and currency of an approved expense cannot be changed.'
+            'The project, section, amount and currency of a paid expense cannot be changed. Cancel its payment first.'
         );
     }
 

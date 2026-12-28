@@ -301,9 +301,9 @@ class OneMonthFullSeeder extends Seeder
                         'amount' => 320 + ($x * 145),
                         'currency_code' => 'USD',
                         'expense_date' => $expDate,
-                        'status' => $x % 4 === 0 ? 'pending' : 'approved',
-                        'approved_by' => $x % 4 === 0 ? null : $adminId,
-                        'approved_at' => $x % 4 === 0 ? null : now(),
+                        'status' => 'unpaid',
+                        'approved_by' => null,
+                        'approved_at' => null,
                         'updated_at' => now(),
                         'created_at' => now(),
                     ]

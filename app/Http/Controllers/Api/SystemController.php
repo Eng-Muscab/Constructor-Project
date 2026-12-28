@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Support\MigrationHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -42,6 +43,14 @@ class SystemController extends BaseController
         ]);
     }
 
+    /** GET /system/migrations: every update, run or pending, with who ran it and when. */
+    public function history(Request $request)
+    {
+        abort_unless($request->user()->can('manage settings'), 403, 'Only an administrator can see the database updates.');
+
+        return $this->successResponse(MigrationHistory::list($this->migrations()[0]));
+    }
+
     /** POST /system/migrate: runs the pending migrations, after the administrator typed MIGRATE. */
     public function migrate(Request $request)
     {
@@ -69,7 +78,7 @@ class SystemController extends BaseController
             $ran = array_values(array_diff($before, $left));
             if ($ran) {
                 $this->clearCaches();
-                activity('system')->causedBy($request->user())->withProperties(['migrations' => $ran])->event('updated')->log('Database updated');
+                activity('system')->causedBy($request->user())->withProperties(['migrations' => $ran])->event('updated')->log(MigrationHistory::EVENT);
             }
             if ($error !== null || $left) {
                 return $this->errorResponse('The database update stopped after ' . count($ran) . ' of ' . count($before) . ': ' . ($error ?? implode(', ', $left)), [], 500);

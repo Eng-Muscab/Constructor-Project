@@ -28,12 +28,15 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/waafi-transactions', [WaafiSettingsController::class, 'transactions']);
 
     Route::get('/overview', [ConstructionResourceController::class, 'overview']);
-    Route::get('/reports/project-profit', [ReportController::class, 'projectProfit']);
+    Route::get('/reports/profit-loss', [ReportController::class, 'profitLoss']);
+    Route::get('/reports/employees', [ReportController::class, 'employees']);
+    Route::get('/reports/projects', [ReportController::class, 'projects']);
+    Route::get('/reports/payroll', [ReportController::class, 'payroll']);
     Route::get('/transactions', [TransactionController::class, 'index']);
     Route::delete('/payments/{paymentId}', PaymentCancelController::class)->whereNumber('paymentId');
     // What can be picked in a payment form, for people who may record payments but not manage the methods.
     Route::get('/payment-method-options', function (Request $request) {
-        abort_unless($request->user()->canAny(['pay payroll', 'pay construction expenses', 'create revenues', 'edit revenues', 'view payment methods']), 403);
+        abort_unless($request->user()->canAny(['pay payroll', 'pay construction expenses', 'create construction expenses', 'create revenues', 'edit revenues', 'view payment methods']), 403);
 
         return response()->json(['data' => DB::table('payment_methods')->where('company_id', $request->user()->company_id)->where('is_active', true)
             ->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'method_type', 'account_number'])]);
@@ -55,7 +58,6 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::post('/supplier-invoices', [ConstructionWorkflowController::class, 'createSupplierInvoice']);
     Route::post('/supplier-invoices/{invoiceId}/approve', [ConstructionWorkflowController::class, 'approveSupplierInvoice']);
     Route::post('/supplier-invoices/{invoiceId}/payments', [ConstructionWorkflowController::class, 'paySupplierInvoice']);
-    Route::post('/construction-expenses/{expenseId}/decision', [ConstructionWorkflowController::class, 'decideExpense']);
     Route::post('/construction-expenses/{expenseId}/payments', [ConstructionWorkflowController::class, 'payExpense']);
 
     Route::post('/inventory/issues', [ConstructionWorkflowController::class, 'issueMaterials']);

@@ -2,12 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { ChartColumn, ChartNoAxesCombined, FolderKanban, HandCoins, MapPin, MapPinned, Tags, Trophy } from "lucide-react";
 import DatePicker, { isoDate } from "../components/DatePicker";
 import { ChartRow, DistrictColumns, DistrictGroup, RowChart } from "../components/DistrictCharts";
-import { APPROVAL_SERIES, compact, CurrencySelect, DonutChart, EmptyNote, MonthlyChart, OverviewCard, OverviewErrors, OverviewLoading, PROJECT_STATUSES, REVENUE_SERIES, Slice } from "../components/OverviewParts";
+import { compact, CurrencySelect, DonutChart, EmptyNote, MonthlyChart, OverviewCard, OverviewErrors, OverviewLoading, PROJECT_STATUSES, REVENUE_SERIES, Slice } from "../components/OverviewParts";
 import DateTimeNow from "../components/DateTimeNow";
 import PageHead from "../components/PageHead";
 import SearchSelect from "../components/SearchSelect";
 import { useConstructionOverview } from "../hooks/useConstructionOverview";
-import { amountOf, counted, currencyOf, expenseGroup, money, monthlyFigures, statusLabel, sumAmounts } from "../lib/constructionFigures";
+import { amountOf, counted, currencyOf, isCounted, money, monthlyFigures, statusLabel, sumAmounts } from "../lib/constructionFigures";
 import { ConstructionRecord, ConstructionResourceKey } from "../services/constructionOverview";
 import axiosInstance from "../utils/axios";
 
@@ -97,7 +97,7 @@ export default function ConstructionAnalysis() {
             return (!projectId || String(row.project_id) === projectId) && (!district || districtOf(projectOf(row)) === district)
                 && currencyOf(row) === currency && date >= start && date <= end;
         });
-        const spent = inPeriod(expenses, "expense_date").filter((row) => expenseGroup(row) !== "rejected");
+        const spent = inPeriod(expenses, "expense_date").filter(isCounted);
         const received = inPeriod(revenues, "revenue_date");
 
         const moneyRow = ({ label, revenue, expense }: Entry, isDistrict: boolean): ChartRow => {
@@ -183,9 +183,6 @@ export default function ConstructionAnalysis() {
                 {showProjects && showMoney && <OverviewCard className="ov-span-6" icon={HandCoins} title={`${moneyTitle} by District`}><RowChart rows={data.districtMoney} keys={moneyKeys} /></OverviewCard>}
                 {compareProjects && showMoney && <OverviewCard className="ov-span-6" icon={FolderKanban} title={`Top Projects by ${moneyTitle}`}><RowChart rows={data.projectMoney} keys={moneyKeys} /></OverviewCard>}
                 {compareProjects && <OverviewCard className={showMoney ? "ov-span-6" : "ov-span-12"} icon={Trophy} title="Largest Contracts"><RowChart rows={data.contracts} empty="No projects yet." /></OverviewCard>}
-                {showExpenses && <OverviewCard className="ov-span-12" icon={ChartColumn} title="Expense Approval by Month">
-                    <MonthlyChart data={data.months} currency={currency} series={APPROVAL_SERIES} look="stacked" />
-                </OverviewCard>}
             </div>}
         </div>
     );

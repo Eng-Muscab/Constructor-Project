@@ -908,32 +908,6 @@ class ConstructionWorkflowController extends BaseController
         return $this->successResponse($invoice, 'Supplier invoice approved.');
     }
 
-    public function decideExpense(Request $request, int $expenseId)
-    {
-        $companyId = $this->authorizeCompany($request, 'approve construction expenses');
-        $data = $request->validate([
-            'decision' => ['required', 'in:approved,rejected'],
-            'reason' => ['nullable', 'string', 'max:2000'],
-        ]);
-
-        $expense = DB::transaction(function () use ($companyId, $expenseId, $data, $request) {
-            $expense = DB::table('construction_expenses')->where('company_id', $companyId)->where('id', $expenseId)->lockForUpdate()->first();
-            abort_if(! $expense, 404, 'Project expense not found.');
-            abort_unless($expense->status === 'pending', 409, 'Only pending project expenses can be approved or rejected.');
-            DB::table('construction_expenses')->where('id', $expenseId)->update([
-                'status' => $data['decision'],
-                'approved_by' => $request->user()->id,
-                'approved_at' => now(),
-                'updated_at' => now(),
-            ]);
-            $this->audit($companyId, $request, $data['decision'], 'construction_expenses', $expenseId, ['status' => 'pending'], ['status' => $data['decision'], 'reason' => $data['reason'] ?? null]);
-
-            return DB::table('construction_expenses')->where('id', $expenseId)->first();
-        });
-
-        return $this->successResponse($expense, 'Project expense decision recorded.');
-    }
-
     public function payExpense(Request $request, int $expenseId)
     {
         $companyId = $this->authorizeCompany($request, 'pay construction expenses');
@@ -942,7 +916,7 @@ class ConstructionWorkflowController extends BaseController
         $paymentId = DB::transaction(function () use ($companyId, $expenseId, $data, $method, $request) {
             $expense = DB::table('construction_expenses')->where('company_id', $companyId)->where('id', $expenseId)->lockForUpdate()->first();
             abort_if(! $expense, 404, 'Project expense not found.');
-            abort_unless(in_array($expense->status, ['approved', 'partially_paid'], true), 409, 'Only approved expenses can be paid.');
+            abort_unless(in_array($expense->status, ['unpaid', 'partially_paid'], true), 409, 'This expense is already paid.');
             $allocated = (float) DB::table('payment_allocations')
                 ->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
                 ->where('payments.company_id', $companyId)
@@ -953,35 +927,11 @@ class ConstructionWorkflowController extends BaseController
             $outstanding = round((float) $expense->amount - $allocated, 2);
             abort_if((float) $data['amount'] > $outstanding, 422, 'Payment exceeds the outstanding project expense balance.');
 
-            $now = now();
-            $paymentId = DB::table('payments')->insertGetId([
-                'company_id' => $companyId,
-                'payment_method_id' => $method->id,
-                'payment_no' => $this->nextCode($companyId, 'payments', 'payment_no', 'PAY'),
-                'payment_date' => $data['payment_date'],
-                'amount' => $data['amount'],
-                'currency_code' => $expense->currency_code,
-                'payment_method' => $method->method_type,
-                'reference' => $data['reference'] ?? null,
-                'status' => 'posted',
-                'created_by' => $request->user()->id,
-                'approved_by' => $request->user()->id,
-                'approved_at' => $now,
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
-            DB::table('payment_allocations')->insert([
-                'payment_id' => $paymentId,
-                'target_type' => 'construction_expense',
-                'target_id' => $expenseId,
-                'amount' => $data['amount'],
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
+            $paymentId = $this->postPayment($request, $companyId, $data, $method, $expense->currency_code, 'construction_expense', $expenseId);
             DB::table('construction_expenses')->where('id', $expenseId)->update([
                 'status' => (float) $data['amount'] + $allocated >= (float) $expense->amount ? 'paid' : 'partially_paid',
                 'payment_id' => $paymentId,
-                'updated_at' => $now,
+                'updated_at' => now(),
             ]);
             $this->audit($companyId, $request, 'paid', 'construction_expenses', $expenseId, ['outstanding_amount' => $outstanding], ['payment_id' => $paymentId, 'amount' => $data['amount']]);
 
