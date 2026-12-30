@@ -94,4 +94,35 @@ class ConstructionCustomersTest extends TestCase
             ->assertOk()
             ->assertJsonPath('total', 0);
     }
+
+    public function test_the_customers_table_shows_what_each_customer_still_has_to_pay(): void
+    {
+        $company = Company::create(['name' => 'Bosaso Builders', 'code' => 'BB']);
+        $user = User::factory()->create(['company_id' => $company->id, 'status' => 'active']);
+        $user->givePermissionTo('view customers');
+        Sanctum::actingAs($user);
+        $customer = fn (string $code) => DB::table('customers')->insertGetId(['company_id' => $company->id, 'customer_code' => $code, 'name' => $code, 'created_at' => now(), 'updated_at' => now()]);
+        [$owes, $none] = [$customer('CUS-A'), $customer('CUS-B')];
+        $project = fn (string $reference, float $contract, string $currency = 'USD', $deleted = null) => DB::table('projects')->insertGetId(['company_id' => $company->id, 'customer_id' => $owes, 'reference' => $reference, 'name' => $reference, 'contract_amount' => $contract, 'currency_code' => $currency, 'status' => 'active', 'deleted_at' => $deleted, 'created_at' => now(), 'updated_at' => now()]);
+        $receipt = fn (int $projectId, float $amount, string $no, string $currency = 'USD', $deleted = null) => DB::table('revenues')->insert(['company_id' => $company->id, 'project_id' => $projectId, 'revenue_no' => $no, 'revenue_date' => '2026-12-01', 'amount' => $amount, 'currency_code' => $currency, 'deleted_at' => $deleted, 'created_at' => now(), 'updated_at' => now()]);
+        $first = $project('P1', 1000);
+        $receipt($first, 300.25, 'R1');
+        $receipt($first, 100, 'R2');
+        $receipt($first, 50, 'R3', 'USD', now());
+        // Paid too much on one project does not lower what is owed on another; other money and deleted projects are left out.
+        $receipt($project('P2', 200), 500, 'R4');
+        $receipt($project('P3', 400), 70, 'R5', 'EUR');
+        $project('P4', 9000, 'USD', now());
+        $project('P5', 80, 'EUR');
+
+        // Money is only for those who may see the receipts.
+        $this->assertArrayNotHasKey('balances', $this->getJson('/api/v1/construction/customers')->assertOk()->json('data.0'));
+        $user->givePermissionTo('view revenues');
+        $rows = collect($this->getJson('/api/v1/construction/customers')->assertOk()->json('data'))->keyBy('id');
+        $this->assertEquals([['currency_code' => 'EUR', 'balance' => 80], ['currency_code' => 'USD', 'balance' => 999.75]], $rows[$owes]['balances']);
+        $this->assertSame([], $rows[$none]['balances']);
+        // The customer's own page says the same.
+        $totals = collect($this->getJson("/api/v1/construction/customers/{$owes}/details")->assertOk()->json('data.totals'))->sortBy('currency_code')->map(fn ($total) => collect($total)->only(['currency_code', 'balance'])->all())->values()->all();
+        $this->assertEquals($rows[$owes]['balances'], $totals);
+    }
 }

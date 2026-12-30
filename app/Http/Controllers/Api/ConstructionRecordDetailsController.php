@@ -6,6 +6,8 @@ use App\Http\Controllers\Api\Concerns\ReadsRecordImages;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Traits\ApiResponseTrait;
 use App\Support\CancelledPayments;
+use App\Support\MoneyReport;
+use App\Support\WorkWeek;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
@@ -25,7 +27,7 @@ class ConstructionRecordDetailsController extends Controller
         abort_if(! $definition, 404, 'Unknown construction resource.');
 
         $permission = "view {$definition['permission']}";
-        abort_unless($request->user()?->can($permission), 403, "You need the \"{$permission}\" permission.");
+        abort_unless($request->user()?->can($permission), 403, \App\Support\Permissions::needed($permission));
 
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
@@ -38,12 +40,70 @@ class ConstructionRecordDetailsController extends Controller
 
         abort_if(! $record, 404, 'Record not found.');
 
-        return $this->successResponse([
+        $seesSalaries = $resource === 'employees' && WorkWeek::salariesVisibleTo($request->user());
+        $seesCosts = $request->user()->can('view construction expenses');
+        $about = match ($resource) {
+            'customers' => $this->customer($id, $companyId, $request->user()->can('view revenues')),
+            'employees' => $this->employee($record, $companyId, $seesSalaries),
+            default => ['payments' => $seesCosts ? $this->payments($resource, $id, $companyId) : []],
+        };
+
+        return $this->successResponse($about + [
             'images' => $this->recordImages($resource, $record)->each(fn ($image) => $image->url = $image->image_url),
-            'invoices' => $this->invoices($resource, $id, $companyId),
-            'payments' => $this->payments($resource, $id, $companyId),
-            'attendance' => $resource === 'employees' ? $this->attendance($id, $companyId) : [],
+            'invoices' => $seesCosts ? $this->invoices($resource, $id, $companyId) : [],
+            'attendance' => $resource === 'employees' ? $this->attendance($id, $companyId, $seesSalaries) : [],
         ]);
+    }
+
+    /** The customer's projects, and for those who may see receipts what was agreed, paid and is left, with every receipt. */
+    private function customer(int $id, int $companyId, bool $seesMoney): array
+    {
+        $projects = DB::table('projects')->where('company_id', $companyId)->where('customer_id', $id)->whereNull('deleted_at')->orderByDesc('id')
+            ->get(['id', 'reference', 'name', 'status', 'currency_code', 'contract_amount']);
+        if (! $seesMoney) {
+            return ['money_visible' => false, 'totals' => [], 'payments' => [], 'projects' => $projects->map(fn ($project) => ['id' => $project->id, 'reference' => $project->reference, 'name' => $project->name, 'status' => $project->status])];
+        }
+        $receipts = DB::table('revenues')->join('projects', 'projects.id', '=', 'revenues.project_id')->leftJoin('payment_methods', 'payment_methods.id', '=', 'revenues.payment_method_id')
+            ->where('revenues.company_id', $companyId)->whereIn('revenues.project_id', $projects->pluck('id'))->whereNull('revenues.deleted_at')
+            ->orderByDesc('revenues.revenue_date')->orderByDesc('revenues.id')
+            ->get(['revenues.id', 'revenues.revenue_no as payment_no', 'revenues.revenue_date as payment_date', 'revenues.amount', 'revenues.currency_code', 'revenues.project_id', 'projects.name as project_name', 'payment_methods.name as payment_method', 'revenues.notes']);
+        $rows = $projects->map(function ($project) use ($receipts) {
+            // Money in another currency than the contract cannot be taken off it.
+            $paid = round((float) $receipts->where('project_id', $project->id)->where('currency_code', $project->currency_code)->sum('amount'), 2);
+
+            return ['contract_amount' => (float) $project->contract_amount, 'paid_amount' => $paid, 'balance' => round(max(0, (float) $project->contract_amount - $paid), 2)] + (array) $project;
+        });
+
+        return ['money_visible' => true, 'projects' => $rows, 'payments' => $receipts,
+            'totals' => $rows->groupBy('currency_code')->map(fn ($own, $currency) => ['currency_code' => $currency, 'contract_amount' => round($own->sum('contract_amount'), 2),
+                'paid_amount' => round($own->sum('paid_amount'), 2), 'balance' => round($own->sum('balance'), 2)])->values()];
+    }
+
+    /** Where the employee works and worked, and for those who may see salaries what was earned, paid and is still owed. */
+    private function employee(object $employee, int $companyId, bool $seesSalaries): array
+    {
+        $days = DB::table('attendance_details as mark')->join('attendance', 'attendance.id', '=', 'mark.attendance_id')->join('projects', 'projects.id', '=', 'attendance.project_id')
+            ->where('attendance.company_id', $companyId)->where('mark.employee_id', $employee->id)
+            ->get(['attendance.attendance_date', 'attendance.project_id', 'projects.name', 'mark.status', 'mark.amount']);
+        $present = $days->where('status', 'present');
+        $salaries = $seesSalaries ? MoneyReport::salaries($companyId)->where('employee_id', $employee->id)->values() : collect();
+        $charges = DB::table('payroll_records')->where('employee_id', $employee->id)->get(['id', 'basic_amount', 'allowances', 'deductions', 'charged_at'])->keyBy(fn ($charge) => "month-{$charge->id}");
+
+        return [
+            'money_visible' => $seesSalaries,
+            'department' => DB::table('departments')->where('id', $employee->department_id)->value('name'),
+            'title' => DB::table('positions')->where('id', $employee->position_id)->value('title'),
+            'days_worked' => $present->unique('attendance_date')->count(),
+            // Present on any project wins over an absent mark on another one.
+            'days_absent' => $days->where('status', 'absent')->whereNotIn('attendance_date', $present->pluck('attendance_date'))->unique('attendance_date')->count(),
+            'last_day' => $present->max('attendance_date'),
+            'projects' => $present->groupBy('project_id')->map(fn ($own, $project) => ['id' => $project, 'name' => $own->first()->name, 'days' => $own->count(), 'first_day' => $own->min('attendance_date'), 'last_day' => $own->max('attendance_date')]
+                + ($seesSalaries ? ['earned' => round((float) $own->sum('amount'), 2)] : []))->sortByDesc('last_day')->values(),
+            // A month carries how its salary was made up; a week of attendance has only its days.
+            'salaries' => $salaries->map(fn ($row) => (array) $row + (isset($charges[$row->key]) ? ['record_id' => $charges[$row->key]->id] + (array) $charges[$row->key] : [])),
+            'totals' => $seesSalaries ? [['currency_code' => 'USD', 'earned' => round($salaries->sum('earned'), 2), 'paid_amount' => round($salaries->sum('paid'), 2), 'balance' => round($salaries->sum('balance'), 2)]] : [],
+            'payments' => $seesSalaries ? $this->payments('employees', $employee->id, $companyId) : [],
+        ];
     }
 
     private function invoices(string $resource, int $id, int $companyId): array
@@ -125,6 +185,7 @@ class ConstructionRecordDetailsController extends Controller
                     DB::raw('COALESCE(payment_methods.name, payments.payment_method) as payment_method'),
                     'payroll_payments.reference',
                     'payments.status',
+                    'payroll_periods.name as period_name',
                     'users.name as who',
                 ])
                 ->concat($weekly)->sortByDesc('payment_date')->values()
@@ -202,7 +263,7 @@ class ConstructionRecordDetailsController extends Controller
             ->all();
     }
 
-    private function attendance(int $employeeId, int $companyId): array
+    private function attendance(int $employeeId, int $companyId, bool $seesSalaries): array
     {
         return DB::table('attendance_details')
             ->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
@@ -214,6 +275,7 @@ class ConstructionRecordDetailsController extends Controller
             ->orderByDesc('attendance.attendance_date')
             ->limit(100)
             ->get([
+                ...($seesSalaries ? ['attendance_details.amount'] : []),
                 'attendance.id',
                 'attendance.attendance_date',
                 'attendance_details.status',

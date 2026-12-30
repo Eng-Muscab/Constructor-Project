@@ -98,8 +98,8 @@ const RESOURCES: Record<string, ResourceDefinition> = {
     equipment: { title: "Machines", fields: [{ key: "name", label: "Name", required: true }, { key: "category", label: "Category" }, { key: "serial_no", label: "Serial number" }, { key: "purchase_date", label: "Purchase date", type: "date" }, { key: "purchase_cost", label: "Purchase cost", type: "number" }, { key: "notes", label: "Notes" }], columns: ["asset_no", "name", "category", "created_at", "status"], archive: true },
     "payment-methods": { title: "Payment Methods", description: "The ways your company pays and gets paid", fields: [{ key: "name", label: "Name", required: true, placeholder: "e.g. EVC Plus" }, { key: "method_type", label: "Type", type: "select", required: true, options: METHOD_TYPES }, { key: "account_number", label: "Account or phone number" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "method_type", "account_number", "is_active"], archive: true },
     "expense-categories": { title: "Expense categories", fields: [{ key: "name", label: "Name", required: true }, { key: "description", label: "Description" }, { key: "is_active", label: "Active", type: "checkbox" }], columns: ["code", "name", "created_at", "is_active"] },
-    "construction-expenses": { title: "Expense charges", fields: [{ key: "description", label: "Description", required: true }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }], columns: ["expense_no", "description", "expense_category_id", "amount", "expense_date", "status"] },
-    revenues: { title: "Revenues", description: "Money received from customers for their projects", fields: [{ key: "project_id", label: "Project", type: "select", required: true }, { key: "revenue_date", label: "Date received", type: "date", required: true, defaultToday: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "payment_method_id", label: "Payment method", type: "select", required: true }, { key: "notes", label: "Notes" }], columns: ["revenue_no", "project_id", "client_name", "amount", "payment_method", "revenue_date"], archive: true },
+    "construction-expenses": { title: "Expense charges", description: "The company's own expenses, such as rent, electricity and water", fields: [{ key: "description", label: "Description", required: true }, { key: "expense_category_id", label: "Expense category", type: "select", required: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }], columns: ["expense_no", "description", "expense_category_id", "amount", "expense_date", "status"] },
+    revenues: { title: "Receipts", description: "Money received from customers for their projects", fields: [{ key: "project_id", label: "Project", type: "select", required: true }, { key: "revenue_date", label: "Date received", type: "date", required: true, defaultToday: true }, { key: "amount", label: "Amount", type: "number", required: true }, { key: "currency_code", label: "Currency", type: "select" }, { key: "payment_method_id", label: "Payment method", type: "select", required: true }, { key: "notes", label: "Notes" }], columns: ["revenue_no", "project_id", "client_name", "amount", "payment_method", "revenue_date"], archive: true },
     "payroll-periods": { title: "Payroll periods", fields: [{ key: "name", label: "Name", required: true }, { key: "start_date", label: "Start date", type: "date", required: true }, { key: "end_date", label: "End date", type: "date", required: true }, { key: "payment_date", label: "Payment date", type: "date" }], columns: ["name", "start_date", "end_date", "status"] },
 };
 
@@ -205,6 +205,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
     const [payTarget, setPayTarget] = useState<ResourceRow | null>(null);
     const [payAmount, setPayAmount] = useState("");
+    const [payer, setPayer] = useState("");
     const paymentMethods = usePaymentMethods(resource === "revenues");
 
     const [newCategoryName, setNewCategoryName] = useState("");
@@ -266,8 +267,8 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 .then((res) => { if (current) setRelatedRows({ ...emptyState, departments: responseRows(res) }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
         } else if (resource === "revenues") {
-            void axiosInstance.get("/construction/projects", { params: { per_page: 100 } })
-                .then((res) => { if (current) setRelatedRows({ ...emptyState, projects: responseRows(res) }); })
+            void loadAllRecords("/construction/projects")
+                .then((projects: ResourceRow[]) => { if (current) setRelatedRows({ ...emptyState, projects }); })
                 .catch((err: unknown) => { if (current) setRelatedError(errorMessage(err)); });
         } else if (resource === "construction-expenses") {
             void Promise.all([
@@ -304,7 +305,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         setLoading(true);
         setError("");
         try {
-            const response = await axiosInstance.get(endpoint, { params: { ...filters, per_page: perPage, page } });
+            const response = await axiosInstance.get(endpoint, { params: { ...filters, ...(resource === "construction-expenses" ? { project_id: "none" } : {}), per_page: perPage, page } });
             const resultRows = Array.isArray(response.data?.data) ? response.data.data : [];
             if (load !== latestLoad.current) return; // a newer filter or search has taken over
             setRows(resultRows);
@@ -325,6 +326,22 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
     const singularTitle = definition.title.replace(/ies$/, "y").replace(/s$/, "");
     const editingRow = editingId === null ? undefined : rows.find((row) => Number(row.id) === editingId);
+    // A receipt starts with who paid: the customers are those of the projects, and a customer's projects are the only choices.
+    const payerOf = (row?: Record<string, unknown>) => !row ? "" : row.customer_id ? String(row.customer_id) : row.client_name ? `name-${String(row.client_name)}` : "";
+    const payers = resource === "revenues" ? [...new Map(relatedRows.projects.filter(payerOf).map((row) => [payerOf(row), String(row.client_name ?? "")])).entries()]
+        .map(([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label)) : [];
+    const payerProjects = payer ? relatedRows.projects.filter((row) => payerOf(row) === payer) : relatedRows.projects;
+    const pickProject = (id: string) => {
+        const project = relatedRows.projects.find((row) => String(row.id) === id);
+        // A receipt starts in its project's currency.
+        setForm((current) => ({ ...current, project_id: id, ...("currency_code" in current ? { currency_code: String(project?.currency_code ?? current.currency_code) } : {}) }));
+        if (project) setPayer(payerOf(project));
+    };
+    const pickPayer = (value: string) => {
+        setPayer(value);
+        const own = relatedRows.projects.filter((row) => payerOf(row) === value);
+        pickProject(value && own.length === 1 ? String(own[0].id) : "");
+    };
     const formFields = definition.fields.map((field) => {
         if ((resource === "employees" || resource === "positions") && field.key === "department_id") {
             return { ...field, options: [{ label: "Select department", value: "" }, ...relatedRows.departments.map((row) => ({ label: String(row.name ?? ""), value: String(row.id) }))] };
@@ -336,7 +353,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             return { ...field, options: [{ label: "Select title", value: "" }, ...relatedRows.positions.map((row) => ({ label: String(row.title ?? ""), value: String(row.id) }))] };
         }
         if (resource === "revenues" && field.key === "project_id") {
-            return { ...field, options: [{ label: "Select project", value: "" }, ...relatedRows.projects.map((row) => ({ label: `${row.reference ? `${row.reference} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
+            return { ...field, options: [{ label: "Select project", value: "" }, ...payerProjects.map((row) => ({ label: `${row.reference ? `${row.reference} — ` : ""}${String(row.name ?? "")}`, value: String(row.id) }))] };
         }
         if (resource === "revenues" && field.key === "payment_method_id") {
             const kept = editingId !== null && form.payment_method_id && !paymentMethods.some((method) => method.value === form.payment_method_id);
@@ -369,6 +386,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
     const openCreate = () => {
         setEditingId(null);
+        setPayer("");
         setForm({ ...emptyForm(formFields), ...(isCustomers ? { customer_type: customerType || "company" } : {}) });
         setNewCategoryName("");
         setFormOpen(true);
@@ -377,6 +395,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
 
     const openEdit = (row: Record<string, unknown>) => {
         setEditingId(Number(row.id));
+        setPayer(payerOf(relatedRows.projects.find((project) => Number(project.id) === Number(row.project_id))));
         setForm(Object.fromEntries(formFields.map((field) => {
             const value = row[field.key];
             return [field.key, field.type === "checkbox" ? Boolean(value) : value == null || (field.type === "number" && Number(value) === 0) ? "" : String(value)];
@@ -519,7 +538,9 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         ? EMPLOYEE_COLUMNS.filter((column) => !SALARY_COLUMNS.includes(column) || seesSalary)
         : isDepartments
             ? DEPARTMENT_COLUMNS
-            : definition.columns;
+            : isCustomers && hasPermission("view revenues")
+                ? [...definition.columns, "balance"]
+                : definition.columns;
     const columns = [...baseColumns, "who"];
     const positionNames = new Map(relatedRows.positions.map((row) => [Number(row.id), String(row.title ?? "")]));
     const departmentNames = new Map(relatedRows.departments.map((row) => [Number(row.id), String(row.name ?? "")]));
@@ -553,6 +574,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         department_id: "Department",
         project_id: "Project",
         client_name: "Customer",
+        revenue_no: "Receipt No",
         revenue_date: "Date Received",
         head: "HOD",
         members: "Members",
@@ -576,9 +598,13 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
         visibleRows.forEach(row => allSelected ? next.delete(Number(row.id)) : next.add(Number(row.id)));
         return next;
     });
+    /** What the customer still has to pay; a customer without a project owes nothing. */
+    const customerBalances = (row: ResourceRow) => (Array.isArray(row.balances) ? row.balances : []) as { currency_code: string; balance: number }[];
+    const customerBalance = (row: ResourceRow) => customerBalances(row).map((own) => money(own.balance, own.currency_code)).join(" + ") || money(0, "USD");
     /** What a table cell says, as plain text for the PDF, Excel and print versions. */
     const cellText = (row: ResourceRow, column: string): string => {
         if (column === "who") return String(row.who ?? "") || "System";
+        if (isCustomers && column === "balance") return customerBalance(row);
         if (isEmployees && column === "first_name") return employeeName(row);
         if (isEmployees && column === "position_id") return positionNames.get(Number(row.position_id)) ?? "";
         if (column === "salary_type") return salaryTypeLabel(row.salary_type);
@@ -612,9 +638,11 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
             const currencies = new Set(records.map((row) => row.currency_code));
             const numeric = (column: string) => format === "xlsx" && definition.fields.some((field) => field.key === column && field.type === "number" && column !== "salary_amount")
                 && (!["revenues", "construction-expenses"].includes(resource) || currencies.size === 1);
+            const owed = new Set(records.flatMap((row) => customerBalances(row).map((own) => own.currency_code)));
+            const balanceAsNumber = isCustomers && format === "xlsx" && owed.size === 1;
             await exportSheet(format, definition.title, {
-                headers: columns.map((column) => ["revenues", "construction-expenses"].includes(resource) && numeric(column) ? `${columnLabel(column)} (${currencySign(records[0].currency_code)})` : columnLabel(column)),
-                rows: records.map((row) => columns.map((column) => numeric(column) && row[column] != null && row[column] !== "" ? Number(row[column]) : cellText(row, column))),
+                headers: columns.map((column) => balanceAsNumber && column === "balance" ? `Balance (${currencySign([...owed][0])})` : ["revenues", "construction-expenses"].includes(resource) && numeric(column) ? `${columnLabel(column)} (${currencySign(records[0].currency_code)})` : columnLabel(column)),
+                rows: records.map((row) => columns.map((column) => balanceAsNumber && column === "balance" ? customerBalances(row)[0]?.balance ?? 0 : numeric(column) && row[column] != null && row[column] !== "" ? Number(row[column]) : cellText(row, column))),
             });
         } catch (exportError) {
             toast.error(errorMessage(exportError));
@@ -622,6 +650,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
     };
     const formatCell = (row: Record<string, unknown>, column: string) => {
         if (column === "who") return <WhoCell who={row.who as string} who_action={row.who_action as string}/>;
+        if (isCustomers && column === "balance") return <b>{customerBalance(row)}</b>;
         if (isEmployees && column === "first_name") {
             const name = employeeName(row);
             return <b>{name || "—"}</b>;
@@ -784,7 +813,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                 title={`${editingId === null ? "Add" : "Edit"} ${singularTitle}`}
                 subtitle={editingId === null && !WITHOUT_CODE.includes(resource) ? "The code is created automatically when you save." : undefined}
                 onClose={() => setFormOpen(false)}
-                size={formFields.length > 6 ? "wide" : "normal"}
+                size={formFields.length > 6 || resource === "revenues" ? "wide" : "normal"}
                 footer={<>
                     <button type="button" className="btn btn-cancel" onClick={() => setFormOpen(false)}>Cancel</button>
                     <button type="submit" form="construction-resource-form" className="btn btn-primary" disabled={saving}>{saving ? "Saving…" : editingId === null ? `Add ${singularTitle}` : "Save changes"}</button>
@@ -808,6 +837,10 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                         </div>
                     )}
                     {paidExpense && <p className="field full">Money was already paid for this expense, so its amount and currency are locked.</p>}
+                    {resource === "revenues" && <label className="field"><span>Customer</span>
+                        <SearchSelect value={payer} choices={[{ label: "Select customer", value: "" }, ...payers]} onChange={pickPayer} placeholder="Select customer"/>
+                        {payer && !form.project_id && <small>This customer has more than one project. Choose one.</small>}
+                    </label>}
                     {formFields.filter((field) => field.key !== "customer_type").map((field) => {
                         const isLongText = ["description", "notes", "address"].includes(field.key);
                         const placeholder = placeholderForField(field);
@@ -826,14 +859,7 @@ const ConstructionResourcePage: React.FC<{ resource: string }> = ({ resource }) 
                                     disabled={isLocked(field.key)}
                                     value={String(form[field.key] ?? "")}
                                     choices={field.options || []}
-                                    onChange={(value) => setForm((current) => ({
-                                        ...current,
-                                        [field.key]: value,
-                                        ...(field.key === "project_id" && "currency_code" in current ? {
-                                            // A revenue starts in its project's currency.
-                                            currency_code: String(relatedRows.projects.find((row) => String(row.id) === value)?.currency_code ?? current.currency_code),
-                                        } : {}),
-                                    }))}
+                                    onChange={(value) => field.key === "project_id" ? pickProject(value) : setForm((current) => ({ ...current, [field.key]: value }))}
                                     placeholder={`Select ${field.label.toLowerCase()}`}
                                 />
                             ) : field.type === "date" ? (
