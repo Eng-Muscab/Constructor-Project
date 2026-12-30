@@ -5,6 +5,7 @@ import type {
     SidebarAccessChecker,
 } from "../types/sidebar";
 import type { IconName } from "../components/Icon";
+import { SETTINGS_PERMISSIONS } from "./settingsNavigation";
 
 const link = (
     id: string,
@@ -48,11 +49,11 @@ export const constructionSections: MenuSection[] = [
                 ...link("employees", "Employees", "users", "/construction/employees", ["view employees", "view departments", "view positions"]),
                 matchRoutes: ["/construction/employees", "/construction/departments", "/construction/positions"],
             },
+            link("customers", "Customers", "users", "/construction/customers", ["view customers"]),
             {
                 ...link("attendance", "Attendance", "calendar", "/construction/attendance", ["view attendance", "view payroll periods"]),
                 matchRoutes: ["/construction/attendance", "/construction/weekly-salaries"],
             },
-            link("customers", "Customers", "users", "/construction/customers", ["view customers"]),
         ],
     },
     {
@@ -73,7 +74,7 @@ export const constructionSections: MenuSection[] = [
                 ...link("accounts", "Accounts", "wallet", "/construction/transactions", ["view transactions", "view payment methods", "view waafi settings"]),
                 matchRoutes: ["/construction/transactions", "/construction/payment-methods", "/construction/waafi"],
             },
-            link("revenues", "Revenue", "money", "/construction/revenues", ["view revenues"]),
+            link("revenues", "Receipts", "money", "/construction/revenues", ["view revenues"]),
             {
                 ...link("expenses", "Expense", "receipt", "/construction/construction-expenses", ["view construction expenses", "view expense categories"]),
                 matchRoutes: [
@@ -99,10 +100,10 @@ export const constructionSections: MenuSection[] = [
     {
         id: "system",
         label: "System",
-        permissions: ["view users", "manage settings", "view logs", "view trash items"],
+        permissions: ["view users", ...SETTINGS_PERMISSIONS, "view logs", "view trash items"],
         items: [
             {
-                ...link("administration", "Administration", "settings", "/users", ["view users", "manage settings"]),
+                ...link("administration", "Administration", "settings", "/users", ["view users", ...SETTINGS_PERMISSIONS]),
                 matchRoutes: ["/users", "/settings"],
             },
             {
@@ -155,21 +156,28 @@ export const visibleSidebarSections = (access: SidebarAccessChecker): MenuSectio
         }))
         .filter(section => section.items.length > 0);
 
-const TAB_VIEW_PERMISSIONS: Record<string, string> = {
-    "/construction/departments": "view departments",
-    "/construction/positions": "view positions",
-    "/construction/attendance": "view attendance",
-    "/construction/weekly-salaries": "view payroll periods",
-    "/construction/transactions": "view transactions",
-    "/construction/payment-methods": "view payment methods",
-    "/construction/waafi": "view waafi settings",
-    "/construction/materials": "view materials",
-    "/construction/equipment": "view equipment",
-    "/construction/expense-categories": "view expense categories",
+/** One of these opens the page, so a menu never leads someone to a page they may not see. */
+const TAB_VIEW_PERMISSIONS: Record<string, string[]> = {
+    "/construction/departments": ["view departments"],
+    "/construction/positions": ["view positions"],
+    "/construction/attendance": ["view attendance"],
+    "/construction/weekly-salaries": ["view payroll periods"],
+    "/construction/transactions": ["view transactions"],
+    "/construction/payment-methods": ["view payment methods"],
+    "/construction/waafi": ["view waafi settings"],
+    "/construction/materials": ["view materials"],
+    "/construction/equipment": ["view equipment"],
+    "/construction/expense-categories": ["view expense categories"],
+    "/construction/construction-expenses": ["view construction expenses"],
+    "/construction/expense-payments": ["view construction expenses"],
+    "/users": ["view users"],
+    "/settings": SETTINGS_PERMISSIONS,
+    "/logs": ["view logs"],
+    "/trash": ["view trash items"],
 };
 
 export const resolvedItemRoute = (item: MenuItem, hasPermission: (permission: string) => boolean): string | undefined =>
-    item.matchRoutes?.find(route => !TAB_VIEW_PERMISSIONS[route] || hasPermission(TAB_VIEW_PERMISSIONS[route])) || item.route;
+    item.matchRoutes?.find(route => !TAB_VIEW_PERMISSIONS[route] || TAB_VIEW_PERMISSIONS[route].some(hasPermission)) || item.route;
 
 export const sidebarPaths = (): Set<string> => {
     const paths = new Set<string>();

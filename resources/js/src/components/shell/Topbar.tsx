@@ -1,3 +1,4 @@
+import { SETTINGS_PERMISSIONS } from "../../lib/settingsNavigation";
 import { usePermission } from "../../hooks/usePermission";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Cookies from "js-cookie";
@@ -22,30 +23,30 @@ type SearchItem = {
     label: string;
     path: string;
     icon: IconName;
-    /** Only people who may open the page see it. */
-    permission: string;
+    /** One of these opens the page; others do not see it. */
+    permissions: string[];
 };
 
 const LOOKING_FOR: SearchItem[] = [
-    { label: "Projects", path: "/construction/projects", icon: "building", permission: "view projects" },
-    { label: "Departments", path: "/construction/work-categories", icon: "filter", permission: "view work categories" },
-    { label: "Employees", path: "/construction/employees", icon: "users", permission: "view employees" },
-    { label: "Customers", path: "/construction/customers", icon: "users", permission: "view customers" },
-    { label: "Attendance", path: "/construction/attendance", icon: "calendar", permission: "view attendance" },
-    { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet", permission: "view payroll periods" },
-    { label: "Transactions", path: "/construction/transactions", icon: "receipt", permission: "view transactions" },
-    { label: "Payment Methods", path: "/construction/payment-methods", icon: "wallet", permission: "view payment methods" },
-    { label: "Reports", path: "/construction/reports", icon: "chart", permission: "view reports" },
+    { label: "Projects", path: "/construction/projects", icon: "building", permissions: ["view projects"] },
+    { label: "Departments", path: "/construction/work-categories", icon: "filter", permissions: ["view work categories"] },
+    { label: "Employees", path: "/construction/employees", icon: "users", permissions: ["view employees"] },
+    { label: "Customers", path: "/construction/customers", icon: "users", permissions: ["view customers"] },
+    { label: "Attendance", path: "/construction/attendance", icon: "calendar", permissions: ["view attendance"] },
+    { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet", permissions: ["view payroll periods"] },
+    { label: "Transactions", path: "/construction/transactions", icon: "receipt", permissions: ["view transactions"] },
+    { label: "Payment Methods", path: "/construction/payment-methods", icon: "wallet", permissions: ["view payment methods"] },
+    { label: "Reports", path: "/construction/reports", icon: "chart", permissions: ["view reports"] },
 ];
 
 const QUICK_ACTIONS: SearchItem[] = [
-    { label: "Projects Register", path: "/construction/projects", icon: "plus", permission: "view projects" },
-    { label: "Departments", path: "/construction/work-categories", icon: "plus", permission: "view work categories" },
-    { label: "Revenue", path: "/construction/revenues", icon: "plus", permission: "view revenues" },
-    { label: "Expense Charges", path: "/construction/construction-expenses", icon: "plus", permission: "view construction expenses" },
-    { label: "Payroll Periods", path: "/construction/payroll-periods", icon: "plus", permission: "view payroll periods" },
-    { label: "Users & Access", path: "/users", icon: "users", permission: "view users" },
-    { label: "Settings", path: "/settings", icon: "settings", permission: "manage settings" },
+    { label: "Projects", path: "/construction/projects", icon: "plus", permissions: ["view projects"] },
+    { label: "Departments", path: "/construction/work-categories", icon: "plus", permissions: ["view work categories"] },
+    { label: "Receipts", path: "/construction/revenues", icon: "plus", permissions: ["view revenues"] },
+    { label: "Expense Charges", path: "/construction/construction-expenses", icon: "plus", permissions: ["view construction expenses"] },
+    { label: "Payroll", path: "/construction/payroll-periods", icon: "plus", permissions: ["view payroll periods"] },
+    { label: "Users", path: "/users", icon: "users", permissions: ["view users"] },
+    { label: "Settings", path: "/settings", icon: "settings", permissions: SETTINGS_PERMISSIONS },
 ];
 
 const ALL_ITEMS = [...LOOKING_FOR, ...QUICK_ACTIONS];
@@ -78,7 +79,7 @@ const toggleFullscreen = async () => {
 
 export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, cycleTheme, language, setLanguage }: Props) {
     const navigate = useNavigate();
-    const { hasPermission } = usePermission();
+    const { hasAnyPermission } = usePermission();
     const modalInputRef = useRef<HTMLInputElement>(null);
     const [searchQuery, setSearchQuery] = useState("");
     const [searchOpen, setSearchOpen] = useState(false);
@@ -89,13 +90,13 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
 
     const filteredChips = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        return LOOKING_FOR.filter((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q));
-    }, [searchQuery, hasPermission]);
+        return LOOKING_FOR.filter((item) => hasAnyPermission(item.permissions) && item.label.toLowerCase().includes(q));
+    }, [searchQuery, hasAnyPermission]);
 
     const filteredActions = useMemo(() => {
         const q = searchQuery.trim().toLowerCase();
-        return QUICK_ACTIONS.filter((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q));
-    }, [searchQuery, hasPermission]);
+        return QUICK_ACTIONS.filter((item) => hasAnyPermission(item.permissions) && item.label.toLowerCase().includes(q));
+    }, [searchQuery, hasAnyPermission]);
 
     useEffect(() => {
         const onKeyDown = (event: KeyboardEvent) => {
@@ -132,7 +133,7 @@ export default function Topbar({ collapsed, toggleCollapsed, openMobile, theme, 
     const handleSubmitSearch = () => {
         const q = searchQuery.trim();
         if (!q) return;
-        const match = ALL_ITEMS.find((item) => hasPermission(item.permission) && item.label.toLowerCase().includes(q.toLowerCase()));
+        const match = ALL_ITEMS.find((item) => hasAnyPermission(item.permissions) && item.label.toLowerCase().includes(q.toLowerCase()));
         handleSelectItem(match ? { label: match.label, path: match.path } : { label: q });
     };
 

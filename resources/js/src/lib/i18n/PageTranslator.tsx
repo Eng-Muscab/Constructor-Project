@@ -29,7 +29,7 @@ const ENGLISH_PART_NAMES: Record<string, string> = {
     "Rinjiile": "Painting",
 };
 const PART_NAME_PATTERN = new RegExp(`\\b(${Object.keys(ENGLISH_PART_NAMES).join("|")})\\b`, "g");
-const toEnglishNames = (text: string): string | undefined => {
+export const toEnglishNames = (text: string): string | undefined => {
     const result = text.replace(PART_NAME_PATTERN, name => ENGLISH_PART_NAMES[name]);
     return result === text ? undefined : result;
 };
@@ -52,6 +52,8 @@ const SENTENCES: [RegExp, (match: RegExpExecArray, word: (text: string) => strin
     [/^No more costs can be added to (.+) until extra money is approved\.$/, (m, word) => `Kharash kale laguma dari karo ${word(m[1])} ilaa lacag dheeraad ah la ansixiyo.`],
     [/^Extra amount \((.+)\) \*$/, m => `Qaddarka dheeraadka ah (${m[1]}) *`],
     [/^(.+)% of the contract$/, m => `${m[1]}% qandaraaska`],
+    [/^You need the "(.+)" permission\.$/, m => `Waxaad u baahan tahay oggolaanshaha "${m[1]}".`],
+    [/^(.+)% of all expenses$/, m => `${m[1]}% dhammaan kharashyada`],
     [/^Includes (.+) extra$/, m => `Waxaa ku jira ${m[1]} dheeraad ah`],
     [/^(\S*\d[\d,.]*) left$/, m => `${m[1]} ayaa haray`],
     [/^Cancel payment (.+) of (.+)\? The money will be owed again\.$/, m => `Ma joojinaysaa lacag bixinta ${m[1]} ee ${m[2]}? Lacagta mar kale ayaa la isku lahaan doonaa.`],

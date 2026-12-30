@@ -45,12 +45,7 @@ export default function Sidebar({ mobileOpen, closeMobile }: Props) {
         item.id === activeItemId || !!item.children?.some(itemContainsActive);
 
     const renderItem = (item: MenuItem) => {
-        let route = resolvedItemRoute(item, hasPermission);
-        if (item.id === "administration") {
-            route = hasPermission("view users") ? "/users" : "/settings";
-        } else if (item.id === "operations" && !hasPermission("view logs")) {
-            route = "/trash";
-        }
+        const route = resolvedItemRoute(item, hasPermission);
         const hasChildren = !!item.children?.length;
         const childIsActive = !!item.children?.some(itemContainsActive);
 

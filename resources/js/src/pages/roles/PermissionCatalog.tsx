@@ -1,6 +1,6 @@
 import Icon from "../../components/Icon";
 import { IPermission } from "../../types";
-import { pageName, pretty, sentence } from "./roleUtils";
+import { permissionLabel } from "./roleUtils";
 
 type Props = { groups: Record<string, IPermission[]>; search: string; onSearch: (value: string) => void; loading: boolean };
 
@@ -8,7 +8,7 @@ type Props = { groups: Record<string, IPermission[]>; search: string; onSearch: 
 export default function PermissionCatalog({ groups, search, onSearch, loading }: Props) {
     const catalogQuery = search.trim().toLowerCase();
     const catalog = Object.entries(groups)
-        .map(([group, items]) => [group, pretty(group).toLowerCase().includes(catalogQuery) ? items : items.filter(permission => permission.name.toLowerCase().includes(catalogQuery))] as const)
+        .map(([group, items]) => [group, group.toLowerCase().includes(catalogQuery) ? items : items.filter(permission => permissionLabel(permission).toLowerCase().includes(catalogQuery))] as const)
         .filter(([, items]) => items.length);
 
     return <>
@@ -21,8 +21,8 @@ export default function PermissionCatalog({ groups, search, onSearch, loading }:
         </div>
         <div className="set-catalog">
             {catalog.map(([group, items]) => <section key={group}>
-                <h3><Icon name="roles" size={15}/>{pretty(group)}</h3>
-                <div>{items.map(permission => <p key={permission.id}><Icon name="check" size={10}/>{sentence(pageName(permission.name))}</p>)}</div>
+                <h3><Icon name="roles" size={15}/>{group}</h3>
+                <div>{items.map(permission => <p key={permission.id}><Icon name="check" size={10}/>{permissionLabel(permission)}</p>)}</div>
             </section>)}
             {!catalog.length && <p className="set-empty">{loading ? "Loading permissions…" : "No permissions match your search."}</p>}
         </div>

@@ -24,10 +24,9 @@ class DeletedRecords
     private const PAID_AS = ['construction_expenses' => 'construction_expense', 'supplier_invoices' => 'supplier_invoice',
         'project_items' => ProjectPayments::WORK, 'project_material_invoices' => ProjectPayments::INVOICE];
 
+    /** Only what has another name than its page: the pages are named in config/permissions.php. */
     private const LABELS = [
-        'work_categories' => 'Project Departments',
         'model_has_roles' => 'Users',
-        'construction_expenses' => 'Project Expenses',
         'payment_allocations' => 'Payments',
         'audit_logs' => 'Activity Logs',
         'record_images' => 'Images',
@@ -159,7 +158,7 @@ class DeletedRecords
 
     public static function label(string $table): string
     {
-        return self::LABELS[$table] ?? Str::headline($table);
+        return self::LABELS[$table] ?? collect(config('permissions.menu'))->collapse()->get(str_replace('_', ' ', $table)) ?? Str::headline($table);
     }
 
     private static function walk(string $table, array $ids, callable $visit, array $seen = []): void

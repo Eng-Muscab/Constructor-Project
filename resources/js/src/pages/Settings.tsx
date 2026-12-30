@@ -15,15 +15,15 @@ type SectionId = string;
 
 export default function Settings(){
     const user = useSelector((state: IRootState) => state.auth.user);
-    const { hasPermission } = usePermission();
+    const { hasAnyPermission } = usePermission();
     const [params, setParams] = useSearchParams();
     const initial = params.get("section");
     const settingsOrder = user?.preferences?.sidebarOrder?.tabs?.settings || [];
-    const sections = SETTINGS_NAVIGATION.filter(item => item.id !== "roles" || hasPermission("view roles")).sort((a, b) => {
+    const sections = SETTINGS_NAVIGATION.filter(item => hasAnyPermission(item.permissions)).sort((a, b) => {
         const ai = settingsOrder.indexOf(a.id), bi = settingsOrder.indexOf(b.id);
         return (ai < 0 ? Number.MAX_SAFE_INTEGER : ai) - (bi < 0 ? Number.MAX_SAFE_INTEGER : bi);
     });
-    const [active,setActive] = useState<SectionId>(sections.some(item=>item.id===initial)?initial as SectionId:"organization");
+    const [active,setActive] = useState<SectionId>(sections.some(item=>item.id===initial)?initial as SectionId:sections.some(item=>item.id==="organization")?"organization":sections[0]?.id);
     const select = (id:SectionId) => {setActive(id);setParams({section:id},{replace:true})};
     return <div className="settings-page">
         <div className="breadcrumb settings-breadcrumb"><span>Dashboard</span><span>›</span><b>Settings</b></div>
@@ -34,7 +34,7 @@ export default function Settings(){
                 {active==="organization"?<OrganizationSettings/>
                 :active==="roles"?<Roles embedded/>
                 :active==="sidebar-order"?<SidebarMenuOrdering/>
-                :<DatabaseUpdates/>}
+                :active==="database"?<DatabaseUpdates/>:null}
             </main>
         </div></section>
     </div>;

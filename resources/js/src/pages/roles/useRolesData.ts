@@ -2,18 +2,18 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { roleApi } from "../../services/role";
 import { IPermission } from "../../types";
-import { ACTIONS, Action, Module, RoleRow, namesOf, pageName, pretty } from "./roleUtils";
+import { ACTIONS, Action, Module, RoleRow, namesOf, pretty } from "./roleUtils";
 
 /** Roles + available permissions, plus the derived groups / matrix modules / table rows. */
 export function useRolesData() {
     const roles = useQuery({ queryKey: ["roles"], queryFn: () => roleApi.getAll({ per_page: 100, sort_by: "name", sort_direction: "asc" }) });
     const permissions = useQuery({ queryKey: ["permissions"], queryFn: () => roleApi.getAvailablePermissions() });
 
-    // permissions grouped by module (for example, "view projects" → "projects")
+    // permissions grouped by the name of their page, in the order of the menu
     const groups = useMemo(() => {
         const result: Record<string, IPermission[]> = {};
         (permissions.data || []).forEach(permission => {
-            const group = pageName(permission.name.split(" ").slice(1).join(" ")) || "general";
+            const group = permission.module || "General";
             (result[group] ||= []).push(permission);
         });
         return result;
@@ -27,8 +27,8 @@ export function useRolesData() {
             if (ACTIONS.includes(verb)) cells[verb] = permission.name;
             else others.push(permission.name);
         });
-        return { name: module, cells, others };
-    }).sort((a, b) => pretty(a.name).localeCompare(pretty(b.name))), [groups]);
+        return { name: module, menu: items[0].menu || "Other", cells, others };
+    }), [groups]);
 
     const matrixNames = useMemo(() => modules.flatMap(namesOf), [modules]);
 

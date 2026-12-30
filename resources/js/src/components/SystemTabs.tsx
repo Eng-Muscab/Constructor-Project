@@ -1,33 +1,34 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { usePermission } from "../hooks/usePermission";
+import { SETTINGS_PERMISSIONS } from "../lib/settingsNavigation";
 import { useT } from "../lib/i18n";
 import type { IRootState } from "../store";
 import Icon, { IconName } from "./Icon";
 
-type SystemTab = { label: string; path: string; icon: IconName; permission: string };
+type SystemTab = { label: string; path: string; icon: IconName; permissions: string[] };
 type SystemTabGroup = "administration" | "operations";
 
-const SYSTEM_TABS: Record<SystemTabGroup, SystemTab[]> = {
+export const SYSTEM_TABS: Record<SystemTabGroup, SystemTab[]> = {
     administration: [
-        { label: "Users", path: "/users", icon: "users", permission: "view users" },
-        { label: "Settings", path: "/settings", icon: "settings", permission: "manage settings" },
+        { label: "Users", path: "/users", icon: "users", permissions: ["view users"] },
+        { label: "Settings", path: "/settings", icon: "settings", permissions: SETTINGS_PERMISSIONS },
     ],
     operations: [
-        { label: "Activity Logs", path: "/logs", icon: "logs", permission: "view logs" },
-        { label: "Deleted Records", path: "/trash", icon: "trash", permission: "view trash items" },
+        { label: "Activity Logs", path: "/logs", icon: "logs", permissions: ["view logs"] },
+        { label: "Deleted Records", path: "/trash", icon: "trash", permissions: ["view trash items"] },
     ],
 };
 
 export default function SystemTabs({ group }: { group: SystemTabGroup }) {
-    const { hasPermission } = usePermission();
+    const { hasAnyPermission } = usePermission();
     const { tr } = useT();
     const { pathname } = useLocation();
     const user = useSelector((state: IRootState) => state.auth.user);
     const savedOrder = user?.preferences?.sidebarOrder?.tabs?.[group] || [];
     const orderRank = new Map(savedOrder.map((path, index) => [path, index]));
     const tabs = SYSTEM_TABS[group]
-        .filter(tab => hasPermission(tab.permission))
+        .filter(tab => hasAnyPermission(tab.permissions))
         .sort((a, b) =>
             (orderRank.get(a.path) ?? Number.MAX_SAFE_INTEGER) -
             (orderRank.get(b.path) ?? Number.MAX_SAFE_INTEGER)

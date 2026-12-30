@@ -2,6 +2,8 @@ import { useMemo, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { toast } from "sonner";
 import Icon from "../../components/Icon";
+import { ACCOUNTS_TABS, ATTENDANCE_TABS, EQUIPMENT_TABS, EXPENSE_TABS } from "../../components/ModuleTabs";
+import { SYSTEM_TABS } from "../../components/SystemTabs";
 import { SETTINGS_NAVIGATION } from "../../lib/settingsNavigation";
 import { constructionSections, orderSidebarSections, SidebarOrder } from "../../lib/sidebar";
 import type { IRootState } from "../../store";
@@ -22,13 +24,18 @@ const menusForSection = (sectionId: string) => {
     return section.items.map(item => ({ id: item.id, label: item.label, icon: item.icon }));
 };
 
+/** The names the tabs have on their pages. */
+const TAB_LABELS = new Map([...ACCOUNTS_TABS, ...ATTENDANCE_TABS, ...EXPENSE_TABS, ...EQUIPMENT_TABS, ...SYSTEM_TABS.administration, ...SYSTEM_TABS.operations].map(tab => [tab.path, tab.label]));
+// The tabs of the Employees page.
+TAB_LABELS.set("/construction/departments", "Departments").set("/construction/positions", "Titles");
+
 const tabsForMenu = (menuId: string) => {
     if (menuId === "settings") return SETTINGS_NAVIGATION.map(item => ({ ...item }));
     const menu = constructionSections.flatMap(section => section.items).find(item => item.id === menuId);
     const routes = menu?.matchRoutes || (menu?.route ? [menu.route] : []);
     return routes.map(path => ({
         id: path,
-        label: path.split("/").filter(Boolean).pop()?.replace(/-/g, " ") || path,
+        label: TAB_LABELS.get(path) || (path === menu?.route ? menu.label : "") || path.split("/").filter(Boolean).pop()?.replace(/-/g, " ") || path,
         icon: menu?.icon || "dashboard",
     }));
 };

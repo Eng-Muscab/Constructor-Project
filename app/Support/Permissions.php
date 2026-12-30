@@ -15,6 +15,25 @@ class Permissions
         return collect(config("permissions.{$list}"))->flatMap(fn (array $verbs, string $module) => array_map(fn ($verb) => "{$verb} {$module}", $verbs))->values()->all();
     }
 
+    /** @return array{menu: string, module: string} the menu heading and the name on the screen of what a permission is for */
+    public static function place(string $permission): array
+    {
+        $module = explode(' ', $permission, 2)[1] ?? $permission;
+        foreach (config('permissions.menu') as $menu => $modules) {
+            if (isset($modules[$module])) {
+                return ['menu' => $menu, 'module' => $modules[$module]];
+            }
+        }
+
+        return ['menu' => 'Other', 'module' => ucwords($module)];
+    }
+
+    /** What a refused person reads: the permission by the name it has on the Roles page. */
+    public static function needed(string $permission): string
+    {
+        return 'You need the "' . ucfirst(explode(' ', $permission, 2)[0]) . ' ' . self::place($permission)['module'] . '" permission.';
+    }
+
     /**
      * Saves the permissions that are new in the list and gives them to the admin role. What an administrator chose for
      * the existing ones is never touched, and nothing is deleted here: that takes a migration.

@@ -48,6 +48,33 @@ class PermissionsMatchTest extends TestCase
         $this->assertSame([], $checked->diff([...$names, ...$withoutScreen])->values()->all(), 'The server checks it, but it is not in the list.');
     }
 
+    public function test_permissions_have_the_names_and_the_order_of_the_menu(): void
+    {
+        $menu = collect(config('permissions.menu'));
+        // Every module has a name on the screen, in the order of the list.
+        $this->assertSame(array_keys(config('permissions.modules')), $menu->flatMap(fn ($modules) => array_keys($modules))->all());
+
+        $sidebar = File::get(resource_path('js/src/lib/sidebar.ts'));
+        preg_match_all('/^        label: "([^"]+)"/m', $sidebar, $headings);
+        $this->assertSame($menu->keys()->all(), $headings[1]);
+        // The name is one a menu, a tab or a part of the settings has. These are not pages, but something done on one.
+        $screens = $sidebar . File::get(resource_path('js/src/components/ModuleTabs.tsx')) . File::get(resource_path('js/src/components/SystemTabs.tsx'))
+            . File::get(resource_path('js/src/lib/settingsNavigation.ts')) . File::get(resource_path('js/src/pages/ConstructionResourcePage.tsx'));
+        $notPages = ['Project Status', 'Extra Money', 'Cancelled Payments', 'Project Departments', 'Roles'];
+        $this->assertSame([], $menu->flatMap(fn ($modules) => array_values($modules))->unique()->diff($notPages)->reject(fn ($name) => str_contains($screens, "\"{$name}\""))->values()->all());
+
+        // Both the list of the Roles page and a refusal use that name.
+        $this->seed(RolePermissionSeeder::class);
+        $user = User::factory()->create(['status' => 'active']);
+        $user->givePermissionTo('view roles');
+        Sanctum::actingAs($user);
+        $list = collect($this->getJson('/api/v1/roles/permissions/available')->assertOk()->json('data'));
+        $this->assertSame(Permissions::names(), $list->pluck('name')->all());
+        $this->assertSame(['Finance & Payroll', 'Expense Charges'], array_values(collect($list->firstWhere('name', 'view construction expenses'))->only(['menu', 'module'])->sortKeys()->all()));
+        $this->assertStringContainsString('You need the \"View Expense Charges\" permission.', $this->getJson('/api/v1/construction/construction-expenses')->assertForbidden()->getContent());
+        $this->assertStringContainsString('You need the \"View Users\" permission.', $this->getJson('/api/v1/users')->assertForbidden()->getContent());
+    }
+
     public function test_a_new_permission_in_the_list_appears_by_itself_and_goes_to_the_admin_role_only(): void
     {
         $this->seed(RolePermissionSeeder::class);

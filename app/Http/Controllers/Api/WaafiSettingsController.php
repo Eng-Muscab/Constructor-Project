@@ -136,7 +136,7 @@ class WaafiSettingsController extends Controller
 
     private function companyId(Request $request, string $permission): int
     {
-        abort_unless($request->user()->can($permission), 403, "You need the \"{$permission}\" permission.");
+        abort_unless($request->user()->can($permission), 403, \App\Support\Permissions::needed($permission));
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
 

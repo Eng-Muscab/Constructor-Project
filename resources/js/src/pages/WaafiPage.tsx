@@ -134,7 +134,7 @@ export default function WaafiPage() {
 
     return (
         <section className="construction-page construction-page--flat">
-            <PageHead title="WAAFI Payments" description="Secure mobile-wallet collection and invoice posting" onRefresh={() => { void load(); setRefresh((count) => count + 1); }} />
+            <PageHead title="Waafi" description="Secure mobile-wallet collection and invoice posting" onRefresh={() => { void load(); setRefresh((count) => count + 1); }} />
             <ModuleTabs tabs={ACCOUNTS_TABS} />
             {loadError && <div role="alert" className="alert alert-danger">{loadError}</div>}
             {settings && (

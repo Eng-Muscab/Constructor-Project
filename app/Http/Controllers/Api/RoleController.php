@@ -82,8 +82,11 @@ class RoleController extends BaseController
             Permissions::sync();
             $permissions = Permission::select('id', 'name', 'guard_name')
                 ->whereIn('name', Permissions::names())
-                ->orderBy('name')
-                ->get();
+                ->get()
+                // In the order of the menu, by the names on the screen.
+                ->sortBy(fn ($permission) => array_search($permission->name, Permissions::names(), true))
+                ->map(fn ($permission) => $permission->only(['id', 'name', 'guard_name']) + Permissions::place($permission->name))
+                ->values();
 
             return $this->successResponse($permissions, 'Available permissions retrieved successfully');
         } catch (\Exception $e) {

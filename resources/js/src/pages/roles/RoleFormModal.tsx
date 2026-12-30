@@ -1,6 +1,6 @@
 import Modal from "../../components/Modal";
 import { IPermission } from "../../types";
-import { isAdmin, pretty } from "./roleUtils";
+import { isAdmin, permissionLabel } from "./roleUtils";
 import { RoleFormState } from "./useRoleForm";
 
 type Props = { form: RoleFormState; permissions?: IPermission[]; groups: Record<string, IPermission[]> };
@@ -25,11 +25,11 @@ export default function RoleFormModal({ form, permissions, groups }: Props) {
             </div>
             <div className="permission-groups">
                 {Object.entries(groups).map(([group, items]) => <div className="permission-group" key={group}>
-                    <h4>{pretty(group)}</h4>
+                    <h4>{group}</h4>
                     <div>
                         {items.map(permission => <label className="check-row" key={permission.id}>
                             <input type="checkbox" checked={selected.includes(permission.name)} onChange={() => toggle(permission.name)}/>
-                            <span><i/>{pretty(permission.name)}</span>
+                            <span><i/>{permissionLabel(permission)}</span>
                         </label>)}
                     </div>
                 </div>)}

@@ -4,12 +4,15 @@ import { useNavigate } from "react-router-dom";
 import { IRootState } from "../../store";
 import { useLogout } from "../../hooks/useAuth";
 import { useT } from "../../lib/i18n";
+import { usePermission } from "../../hooks/usePermission";
+import { SETTINGS_PERMISSIONS } from "../../lib/settingsNavigation";
 import Icon from "../Icon";
 import UserPhoto from "../UserPhoto";
 
 export default function ProfileMenu() {
     const [profileOpen, setProfileOpen] = useState(false);
     const user = useSelector((state: IRootState) => state.auth.user);
+    const { hasAnyPermission } = usePermission();
     const navigate = useNavigate();
     const logout = useLogout();
     const { tr } = useT();
@@ -28,7 +31,7 @@ export default function ProfileMenu() {
                 <div><b>{user?.name || "Admin User"}</b><small>{user?.roles?.[0]?.name || "Administrator"}</small></div>
             </div>
             <button onClick={() => { setProfileOpen(false); navigate("/profile"); }}><Icon name="user" size={15}/> {tr("My Profile")}</button>
-            <button onClick={() => { setProfileOpen(false); navigate("/settings"); }}><Icon name="settings" size={15}/> {tr("Settings")}</button>
+            {hasAnyPermission(SETTINGS_PERMISSIONS) && <button onClick={() => { setProfileOpen(false); navigate("/settings"); }}><Icon name="settings" size={15}/> {tr("Settings")}</button>}
             <hr/>
             <button className="logout-button" onClick={handleLogout} disabled={logout.isPending}>↪ &nbsp; {logout.isPending ? tr("Signing out...") : tr("Logout")}</button>
         </div>}

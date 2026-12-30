@@ -12,11 +12,13 @@ import Unauthorized from "../pages/Unauthorized";
 interface PrivateRouteProps {
     children: React.ReactNode;
     permissions?: string[];
+    anyPermission?: string[];
 }
 
 const PrivateRoute: React.FC<PrivateRouteProps> = ({
     children,
     permissions,
+    anyPermission,
 }) => {
     const location = useLocation();
     const dispatch = useDispatch();
@@ -25,7 +27,7 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({
     );
     // Already signed in when moving between pages: nothing to wait for.
     const [isInitialized, setIsInitialized] = useState(isAuthenticated);
-    const { hasAllPermissions } = usePermission();
+    const { hasAllPermissions, hasAnyPermission } = usePermission();
 
     const { isLoading: isUserLoading } = useCurrentUser(
         !!storageUtil.getToken()
@@ -55,7 +57,7 @@ const PrivateRoute: React.FC<PrivateRouteProps> = ({
         );
     }
 
-    if (permissions && permissions.length > 0 && !hasAllPermissions(permissions)) {
+    if ((permissions?.length && !hasAllPermissions(permissions)) || (anyPermission?.length && !hasAnyPermission(anyPermission))) {
         // Keep the requested URL. Do not redirect a signed-in user to
         // /unauthorized and lose the page they attempted to open.
         return <Unauthorized />;

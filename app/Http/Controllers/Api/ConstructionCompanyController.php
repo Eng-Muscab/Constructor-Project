@@ -14,7 +14,7 @@ class ConstructionCompanyController extends Controller
 
     public function show(Request $request)
     {
-        abort_unless($request->user()?->can('view company profile'), 403, 'You need the "view company profile" permission.');
+        abort_unless($request->user()?->can('view company profile'), 403, \App\Support\Permissions::needed('view company profile'));
         $company = Company::query()->findOrFail((int) $request->user()->company_id);
 
         return $this->successResponse($company);
@@ -22,7 +22,7 @@ class ConstructionCompanyController extends Controller
 
     public function update(Request $request)
     {
-        abort_unless($request->user()?->can('edit company profile'), 403, 'You need the "edit company profile" permission.');
+        abort_unless($request->user()?->can('edit company profile'), 403, \App\Support\Permissions::needed('edit company profile'));
         $data = $request->validate([
             'name' => ['required', 'string', 'max:180'],
             'registration_no' => ['nullable', 'string', 'max:100'],

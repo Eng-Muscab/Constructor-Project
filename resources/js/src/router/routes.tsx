@@ -1,3 +1,4 @@
+import { SETTINGS_PERMISSIONS } from "../lib/settingsNavigation";
 import React, { Suspense } from "react";
 import { Navigate } from "react-router-dom";
 import { useSelector } from "react-redux";
@@ -44,7 +45,10 @@ export type RouteConfig = {
     element: React.ReactNode;
     layout: "default" | "blank";
     isPublic?: boolean;
+    /** All of these are needed. */
     permissions?: string[];
+    /** One of these is enough. */
+    anyPermission?: string[];
 };
 
 const RedirectToDashboard = () => <Navigate to={authUtils.getHomePage()} replace />;
@@ -197,7 +201,7 @@ export const protectedRoutes: RouteConfig[] = [
         path: "/settings",
         element: page(<Settings />),
         layout: "default",
-        permissions: ["manage settings"],
+        anyPermission: SETTINGS_PERMISSIONS,
     },
     {
         path: "/logs",

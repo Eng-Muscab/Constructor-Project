@@ -111,6 +111,7 @@
 .set-matrix table{width:100%;border-collapse:collapse}
 .set-matrix th{height:50px;background:#e9ecef;color:#1c2638;font-size:14px;font-weight:500;text-align:center;text-transform:none;padding:0 12px}
 .set-matrix th:first-child,.set-matrix td:first-child{text-align:left;padding-left:24px}
+.set-matrix-menu th{height:36px;background:#f6f7f9;border-top:1px solid #eef0f2;color:#5b687a;font-size:12.5px;font-weight:600}
 .set-matrix td{height:50px;border-top:1px solid #eef0f2;text-align:center;color:#344156;font-size:14px}
 .set-matrix input[type="checkbox"]:checked{background:var(--primary)!important;border-color:var(--primary)!important}
 .set-matrix input[type="checkbox"]:disabled{cursor:not-allowed;opacity:.75}
@@ -133,6 +134,7 @@ html[data-theme="dark"] .set-head h2,html[data-theme="dark"] .set-head p b,html[
 html[data-theme="dark"] .set-card,html[data-theme="dark"] .set-catalog section,html[data-theme="dark"] .set-matrix,html[data-theme="dark"] .brand-slot-preview,html[data-theme="dark"] .set-card-titlebar select,html[data-theme="dark"] .btn-outline-primary,html[data-theme="dark"] .btn-outline-dark{background:#1d2735}
 html[data-theme="dark"] .set-card,html[data-theme="dark"] .set-card>h3,html[data-theme="dark"] .set-card-foot,html[data-theme="dark"] .brand-slot,html[data-theme="dark"] .set-tabs,html[data-theme="dark"] .set-catalog section,html[data-theme="dark"] .set-catalog h3,html[data-theme="dark"] .set-catalog p,html[data-theme="dark"] .set-matrix,html[data-theme="dark"] .set-matrix td{border-color:#303a49}
 html[data-theme="dark"] .set-matrix th{background:#263140;color:#eef2f7}
+html[data-theme="dark"] .set-matrix .set-matrix-menu th{background:#1d2632;border-color:#334155;color:#b6c2d0}
 html[data-theme="dark"] .set-catalog p,html[data-theme="dark"] .set-matrix td,html[data-theme="dark"] .provider-cell span{color:#dbe3ec}
 html[data-theme="dark"] .btn-outline-dark{border-color:#cbd5e1;color:#e2e8f0}
 html[data-theme="dark"] .brand-slot-row input{background:#151d29;border-color:#344152;color:#cbd5e1}

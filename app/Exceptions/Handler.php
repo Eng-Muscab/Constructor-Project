@@ -181,7 +181,7 @@ class Handler extends ExceptionHandler
             'success' => false,
             'message' => 'Permission denied',
             'errors' => [
-                'permission' => ['You do not have the required permissions to perform this action.']
+                'permission' => [count($e->getRequiredPermissions()) === 1 ? \App\Support\Permissions::needed($e->getRequiredPermissions()[0]) : 'You do not have the required permissions to perform this action.']
             ],
             'status_code' => 403
         ], 403);

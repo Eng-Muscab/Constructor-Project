@@ -47,7 +47,7 @@ class SystemOperationsController
         $page->getCollection()->transform(fn ($log) => [
             'id' => (string) $log->id,
             'event' => $log->event,
-            'module' => Str::headline($log->auditable_type),
+            'module' => $this->moduleName($log->auditable_type),
             'record_id' => (string) $log->auditable_id,
             'old_values' => $this->decodeValues($log->old_values),
             'new_values' => $this->decodeValues($log->new_values),
@@ -62,7 +62,7 @@ class SystemOperationsController
             'filters' => [
                 'events' => DB::table('audit_logs')->where('company_id', $companyId)->distinct()->orderBy('event')->pluck('event'),
                 'modules' => DB::table('audit_logs')->where('company_id', $companyId)->distinct()->orderBy('auditable_type')->pluck('auditable_type')
-                    ->map(fn ($type) => ['value' => $type, 'label' => Str::headline($type)]),
+                    ->map(fn ($type) => ['value' => $type, 'label' => $this->moduleName($type)]),
                 'users' => DB::table('users')->whereIn('id', DB::table('audit_logs')->where('company_id', $companyId)->select('user_id'))
                     ->orderBy('name')->get(['id as value', 'name as label']),
             ],
@@ -129,5 +129,11 @@ class SystemOperationsController
         $decoded = json_decode((string) $values, true);
 
         return is_array($decoded) ? $decoded : [];
+    }
+
+    /** The name the page has in the menu. */
+    private function moduleName(?string $table): string
+    {
+        return DeletedRecords::label((string) $table);
     }
 }

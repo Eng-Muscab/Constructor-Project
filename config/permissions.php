@@ -16,8 +16,8 @@ return [
         'employees' => ['view', 'create', 'edit', 'delete'],
         'departments' => ['view', 'create', 'edit', 'delete'],
         'positions' => ['view', 'create', 'edit', 'delete'],
-        'attendance' => ['view', 'create'],
         'customers' => ['view', 'create', 'edit', 'delete'],
+        'attendance' => ['view', 'create'],
 
         'materials' => ['view', 'create', 'edit', 'delete'],
         'equipment' => ['view', 'create', 'edit', 'delete'],
@@ -40,6 +40,25 @@ return [
         'settings' => ['manage'],
         'logs' => ['view'],
         'trash items' => ['view'],
+    ],
+
+    /*
+     * The modules under each heading of the menu (resources/js/src/lib/sidebar.ts), in the order of the Roles page, with
+     * the name people see on the screen. Messages of the server use the same names.
+     */
+    'menu' => [
+        'Dashboard' => ['dashboard' => 'Dashboard'],
+        // "Project" keeps these apart from the departments of the employees.
+        'Projects' => ['projects' => 'Projects', 'project status' => 'Project Status', 'extra money' => 'Extra Money', 'work categories' => 'Project Departments'],
+        'People' => ['employees' => 'Employees', 'departments' => 'Departments', 'positions' => 'Titles', 'customers' => 'Customers', 'attendance' => 'Attendance'],
+        'Equipment' => ['materials' => 'Materials', 'equipment' => 'Machines'],
+        'Finance & Payroll' => [
+            'transactions' => 'Transactions', 'cancelled payments' => 'Cancelled Payments', 'payment methods' => 'Payment Methods', 'waafi settings' => 'Waafi',
+            'revenues' => 'Receipts', 'expense categories' => 'Expense Categories', 'construction expenses' => 'Expense Charges',
+            'payroll periods' => 'Payroll', 'payroll' => 'Payroll',
+        ],
+        'Reports' => ['reports' => 'Reports'],
+        'System' => ['users' => 'Users', 'roles' => 'Roles', 'organizations' => 'Organization', 'settings' => 'Settings', 'logs' => 'Activity Logs', 'trash items' => 'Deleted Records'],
     ],
 
     /*

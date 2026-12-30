@@ -21,7 +21,7 @@ const toRoute = (route: RouteConfig): RouteObject => {
         // The key gives every route its own page, also when two of them use the same component.
         element: route.isPublic
             ? <React.Fragment key={route.path}>{element}</React.Fragment>
-            : <PrivateRoute key={route.path} permissions={route.permissions}>{element}</PrivateRoute>,
+            : <PrivateRoute key={route.path} permissions={route.permissions} anyPermission={route.anyPermission}>{element}</PrivateRoute>,
         errorElement: <PageError />,
     };
 };
