@@ -170,8 +170,18 @@
     .project-breakdown__summary > div,
     .project-breakdown__summary > label { grid-template-columns: 1fr 120px; }
 }
-/* Project Expenses tab: one row per expense category with its subtotal; open a category to list its expenses. */
-.project-expenses .project-breakdown__note { padding: 12px 16px 0; }
+/* Project Expenses tab: a card for each section of the project; open a group to list its expenses. */
+.project-expenses { display: grid; gap: 18px; padding: 18px 20px 20px; }
+.project-expenses > .project-breakdown__note { margin: 0; padding: 0; }
+.project-expenses__section { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: 10px; }
+.project-expenses__section > header { display: flex; align-items: baseline; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--border); }
+.project-expenses__section h4 { margin: 0; font-size: 15px; font-weight: 700; }
+.project-expenses__section > header small { color: var(--text-muted); font-size: 12px; }
+.project-expenses__section > header b { margin-left: auto; font-size: 16px; font-variant-numeric: tabular-nums; }
+.project-expenses__table table { min-width: 960px; table-layout: fixed; }
+.project-expenses__table td { white-space: normal; overflow-wrap: anywhere; }
+.project-expenses__line td:first-child { padding-left: 30px !important; }
+@media (max-width: 640px) { .project-expenses { padding: 12px; } }
 .project-expenses__category td { background: var(--surface-2, #fafafa); }
 .project-expenses__category button {
     display: inline-flex;
@@ -186,7 +196,6 @@
 }
 .project-expenses__category small { color: var(--text-muted); font-size: 11px; }
 .project-expenses__chevron { width: 12px; color: var(--text-muted); }
-.project-expenses__subtotal td { color: var(--text-muted); }
 .project-expenses__total td { border-bottom: 0; border-top: 2px solid var(--border, #dfe2e6); font-size: 14px; }
 /* The contract with what was added later, and what a section may use with the extra money approved for it. */
 .project-contract__total { display: flex; flex-wrap: wrap; gap: 6px 20px; }

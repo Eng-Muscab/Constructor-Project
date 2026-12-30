@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Http\Controllers\Api\Concerns\WorksOnProjects;
 use App\Support\DeletedRecords;
+use App\Support\CancelledPayments;
 use App\Support\LocalTime;
+use App\Support\MoneyReport;
 use App\Support\ProjectBudget;
 use App\Support\ProjectFinance;
 use App\Support\ProjectPayments;
@@ -13,6 +15,7 @@ use App\Support\WorkWeek;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -73,15 +76,163 @@ class ProjectBreakdownController extends Controller
     public function expenses(Request $request, int $projectId)
     {
         $companyId = $this->authorizeCompany($request, 'view projects');
-        abort_unless($request->user()->can('view construction expenses'), 403, 'You need the "view construction expenses" permission.');
+        abort_unless($request->user()->can('view construction expenses'), 403, \App\Support\Permissions::needed('view construction expenses'));
         $project = $this->project($companyId, $projectId);
+        [$byCategory, $otherCurrency] = $this->expenseCosts($companyId, $project);
+        $seesSalaries = WorkWeek::salariesVisibleTo($request->user());
+        $salaries = $seesSalaries ? $this->salaryCosts($project) : [];
+        $categories = collect([...$this->workCosts($project), ...$byCategory, ...$salaries]);
+
+        return $this->successResponse([
+            'currency_code' => $project->currency_code,
+            // A row goes in the section it names; what names none of them, such as salaries, is one of the other expenses.
+            'sections' => $this->costSections($project)->map(fn ($section) => ['code' => $section->code, 'name' => $section->name])->values(),
+            'categories' => $categories->all(),
+            'total' => round((float) $categories->sum('subtotal'), 2),
+            'other_currency_count' => $otherCurrency + collect($salaries)->sum(fn ($group) => collect($group['expenses'])->reject(fn ($row) => $row['currency_code'] === $project->currency_code)->count()),
+            'salaries_hidden' => ! $seesSalaries,
+        ]);
+    }
+
+    /**
+     * The income statement of one project: every receipt, every cost line by section (Structural, Finishing, Other Expenses) in the chosen dates, and where the contract stands today.
+     * Its lines are those of the project's Expenses tab. Without a project it only lists the projects to choose from.
+     */
+    public function incomeStatement(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view reports');
+        abort_unless(ProjectFinance::visibleTo($request->user()), 403, 'This report shows receipts, expenses and salaries, so you need the permission to view all three.');
+        $filters = $request->validate(['project_id' => ['nullable', 'integer'], 'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'] + ($request->filled('date_from') ? [2 => 'after_or_equal:date_from'] : [])]);
+        $projects = DB::table('projects')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'reference', 'client_name']);
+        $projectId = $filters['project_id'] ?? null;
+        if ($projectId === null) {
+            return $this->successResponse(['projects' => $projects, 'statement' => null]);
+        }
+        $project = $this->project($companyId, (int) $projectId);
+        [$from, $to] = [$filters['date_from'] ?? null, $filters['date_to'] ?? null];
+        $inDates = $this->inDates($from, $to);
+
+        $receipts = DB::table('revenues')->leftJoin('payment_methods', 'payment_methods.id', '=', 'revenues.payment_method_id')->where('revenues.project_id', $project->id)->whereNull('revenues.deleted_at')
+            ->where('revenues.currency_code', $project->currency_code)->orderBy('revenues.revenue_date')->orderBy('revenues.id')
+            ->get(['revenues.id', 'revenues.revenue_no as number', 'revenues.revenue_date as date', 'revenues.notes', 'payment_methods.name as method', 'revenues.amount'])
+            ->filter(fn ($receipt) => $inDates($receipt->date))->each(fn ($receipt) => $receipt->amount = (float) $receipt->amount)->values();
+        // An expense goes by the name it has in the project's Other Expenses; the categories belong to the company's own expenses.
+        $lines = $this->costLines($companyId, $project, $inDates, $from, $to)->where('currency_code', $project->currency_code)
+            ->map(fn ($line) => is_int($line['id']) ? ['group' => 'Other Expenses', 'label' => $line['name']] + $line : $line + ['label' => $line['group']]);
+        // One card per section, also when it is empty. What belongs to no section, such as salaries, is one of the other expenses.
+        $sections = $this->costSections($project);
+        $limited = $sections->filter(fn ($section) => ProjectBudget::hasLimit($section))->pluck('name');
+        $parts = collect($this->breakdown($project)['sections'])->pluck('items', 'code');
+        $costs = $sections->map(function ($section) use ($lines, $limited, $parts) {
+            $own = $lines->filter(fn ($line) => ProjectBudget::hasLimit($section) ? $line['section'] === $section->name : ! $limited->contains($line['section']))->values();
+            // Every part of the section with what it cost, in its own order, then what was charged to no part: each expense by its name, and salaries.
+            $summary = collect($parts->get($section->code, []))->map(fn ($part) => ['name' => $part['name'], 'amount' => round((float) $own->where('part', $part['id'])->sum('amount'), 2)])
+                ->concat($own->whereNull('part')->groupBy('label')->map(fn (Collection $rows, string $name) => ['name' => $name, 'amount' => round((float) $rows->sum('amount'), 2)])->values());
+
+            return ['code' => $section->code, 'name' => $section->name, 'amount' => round((float) $own->sum('amount'), 2), 'parts' => $summary, 'lines' => $own->map(fn ($line) => Arr::except($line, ['section', 'currency_code', 'kind', 'part', 'label']))];
+        })->values();
+        $received = round((float) $receipts->sum('amount'), 2);
+        $spent = round((float) $lines->sum('amount'), 2);
+        $finance = ProjectFinance::of($project);
+
+        return $this->successResponse(['projects' => $projects, 'statement' => [
+            'project' => ['id' => $project->id, 'name' => $project->name, 'reference' => $project->reference, 'client_name' => $project->client_name, 'status' => $project->status],
+            'currency_code' => $project->currency_code,
+            'receipts' => $receipts, 'received_amount' => $received,
+            'costs' => $costs, 'spent_amount' => $spent,
+            'balance' => round($received - $spent, 2),
+            // Until today, whatever the dates are.
+            'contract' => ['contract_amount' => $finance['contract_amount'], 'received_amount' => $finance['received_amount'], 'left_amount' => $finance['to_receive_amount'],
+                'result_amount' => round($finance['received_amount'] + $finance['to_receive_amount'] - $finance['spent_amount'], 2)],
+            'other_currency' => $finance['other_currency_count'] > 0,
+        ]]);
+    }
+
+    /**
+     * The company's own expenses, those of no project, by category. The costs of a project are in its income statement.
+     * expense is an expense category, salaries, or all; without it only the choices are sent.
+     */
+    public function expenseStatement(Request $request)
+    {
+        $companyId = $this->authorizeCompany($request, 'view reports');
+        abort_unless($request->user()->can('view construction expenses') && WorkWeek::salariesVisibleTo($request->user()), 403, 'This report shows expenses and salaries, so you need the permission to view both.');
+        $filters = $request->validate(['expense' => ['nullable', 'regex:/^(all|salaries|\d+)$/'], 'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'] + ($request->filled('date_from') ? [2 => 'after_or_equal:date_from'] : [])]);
+        [$chosen, $from, $to] = [$filters['expense'] ?? null, $filters['date_from'] ?? null, $filters['date_to'] ?? null];
+        $categories = DB::table('expense_categories')->where('company_id', $companyId)->whereNull('deleted_at')->orderBy('name')->get(['id', 'name', 'code']);
+        abort_if(ctype_digit((string) $chosen) && ! $categories->contains('id', (int) $chosen), 404, 'Record not found.');
+        if ($chosen === null) {
+            return $this->successResponse(['categories' => $categories, 'statements' => []]);
+        }
+
+        $lines = $this->costLines($companyId, (object) ['id' => null, 'currency_code' => 'USD'], $this->inDates($from, $to), $from, $to)
+            ->when($chosen !== 'all', fn ($lines) => $lines->where('kind', $chosen === 'salaries' ? 'payroll' : (int) $chosen));
+        $paid = $this->paidOfCosts($lines);
+        $lines = $lines->map(function ($line) use ($paid) {
+            $amount = $line['status'] === 'paid' ? $line['amount'] : (float) ($paid[$line['id']] ?? 0);
+
+            return $line + ['paid' => round($amount, 2), 'balance' => round($line['amount'] - $amount, 2)];
+        });
+        $totals = fn (Collection $rows) => ['amount' => round((float) $rows->sum('amount'), 2), 'paid' => round((float) $rows->sum('paid'), 2), 'balance' => round((float) $rows->sum('balance'), 2)];
+        // A category without expenses is listed too, with zeros.
+        $unused = $categories->when($chosen !== 'all', fn ($rows) => $rows->where('id', (int) $chosen))->whereNotIn('id', $lines->pluck('kind'))
+            ->map(fn ($category) => ['name' => $category->name, 'lines' => []] + $totals(collect()))->values();
+        $statements = ($lines->isEmpty() ? collect(['USD' => $lines]) : $lines->groupBy('currency_code')->sortKeysDesc())
+            ->map(fn (Collection $rows, string $currency) => ['currency_code' => $currency] + $totals($rows) + [
+                'groups' => $rows->groupBy(fn ($line) => $line['kind'] ?? 0)->map(fn (Collection $own) => ['name' => $own->first()['group']] + $totals($own) + [
+                    'lines' => $own->sortBy('date')->values()->map(fn ($line) => Arr::except($line, ['section', 'currency_code', 'group', 'kind', 'part'])),
+                ])->values(),
+            ])->values()->map(fn ($statement, $place) => $place === 0 ? ['groups' => $statement['groups']->concat($unused)] + $statement : $statement);
+
+        return $this->successResponse(['categories' => $categories, 'statements' => $statements]);
+    }
+
+    /** What was paid until today of the company's expenses, supplier invoices and monthly salaries: cost line id => amount. */
+    private function paidOfCosts(Collection $lines): Collection
+    {
+        $ids = fn (string $prefix) => $lines->pluck('id')->filter(fn ($id) => str_starts_with((string) $id, $prefix))->map(fn ($id) => (int) substr($id, strlen($prefix)));
+        $salaries = CancelledPayments::leaveOut(DB::table('payroll_payments'))->whereIn('payroll_record_id', $ids('payroll-'))
+            ->groupBy('payroll_record_id')->selectRaw('payroll_record_id, SUM(amount) as paid')->pluck('paid', 'payroll_record_id');
+
+        return ProjectPayments::paid('construction_expense', $lines->pluck('id')->filter(fn ($id) => is_int($id)))
+            ->union(ProjectPayments::paid('supplier_invoice', $ids('supplier-'))->mapWithKeys(fn ($paid, $id) => ["supplier-{$id}" => $paid]))
+            ->union($salaries->mapWithKeys(fn ($paid, $id) => ["payroll-{$id}" => $paid]));
+    }
+
+    private function inDates(?string $from, ?string $to): \Closure
+    {
+        return fn (?string $date) => (! $from || ($date !== null && substr($date, 0, 10) >= $from)) && (! $to || ($date !== null && substr($date, 0, 10) <= $to));
+    }
+
+    /** Every cost line of a project in the dates, in its own currency. A project without an id stands for the company's costs that belong to no project. */
+    private function costLines(int $companyId, object $project, \Closure $inDates, ?string $from, ?string $to): Collection
+    {
+        $groups = [...($project->id === null ? [] : $this->workCosts($project)), ...$this->expenseCosts($companyId, $project)[0], ...$this->salaryCosts($project, $from, $to, $companyId), ...$this->supplierCosts($project, $companyId)];
+
+        return collect($groups)->flatMap(fn ($group) => collect($group['expenses'])->filter(fn ($line) => $inDates($line['expense_date']))->sortBy('expense_date')
+            ->map(function ($line) use ($group) {
+                $salary = in_array($group['id'], ['wages', 'payroll'], true);
+
+                return [
+                    'id' => $line['id'], 'kind' => $group['id'], 'part' => $line['part'] ?? null, 'section' => $line['section'], 'currency_code' => $line['currency_code'], 'group' => $group['id'] === 'workers' ? MoneyReport::LABELS['worker'] : $group['name'],
+                    // A salary is known by its employee, everything else by what was bought or done.
+                    'name' => $salary ? $line['paid_to'] : ($line['description'] ?: $group['name']), 'details' => $salary ? $line['description'] : $line['paid_to'],
+                    'number' => $line['expense_no'], 'date' => $line['expense_date'], 'status' => $line['status'], 'amount' => (float) $line['amount'],
+                ];
+            }));
+    }
+
+    /** The project's expenses by category, the biggest first, and how many are in another currency. */
+    private function expenseCosts(int $companyId, object $project): array
+    {
         $expenses = DB::table('construction_expenses')
             ->leftJoin('expense_categories', 'expense_categories.id', '=', 'construction_expenses.expense_category_id')
             ->leftJoin('project_sections', 'project_sections.id', '=', 'construction_expenses.project_section_id')
             ->where('construction_expenses.company_id', $companyId)
             ->where('construction_expenses.project_id', $project->id)
             ->whereNull('construction_expenses.deleted_at')
-            ->where('construction_expenses.status', '!=', 'rejected')
+            ->whereIn('construction_expenses.status', ProjectBudget::COUNTED_EXPENSES)
             ->orderByDesc('construction_expenses.expense_date')->orderByDesc('construction_expenses.id')
             ->get([
                 'construction_expenses.id', 'construction_expenses.expense_no', 'construction_expenses.description', 'construction_expenses.paid_to', 'construction_expenses.amount',
@@ -111,17 +262,20 @@ class ProjectBreakdownController extends Controller
                 'who_action' => $expense->who_action,
             ])->values()->all(),
         ])->sortByDesc('subtotal')->values();
-        $seesSalaries = WorkWeek::salariesVisibleTo($request->user());
-        $salaries = $seesSalaries ? $this->salaryCosts($project) : [];
-        $categories = collect([...$this->workCosts($project), ...$byCategory, ...$salaries]);
 
-        return $this->successResponse([
-            'currency_code' => $project->currency_code,
-            'categories' => $categories->all(),
-            'total' => round((float) $categories->sum('subtotal'), 2),
-            'other_currency_count' => $expenses->reject($sameCurrency)->count() + collect($salaries)->sum(fn ($group) => collect($group['expenses'])->reject(fn ($row) => $row['currency_code'] === $project->currency_code)->count()),
-            'salaries_hidden' => ! $seesSalaries,
-        ]);
+        return [$byCategory, $expenses->reject($sameCurrency)->count()];
+    }
+
+    /** Approved supplier invoices of the project's purchase orders. */
+    private function supplierCosts(object $project, ?int $companyId = null): array
+    {
+        $rows = DB::table('supplier_invoices')->join('purchase_orders', 'purchase_orders.id', '=', 'supplier_invoices.purchase_order_id')->leftJoin('suppliers', 'suppliers.id', '=', 'purchase_orders.supplier_id')
+            ->where('purchase_orders.project_id', $project->id)->when($project->id === null, fn ($query) => $query->where('supplier_invoices.company_id', $companyId))->whereIn('supplier_invoices.status', ['approved', 'partially_paid', 'paid'])
+            ->get(['supplier_invoices.id', 'supplier_invoices.invoice_no', 'supplier_invoices.invoice_date', 'supplier_invoices.total_amount', 'supplier_invoices.currency_code', 'supplier_invoices.status', 'suppliers.name as supplier'])
+            ->map(fn ($row) => ['id' => "supplier-{$row->id}", 'expense_no' => $row->invoice_no, 'description' => 'Supplier invoice', 'paid_to' => $row->supplier, 'amount' => (float) $row->total_amount,
+                'currency_code' => $row->currency_code, 'expense_date' => $row->invoice_date, 'status' => $row->status]);
+
+        return $rows->isEmpty() ? [] : [$this->costGroup($project, 'suppliers', 'Supplier invoices', $rows)];
     }
 
     /** One group of the Expenses tab that is not an expense category. */
@@ -131,6 +285,18 @@ class ProjectBreakdownController extends Controller
             ->sortByDesc('expense_date')->values();
 
         return ['id' => $id, 'name' => $name, 'count' => $rows->count(), 'subtotal' => round((float) $rows->where('currency_code', $project->currency_code)->sum('amount'), 2), 'expenses' => $rows->all()];
+    }
+
+    /** The sections costs are shown in: those of the project, and always Other Expenses, or costs of no section would be in the total but in none of them. */
+    private function costSections(object $project): Collection
+    {
+        $sections = DB::table('project_sections')->where('project_id', $project->id)->orderBy('sort_order')->get(['code', 'name']);
+        $sections = $sections->isEmpty() ? collect(config('construction.project_sections'))->map(fn ($section) => (object) $section) : $sections;
+        if ($sections->every(fn ($section) => ProjectBudget::hasLimit($section))) {
+            $sections->push((object) collect(config('construction.project_sections'))->firstWhere('code', 'other'));
+        }
+
+        return $sections;
     }
 
     /** Workers, material invoices and rentals, as entered in the Breakdown. */
@@ -144,7 +310,7 @@ class ProjectBreakdownController extends Controller
                 foreach ($lines->whereNotNull('floor_no') as $floor) {
                     foreach (collect($floor['children'])->where('type', 'labour') as $line) {
                         $rows['workers'][] = [
-                            'id' => "work-{$line['id']}", 'description' => "{$part['name']} · {$floor['name']} · {$number($line['quantity'])} m² × {$number($line['unit_price'])}", 'paid_to' => $line['worker_name'],
+                            'id' => "work-{$line['id']}", 'part' => $part['id'], 'description' => "{$part['name']} · {$floor['name']} · {$number($line['quantity'])} m² × {$number($line['unit_price'])}", 'paid_to' => $line['worker_name'],
                             'section' => $section['name'], 'amount' => $line['planned_total'], 'expense_date' => LocalTime::ofStamp($line['created_at']), 'status' => $line['payment_status'], 'who' => $line['who'], 'who_action' => $line['who_action'],
                         ];
                     }
@@ -152,14 +318,14 @@ class ProjectBreakdownController extends Controller
                 foreach ($part['invoices'] as $invoice) {
                     $items = $lines->filter(fn ($line) => mb_strtolower((string) $line['invoice_no']) === mb_strtolower($invoice['invoice_no']));
                     $rows['materials'][] = [
-                        'id' => "invoice-{$invoice['id']}", 'expense_no' => $invoice['invoice_no'], 'description' => $items->pluck('name')->unique()->join(', '),
-                        'section' => $section['name'], 'amount' => $invoice['total'], 'expense_date' => $invoice['invoice_date'], 'status' => $invoice['payment_status'], 'who' => $items->last()['who'], 'who_action' => $items->last()['who_action'],
+                        'id' => "invoice-{$invoice['id']}", 'part' => $part['id'], 'expense_no' => $invoice['invoice_no'], 'description' => $items->pluck('name')->unique()->join(', '),
+                        'section' => $section['name'], 'amount' => $invoice['total'], 'expense_date' => $invoice['invoice_date'] ?? LocalTime::ofStamp($items->first()['created_at'] ?? null), 'status' => $invoice['payment_status'], 'who' => $items->last()['who'], 'who_action' => $items->last()['who_action'],
                     ];
                 }
                 foreach ($lines->where('type', 'rental') as $line) {
                     $rows['rentals'][] = [
-                        'id' => "rental-{$line['id']}", 'description' => "{$line['name']} · {$number($line['quantity'])} days × {$number($line['unit_price'])}",
-                        'section' => $section['name'], 'amount' => $line['planned_total'], 'expense_date' => $line['start_date'], 'status' => $line['payment_status'], 'who' => $line['who'], 'who_action' => $line['who_action'],
+                        'id' => "rental-{$line['id']}", 'part' => $part['id'], 'description' => "{$line['name']} · {$number($line['quantity'])} days × {$number($line['unit_price'])}",
+                        'section' => $section['name'], 'amount' => $line['planned_total'], 'expense_date' => $line['start_date'] ?? LocalTime::ofStamp($line['created_at']), 'status' => $line['payment_status'], 'who' => $line['who'], 'who_action' => $line['who_action'],
                     ];
                 }
             }
@@ -170,18 +336,20 @@ class ProjectBreakdownController extends Controller
     }
 
     /** Days worked on the project, one row per employee, and monthly salaries charged to it. The same salaries as in the project's profit. */
-    private function salaryCosts(object $project): array
+    private function salaryCosts(object $project, ?string $from = null, ?string $to = null, ?int $companyId = null): array
     {
         $name = "TRIM(CONCAT(employees.first_name, ' ', employees.last_name)) as name";
         $wages = DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')->join('employees', 'employees.id', '=', 'attendance_details.employee_id')
             ->where('attendance.project_id', $project->id)->where('attendance_details.status', 'present')->where('attendance_details.amount', '>', 0)
+            ->when($from, fn ($query) => $query->where('attendance.attendance_date', '>=', $from))->when($to, fn ($query) => $query->where('attendance.attendance_date', '<=', $to))
             ->groupBy('employees.id', 'employees.first_name', 'employees.last_name')
             ->selectRaw("employees.id, {$name}, COUNT(*) as days, SUM(attendance_details.amount) as amount, MAX(attendance.attendance_date) as date")->get()
             // A week is paid for all its projects together, so these rows have no paid mark of their own.
             ->map(fn ($row) => ['id' => "wage-{$row->id}", 'description' => $row->days . ($row->days == 1 ? ' day worked' : ' days worked'), 'paid_to' => $row->name, 'amount' => (float) $row->amount, 'currency_code' => 'USD', 'expense_date' => $row->date, 'status' => null]);
         $payroll = DB::table('payroll_records')->join('payroll_periods', 'payroll_periods.id', '=', 'payroll_records.payroll_period_id')->join('employees', 'employees.id', '=', 'payroll_records.employee_id')
-            ->where('payroll_records.project_id', $project->id)->whereIn('payroll_records.status', ['approved', 'paid'])
-            ->selectRaw("payroll_records.id, {$name}, payroll_periods.name as period, payroll_periods.end_date as date, payroll_records.net_amount as amount, payroll_records.status")->get()
+            ->where('payroll_records.project_id', $project->id)->whereNull('payroll_periods.deleted_at')->whereIn('payroll_records.status', ['approved', 'paid'])
+            ->when($project->id === null, fn ($query) => $query->where('payroll_periods.company_id', $companyId))
+            ->selectRaw("payroll_records.id, {$name}, payroll_periods.name as period, COALESCE(payroll_records.charged_at, payroll_periods.end_date) as date, payroll_records.net_amount as amount, payroll_records.status")->get()
             ->map(fn ($row) => ['id' => "payroll-{$row->id}", 'description' => $row->period, 'paid_to' => $row->name, 'amount' => (float) $row->amount, 'currency_code' => 'USD', 'expense_date' => $row->date, 'status' => $row->status]);
 
         return array_values(array_filter([$this->costGroup($project, 'wages', 'Wages', $wages), $this->costGroup($project, 'payroll', 'Payroll', $payroll)], fn ($group) => $group['count'] > 0));

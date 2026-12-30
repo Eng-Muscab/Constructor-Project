@@ -23,8 +23,14 @@ class ConstructionResourceController extends Controller
 {
     use ApiResponseTrait, GeneratesCodes, ResolvesWho, TakesPayments;
 
-    /** Lists the dashboard adds up; of the other resources it only shows how many there are. */
-    private const OVERVIEW_LISTS = ['projects', 'construction-expenses', 'revenues', 'expense-categories', 'employees'];
+    /** Lists the dashboard adds up, with only the columns it uses since it gets every row; of the other resources it only shows how many there are. */
+    private const OVERVIEW_LISTS = [
+        'projects' => ['id', 'reference', 'name', 'district', 'planned_end_date', 'contract_amount', 'currency_code', 'status', 'image_url'],
+        'construction-expenses' => ['id', 'project_id', 'expense_category_id', 'expense_no', 'description', 'amount', 'currency_code', 'expense_date', 'status'],
+        'revenues' => ['id', 'project_id', 'amount', 'currency_code', 'revenue_date'],
+        'expense-categories' => ['id', 'name'],
+        'employees' => ['id', 'status'],
+    ];
 
     /** Everything the dashboard and analysis pages show, in one request. Leaves out what the user may not view. */
     public function overview(Request $request)
@@ -41,7 +47,10 @@ class ConstructionResourceController extends Controller
             if (Schema::hasColumn($definition['table'], 'deleted_at')) {
                 $query->whereNull('deleted_at');
             }
-            $rows = in_array($name, self::OVERVIEW_LISTS, true) ? $this->present($definition['table'], $companyId, $query->orderByDesc('id')->get()) : collect();
+            $rows = isset(self::OVERVIEW_LISTS[$name]) ? $query->orderByDesc('id')->get(self::OVERVIEW_LISTS[$name]) : collect();
+            if ($name === 'construction-expenses') {
+                $this->addBalance($companyId, $rows);
+            }
             $overview[$name] = ['rows' => $rows, 'total' => $rows->count() ?: $query->count()];
         }
 
@@ -66,7 +75,10 @@ class ConstructionResourceController extends Controller
         }
 
         foreach ($definition['filters'] ?? [] as $field) {
-            if ($request->filled($field)) {
+            // project_id=none lists what belongs to no project, such as the company's own expenses.
+            if ($field === 'project_id' && $request->input($field) === 'none') {
+                $query->whereNull($field);
+            } elseif ($request->filled($field)) {
                 $query->where($field, $request->input($field));
             }
         }
@@ -220,7 +232,7 @@ class ConstructionResourceController extends Controller
             abort_if($definition['table'] === 'payment_methods' && WaafiSettings::receivesInto($companyId, $id), 409, 'Waafi payments go to this method. Choose another one on the Waafi tab first.');
             // An Other Expense and its payment were written down together, so they also go together.
             if ($definition['table'] === 'construction_expenses' && $this->isOtherExpense($old)) {
-                ProjectPayments::list('construction_expense', [$id])->flatten(1)->each(fn ($payment) => app(PaymentCancelController::class)($request, $payment->id));
+                ProjectPayments::list('construction_expense', [$id])->flatten(1)->each(fn ($payment) => app(PaymentCancelController::class)->cancel($request, $payment->id));
             }
             DeletedRecords::remove($request, $definition['table'], (object) $old);
             $this->audit($companyId, $request, 'deleted', $definition['table'], $id, $old, ['reason' => $request->input('reason')]);
@@ -235,7 +247,7 @@ class ConstructionResourceController extends Controller
         abort_if(! $definition, 404, 'Unknown construction resource.');
 
         $permission = "{$action} {$definition['permission']}";
-        abort_unless($request->user()?->can($permission), 403, "You need the \"{$permission}\" permission.");
+        abort_unless($request->user()?->can($permission), 403, \App\Support\Permissions::needed($permission));
 
         return $definition;
     }
@@ -320,6 +332,16 @@ class ConstructionResourceController extends Controller
         return $found;
     }
 
+    /** What is still to be paid of each expense; without ids, for all expenses of the company. */
+    private function addBalance(int $companyId, Collection $rows, ?Collection $ids = null): void
+    {
+        $paid = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
+            ->where('payments.company_id', $companyId)->where('payments.status', 'posted')->where('target_type', 'construction_expense')
+            ->when($ids, fn ($query) => $query->whereIn('target_id', $ids))
+            ->groupBy('target_id')->selectRaw('target_id, SUM(payment_allocations.amount) as paid')->pluck('paid', 'target_id');
+        $rows->each(fn ($row) => $row->balance = round((float) $row->amount - (float) ($paid[$row->id] ?? 0), 2));
+    }
+
     private function present(string $table, int $companyId, Collection $rows): Collection
     {
         if ($table === 'employees') {
@@ -332,12 +354,19 @@ class ConstructionResourceController extends Controller
             });
         }
 
+        // What each customer still has to pay of the contracts, per currency: the same as on the customer's page and in the report.
+        if ($table === 'customers' && request()->user()?->can('view revenues')) {
+            $received = DB::table('revenues')->whereNull('deleted_at')->groupBy('project_id', 'currency_code')->selectRaw('project_id, currency_code, SUM(amount) as paid');
+            $balances = DB::table('projects')->leftJoinSub($received, 'received', fn ($join) => $join->on('received.project_id', '=', 'projects.id')->on('received.currency_code', '=', 'projects.currency_code'))
+                ->where('projects.company_id', $companyId)->whereNull('projects.deleted_at')->whereIn('projects.customer_id', $rows->pluck('id'))
+                ->groupBy('projects.customer_id', 'projects.currency_code')->orderBy('projects.currency_code')
+                ->selectRaw('projects.customer_id, projects.currency_code, SUM(GREATEST(0, COALESCE(projects.contract_amount, 0) - COALESCE(received.paid, 0))) as balance')->get()->groupBy('customer_id');
+            $rows->each(fn ($row) => $row->balances = $balances->get($row->id, collect())->map(fn ($own) => ['currency_code' => $own->currency_code, 'balance' => round((float) $own->balance, 2)])->values());
+        }
+
         // What is still to be paid of an expense.
         if ($table === 'construction_expenses') {
-            $paid = DB::table('payment_allocations')->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
-                ->where('payments.status', 'posted')->where('target_type', 'construction_expense')->whereIn('target_id', $rows->pluck('id'))
-                ->groupBy('target_id')->selectRaw('target_id, SUM(payment_allocations.amount) as paid')->pluck('paid', 'target_id');
-            $rows->each(fn ($row) => $row->balance = round((float) $row->amount - (float) ($paid[$row->id] ?? 0), 2));
+            $this->addBalance($companyId, $rows, $rows->pluck('id'));
         }
 
         if ($table === 'materials') {
@@ -486,6 +515,9 @@ class ConstructionResourceController extends Controller
         if (empty($current['expense_category_id']) && ! $this->isOtherExpense($current)) {
             throw \Illuminate\Validation\ValidationException::withMessages(['expense_category_id' => 'Choose the expense category.']);
         }
+
+        // Other Expenses are always paid, so one that is not cannot be moved there.
+        abort_if($old !== [] && $old['status'] !== 'paid' && $this->isOtherExpense($current) && ! $this->isOtherExpense($old), 409, 'Other Expenses are always paid. Pay this expense first.');
 
         $data = $this->withCurrency($data, $old, $projectId);
 

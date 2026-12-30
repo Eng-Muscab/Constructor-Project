@@ -35,9 +35,9 @@ class RevenueTest extends TestCase
         $this->postJson(self::API, ['project_id' => $project, 'amount' => 0])->assertUnprocessable()->assertJsonValidationErrors(['amount']);
 
         $row = $this->postJson(self::API, ['project_id' => $project, 'amount' => 250.5, 'payment_method_id' => $method])->assertCreated()->json('data');
-        $this->assertSame(['REV-0001', 'SOS', 'Hodan Trading', \App\Support\WorkWeek::today()], [$row['revenue_no'], $row['currency_code'], $row['client_name'], substr($row['revenue_date'], 0, 10)]);
+        $this->assertSame(['REC-0001', 'SOS', 'Hodan Trading', \App\Support\WorkWeek::today()], [$row['revenue_no'], $row['currency_code'], $row['client_name'], substr($row['revenue_date'], 0, 10)]);
 
-        $this->patchJson(self::API . "/{$row['id']}", ['amount' => 300])->assertOk()->assertJsonPath('data.currency_code', 'SOS')->assertJsonPath('data.revenue_no', 'REV-0001');
+        $this->patchJson(self::API . "/{$row['id']}", ['amount' => 300])->assertOk()->assertJsonPath('data.currency_code', 'SOS')->assertJsonPath('data.revenue_no', 'REC-0001');
         $this->getJson(self::API)->assertOk()->assertJsonPath('total', 1);
         // A delete must say why.
         $this->deleteJson(self::API . "/{$row['id']}")->assertUnprocessable()->assertJsonValidationErrors('reason');

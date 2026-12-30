@@ -174,9 +174,13 @@ class RecordRulesTest extends TestCase
         $this->assertSame(['November 2026'], DB::table('payroll_periods')->pluck('name')->all());
         $charge = $this->getJson(self::API . 'payroll-records')->assertOk()->json('data.0');
         $this->assertSame(['November 2026', 'approved', 150.0], [$charge['period_name'], $charge['status'], (float) $charge['net_amount']]);
-        $this->assertSame(now()->toDateString(), substr($charge['charged_at'], 0, 10));
+        $this->assertSame(substr(\App\Support\LocalTime::now(), 0, 10), substr($charge['charged_at'], 0, 10));
 
         $this->postJson(self::API . "payroll-records/{$charge['id']}/payments", ['payment_date' => '2026-12-01', 'payment_method_id' => $method])->assertCreated();
+        // The employee's own page shows how the salary was made up and which month each payment was for.
+        $about = $this->getJson(self::API . "employees/{$employee}/details")->assertOk()->json('data');
+        $this->assertEquals([$charge['id'], 'November 2026', 150, 0, 150, 0, 'paid'], array_map(fn ($key) => $about['salaries'][0][$key], ['record_id', 'period', 'basic_amount', 'allowances', 'paid', 'balance', 'status']));
+        $this->assertSame([['November 2026'], []], [array_column($about['payments'], 'period_name'), $about['attendance']]);
         $this->getJson(self::API . 'payroll-payments')->assertOk()
             ->assertJsonPath('data.0.employee_name', 'Ahmed Ali')->assertJsonPath('data.0.period_name', 'November 2026')
             ->assertJsonPath('data.0.payment_method', 'EVC Plus')->assertJsonPath('data.0.who', 'Amina');
@@ -188,6 +192,10 @@ class RecordRulesTest extends TestCase
             ->assertJsonCount(1, 'data')->assertJsonPath('data.0.description', 'Permit')->assertJsonPath('data.0.category', 'Government')
             ->assertJsonPath('data.0.payment_method', 'EVC Plus')->assertJsonPath('data.0.who', 'Amina');
         $this->assertEquals(30, $this->getJson(self::API . 'expense-payments')->json('data.0.amount'));
+        // What a project paid is not listed with the company's own expenses.
+        $project = DB::table('projects')->insertGetId(['company_id' => DB::table('construction_expenses')->where('id', $expense)->value('company_id'), 'reference' => 'P-1', 'name' => 'Tower', 'currency_code' => 'USD', 'status' => 'active']);
+        DB::table('construction_expenses')->where('id', $expense)->update(['project_id' => $project]);
+        $this->getJson(self::API . 'expense-payments')->assertOk()->assertJsonCount(0, 'data');
     }
 
     public function test_expense_categories_and_charges_have_their_own_codes_and_a_charge_is_dated_by_the_server(): void

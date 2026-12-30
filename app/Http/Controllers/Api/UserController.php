@@ -81,6 +81,8 @@ class UserController extends BaseController
         $response = $this->paginateResponse($query, $request);
         $page = $response->getOriginalContent();
         $this->attachWho($companyId, 'users', $page->getCollection());
+        // Who created the role is only shown on the Roles page, and is looked up for each role.
+        $page->getCollection()->each(fn ($user) => $user->roles->each->setAppends([]));
 
         return $response->setData($page);
     }

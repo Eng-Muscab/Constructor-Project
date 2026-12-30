@@ -20,6 +20,22 @@ class PaymentCancelController extends Controller
     public function __invoke(Request $request, int $paymentId)
     {
         $companyId = $this->authorizeCompany($request, 'manage cancelled payments');
+        abort_if(self::ofOtherExpenses(collect([$paymentId]))->isNotEmpty() && DB::table('payments')->where('company_id', $companyId)->where('id', $paymentId)->exists(), 409,
+            'This paid an Other Expense of a project, which is always paid. If it is wrong, delete the expense in the project: its payment is then cancelled too.');
+
+        return $this->cancel($request, $paymentId);
+    }
+
+    /** Which of these payments paid an Other Expense of a project: they are written down together, so they are only cancelled together. */
+    public static function ofOtherExpenses(Collection $paymentIds): Collection
+    {
+        return DB::table('payment_allocations as paid')->join('construction_expenses as expense', 'expense.id', '=', 'paid.target_id')->join('project_sections as section', 'section.id', '=', 'expense.project_section_id')
+            ->where('paid.target_type', 'construction_expense')->where('section.code', 'other')->whereNull('expense.deleted_at')->whereIn('paid.payment_id', $paymentIds)->pluck('paid.payment_id');
+    }
+
+    public function cancel(Request $request, int $paymentId)
+    {
+        $companyId = $this->authorizeCompany($request, 'manage cancelled payments');
         abort_unless(DB::table('payments')->where('company_id', $companyId)->where('id', $paymentId)->exists(), 404, 'Payment not found.');
         $targets = DB::table('payment_allocations')->where('payment_id', $paymentId)->get(['target_type', 'target_id'])
             ->groupBy('target_type')->map(fn ($rows) => $rows->pluck('target_id')->unique()->sort()->values());

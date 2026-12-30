@@ -218,7 +218,7 @@ return [
         ],
         'revenues' => [
             'table' => 'revenues',
-            'code' => ['column' => 'revenue_no', 'prefix' => 'REV'],
+            'code' => ['column' => 'revenue_no', 'prefix' => 'REC'],
             'permission' => 'revenues',
             'filters' => ['project_id', 'payment_method_id'],
             'date' => 'revenue_date',

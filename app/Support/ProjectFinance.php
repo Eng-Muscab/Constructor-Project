@@ -40,7 +40,8 @@ class ProjectFinance
             // Each present day was charged to the project it was worked on.
             'Wages' => self::salaries($project, DB::table('attendance_details')->join('attendance', 'attendance.id', '=', 'attendance_details.attendance_id')
                 ->where('attendance.project_id', $project->id)->where('attendance_details.status', 'present'), 'attendance_details.amount', $left),
-            'Payroll' => self::salaries($project, DB::table('payroll_records')->where('project_id', $project->id)->whereIn('status', ['approved', 'paid']), 'net_amount', $left),
+            'Payroll' => self::salaries($project, DB::table('payroll_records')->where('project_id', $project->id)->whereIn('status', ['approved', 'paid'])
+                ->whereNotIn('payroll_period_id', DB::table('payroll_periods')->whereNotNull('deleted_at')->select('id')), 'net_amount', $left),
             'Supplier invoices' => $sum(DB::table('supplier_invoices')->join('purchase_orders', 'purchase_orders.id', '=', 'supplier_invoices.purchase_order_id')
                 ->where('purchase_orders.project_id', $project->id)->whereIn('supplier_invoices.status', self::OWED), 'supplier_invoices.total_amount', 'supplier_invoices.currency_code'),
         ];

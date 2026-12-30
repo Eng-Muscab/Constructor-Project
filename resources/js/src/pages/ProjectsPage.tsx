@@ -458,6 +458,7 @@ const ProjectsPage: React.FC = () => {
                     <label className="field">
                         <span>Contract Amount</span>
                         <input type="number" step="any" min="0.01" value={form.contract_amount} onChange={(e) => setForm({ ...form, contract_amount: e.target.value })} placeholder="e.g. 0.00" />
+                        <small className="construction-muted">{form.customer_id ? "The customer is charged this amount automatically." : "Choose a customer to charge this amount automatically."}</small>
                     </label>
                     <label className="field">
                         <span>Currency</span>

@@ -17,7 +17,7 @@ import "./attendance.css";
 
 type Transaction = {
     id: string;
-    /** Only money out can be cancelled; a revenue is changed in Revenue. */
+    /** Only money out can be cancelled; a receipt is changed in Receipts. */
     payment_id: number | null;
     cancel_reason: string | null;
     cancelled_by: string | null;
@@ -46,7 +46,7 @@ type Answer = {
 
 const DIRECTIONS = [{ value: "in", label: "Money in" }, { value: "out", label: "Money out" }];
 const TYPES = [
-    { value: "revenue", label: "Revenue" }, { value: "salary", label: "Salary" }, { value: "expense", label: "Expense" },
+    { value: "revenue", label: "Receipt" }, { value: "salary", label: "Salary" }, { value: "expense", label: "Expense" },
     { value: "engineer", label: "Engineer" }, { value: "material", label: "Material" }, { value: "rental", label: "Rental" },
     { value: "supplier", label: "Supplier" }, { value: "other", label: "Other" },
 ];
