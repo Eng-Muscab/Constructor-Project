@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Concerns\GeneratesCodes;
 use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Http\Controllers\Api\Concerns\TakesPayments;
 use App\Support\CancelledPayments;
+use App\Support\LocalTime;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -1266,7 +1267,7 @@ class ConstructionWorkflowController extends BaseController
 
             $now = now();
             $saved = 0;
-            $chargedAt = isset($data['charged_at']) ? \Illuminate\Support\Carbon::parse($data['charged_at']) : $now;
+            $chargedAt = isset($data['charged_at']) ? LocalTime::from($data['charged_at']) : LocalTime::now();
             foreach ($rowsToSave as $entry) {
                 $net = max(0, round($entry['basic_amount'] + $entry['allowances'] - $entry['deductions'], 2));
                 $existing = DB::table('payroll_records')
@@ -1395,6 +1396,7 @@ class ConstructionWorkflowController extends BaseController
     }
 
     /** Every payment made against a project expense (expense charge). */
+    /** Payments of the company's own expenses; what a project paid is seen in the project. */
     public function listExpensePayments(Request $request)
     {
         $companyId = $this->authorizeCompany($request, 'view construction expenses');
@@ -1402,16 +1404,15 @@ class ConstructionWorkflowController extends BaseController
             ->join('payments', 'payments.id', '=', 'payment_allocations.payment_id')
             ->join('construction_expenses', 'construction_expenses.id', '=', 'payment_allocations.target_id')
             ->leftJoin('expense_categories', 'expense_categories.id', '=', 'construction_expenses.expense_category_id')
-            ->leftJoin('projects', 'projects.id', '=', 'construction_expenses.project_id')
             ->leftJoin('payment_methods', 'payment_methods.id', '=', 'payments.payment_method_id')
             ->leftJoin('users', 'users.id', '=', 'payments.created_by')
-            ->where('payment_allocations.target_type', 'construction_expense')
+            ->where('payment_allocations.target_type', 'construction_expense')->whereNull('construction_expenses.project_id')
             ->where('payments.company_id', $companyId)->where('payments.status', '!=', CancelledPayments::STATUS)
             ->orderByDesc('payments.id')
             ->get([
                 'payments.id', 'payments.payment_no', 'payments.payment_date', 'payments.status', 'payments.reference', 'payments.currency_code', 'payments.created_at',
                 'payment_allocations.amount', 'construction_expenses.id as expense_id', 'construction_expenses.expense_no', 'construction_expenses.description',
-                'expense_categories.name as category', 'projects.name as project_name', 'payment_methods.name as payment_method',
+                'expense_categories.name as category', 'payment_methods.name as payment_method',
                 DB::raw("COALESCE(users.name, 'System') as who"), DB::raw("'paid' as who_action"),
             ]);
 
@@ -1571,7 +1572,7 @@ class ConstructionWorkflowController extends BaseController
 
     private function authorizeCompany(Request $request, string $permission): int
     {
-        abort_unless($request->user()?->can($permission), 403, "You need the \"{$permission}\" permission.");
+        abort_unless($request->user()?->can($permission), 403, \App\Support\Permissions::needed($permission));
         $companyId = (int) $request->user()->company_id;
         abort_if($companyId < 1, 403, 'Your user account is not assigned to a company.');
 

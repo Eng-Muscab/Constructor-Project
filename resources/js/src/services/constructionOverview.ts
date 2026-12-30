@@ -23,7 +23,7 @@ export type ConstructionRecord = {
 const resourceDefinitions = [
     { key: "projects", label: "Projects", permission: "view projects", endpoint: "/construction/projects" },
     { key: "expenses", label: "Expenses", permission: "view construction expenses", endpoint: "/construction/construction-expenses" },
-    { key: "revenues", label: "Revenue", permission: "view revenues", endpoint: "/construction/revenues" },
+    { key: "revenues", label: "Receipts", permission: "view revenues", endpoint: "/construction/revenues" },
     { key: "categories", label: "Expense categories", permission: "view expense categories", endpoint: "/construction/expense-categories" },
     { key: "employees", label: "Employees", permission: "view employees", endpoint: "/construction/employees" },
     { key: "customers", label: "Customers", permission: "view customers", endpoint: "/construction/customers" },

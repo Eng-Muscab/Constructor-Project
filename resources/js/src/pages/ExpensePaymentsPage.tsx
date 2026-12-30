@@ -22,7 +22,6 @@ type ExpensePayment = {
     expense_no: string;
     description: string;
     category: string | null;
-    project_name: string | null;
     payment_method: string | null;
     created_at: string | null;
     who: string;
@@ -32,7 +31,6 @@ type ExpensePayment = {
 const FILTERS = {
     selects: [
         { key: "category", all: "All categories", value: (row: ExpensePayment) => row.category ?? "" },
-        { key: "project", all: "All projects", value: (row: ExpensePayment) => row.project_name ?? "" },
     ],
     dateLabel: "Payment date",
     date: (row: ExpensePayment) => row.payment_date,
@@ -67,7 +65,6 @@ export default function ExpensePaymentsPage() {
         { key: "expense_no", header: "Expense", sortable: true, render: row => <span className="record-id">{row.expense_no}</span> },
         { key: "description", header: "Name", sortable: true, render: row => <strong>{row.description}</strong> },
         { key: "category", header: "Category", sortable: true, value: row => row.category ?? "" },
-        { key: "project_name", header: "Project", sortable: true, value: row => row.project_name ?? "" },
         { key: "amount", header: "Amount", align: "right", sortable: true, value: row => Number(row.amount), render: row => <strong>{money(Number(row.amount), row.currency_code ?? "USD")}</strong> },
         { key: "payment_method", header: "Payment Method", sortable: true, value: row => row.payment_method ?? "" },
         { key: "payment_date", header: "Payment Date", sortable: true, render: row => dateText(row.payment_date) || "—" },

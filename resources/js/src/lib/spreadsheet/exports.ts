@@ -7,6 +7,7 @@ import { writeXlsx } from "./xlsxWrite";
 import { writePdf } from "./pdf";
 import { escapeHtml, openPrint, printHeader, sheetPrint } from "./print";
 import { askExportName, safeFileName } from "./exportName";
+import { toEnglishNames } from "../i18n/PageTranslator";
 
 const readable = (filename: string) => filename.replace(/-\d{4}-\d{2}-\d{2}$/, "").replace(/[-_]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
 
@@ -40,7 +41,12 @@ export const printHtml = async (title: string, body: string, landscape = false) 
 
 export type ExportFormat = "xlsx" | "pdf" | "print";
 
-export const exportSheet = async (format: ExportFormat, title: string, sheet: Sheet, subtitle?: string) => {
+/** In English the file names the building parts as the page does: Formwork, not Faryamo. */
+const asShown = (sheet: Sheet): Sheet => document.documentElement.lang !== "en" ? sheet
+    : { ...sheet, rows: sheet.rows.map(row => row.map(cell => typeof cell === "string" ? toEnglishNames(cell) ?? cell : cell)) };
+
+export const exportSheet = async (format: ExportFormat, title: string, records: Sheet, subtitle?: string) => {
+    const sheet = asShown(records);
     if (!sheet.rows.length) {
         toast.error("There are no records to export.");
         return;

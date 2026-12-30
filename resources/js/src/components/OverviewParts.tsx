@@ -147,7 +147,7 @@ export function DonutChart({ slices, total, caption, format = String }: { slices
 export type Series = { key: "revenue" | "expense"; label: string; color: string };
 
 export const REVENUE_SERIES: Series[] = [
-    { key: "revenue", label: "Revenue", color: "var(--ov-series-3)" },
+    { key: "revenue", label: "Receipts", color: "var(--ov-series-3)" },
     { key: "expense", label: "Expenses", color: "var(--ov-series-2)" },
 ];
 

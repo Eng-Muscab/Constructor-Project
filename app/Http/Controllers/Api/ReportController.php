@@ -128,7 +128,7 @@ class ReportController extends Controller
             ->whereIn('revenues.project_id', $projects->pluck('id'))->orderByDesc('revenues.revenue_date')->orderByDesc('revenues.id')
             ->get(['revenues.id', 'revenues.revenue_no', 'revenues.project_id', 'revenues.amount', 'revenues.currency_code', 'revenues.revenue_date', 'payment_methods.name as method'])->groupBy('project_id');
 
-        $rows = $projects->groupBy(fn ($project) => ($project->customer_id ?? $project->customer) . '|' . $project->currency_code)->map(function (Collection $projects, string $key) use ($payments, $from, $to) {
+        $rows = $projects->groupBy(fn ($project) => ($project->customer_id ?? "name-{$project->customer}") . '|' . $project->currency_code)->map(function (Collection $projects, string $key) use ($payments, $from, $to) {
             $first = $projects->first();
             // Money in another currency than the contract cannot be taken off it.
             $all = $projects->flatMap(fn ($project) => $payments->get($project->id, collect())->where('currency_code', $project->currency_code)->map(fn ($payment) => (object) ((array) $payment + ['project' => $project->name])));
@@ -136,8 +136,11 @@ class ReportController extends Controller
             $inDates = $all->filter(fn ($payment) => (! $from || substr($payment->revenue_date, 0, 10) >= $from) && (! $to || substr($payment->revenue_date, 0, 10) <= $to))->sortByDesc('revenue_date')->values();
 
             return [
-                'key' => $key, 'customer' => $first->customer, 'customer_code' => $first->customer_code, 'phone' => $first->phone, 'currency_code' => $first->currency_code,
+                'key' => $key, 'customer_id' => $first->customer_id, 'customer' => $first->customer, 'customer_code' => $first->customer_code, 'phone' => $first->phone, 'currency_code' => $first->currency_code,
                 'projects' => $projects->pluck('name')->values(),
+                'project_rows' => $projects->map(fn ($project) => ['id' => $project->id, 'name' => $project->name, 'contract_amount' => (float) $project->contract_amount,
+                    'paid_amount' => round((float) $inDates->where('project_id', $project->id)->sum('amount'), 2),
+                    'balance' => round(max(0, (float) $project->contract_amount - (float) ($paid[$project->id] ?? 0)), 2)])->values(),
                 'contract_amount' => round((float) $projects->sum('contract_amount'), 2),
                 'paid_amount' => round((float) $inDates->sum('amount'), 2),
                 'balance' => round($projects->sum(fn ($project) => max(0, (float) $project->contract_amount - (float) ($paid[$project->id] ?? 0))), 2),
@@ -223,7 +226,7 @@ class ReportController extends Controller
     private function moneyReport(Request $request): array
     {
         $companyId = $this->authorizeCompany($request, 'view reports');
-        abort_unless(ProjectFinance::visibleTo($request->user()), 403, 'This report shows revenue, expenses and salaries, so you need the permission to view all three.');
+        abort_unless(ProjectFinance::visibleTo($request->user()), 403, 'This report shows receipts, expenses and salaries, so you need the permission to view all three.');
 
         return [$companyId, ...$this->dates($request)];
     }

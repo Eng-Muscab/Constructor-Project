@@ -14,7 +14,7 @@ class MoneyReport
 {
     private const OWED = ['approved', 'partially_paid', 'paid'];
 
-    public const LABELS = ['revenue' => 'Revenue', 'worker' => "Engineers' work", 'material' => 'Materials', 'rental' => 'Rentals',
+    public const LABELS = ['revenue' => 'Receipts', 'worker' => "Engineers' work", 'material' => 'Materials', 'rental' => 'Rentals',
         'expense' => 'Expenses', 'wage' => 'Wages', 'payroll' => 'Payroll', 'supplier' => 'Supplier invoices'];
 
     /** Rows of kind, project_id, category_id, day, currency_code and amount. Days are in the company's own time; without a date of its own a record counts on the day it was entered. */

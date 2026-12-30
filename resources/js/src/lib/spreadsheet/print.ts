@@ -45,9 +45,9 @@ export const printHeader = (title: string, subtitle = "") => {
 
 const isBreakRow = (row: Cell[]) => /\bbreak\b/i.test(String(row[0] ?? ""));
 
-export const printTableHtml = (sheet: Sheet) => `<table><thead><tr>${sheet.headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${sheet.rows.map(row => `<tr${isBreakRow(row) ? ' class="break-row"' : ""}>${row.map(cell => `<td>${escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+export const printTableHtml = (sheet: Sheet) => `<table><thead><tr>${sheet.headers.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead><tbody>${sheet.rows.map(row => `<tr${isBreakRow(row) ? ' class="break-row"' : ""}>${row.map(cell => `<td>${sheet.isBold?.(row) ? `<b>${escapeHtml(cell)}</b>` : escapeHtml(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
 
 export const sheetPrint = (title: string, sheet: Sheet, subtitle = "", kpis: { label: string; value: Cell }[] = []) => openPrint(title,
     printHeader(title, subtitle || `${sheet.rows.length} record${sheet.rows.length === 1 ? "" : "s"}`) +
     (kpis.length ? `<div class="kpis">${kpis.map(k => `<div><small>${escapeHtml(k.label)}</small><b>${escapeHtml(k.value)}</b></div>`).join("")}</div>` : "") +
-    printTableHtml(sheet), sheet.headers.length > 7);
+    printTableHtml(sheet), sheet.landscape ?? sheet.headers.length > 7);

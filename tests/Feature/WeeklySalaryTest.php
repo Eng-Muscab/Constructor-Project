@@ -190,7 +190,7 @@ class WeeklySalaryTest extends TestCase
             'revenues' => ['bridge', 'hodan', 'waafi', '2,500', 'REV-1 bridge', '24 Dec'],
             'construction-expenses' => ['bridge', 'fuel', 'partially paid', 'diesel', 'System'],
             'payment-methods' => ['mobile money'],
-            'transactions' => ['waafi', 'revenue', 'bridge 2500'],
+            'transactions' => ['waafi', 'receipt', 'bridge 2500'],
         ];
         foreach ($searches as $list => $words) {
             foreach ($words as $word) {

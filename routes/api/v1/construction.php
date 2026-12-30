@@ -11,6 +11,7 @@ use App\Http\Controllers\Api\ProjectEngineerController;
 use App\Http\Controllers\Api\ProjectPaymentController;
 use App\Http\Controllers\Api\RecordImageController;
 use App\Http\Controllers\Api\ReportController;
+use App\Http\Controllers\Api\StatementController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\WaafiSettingsController;
 use App\Http\Controllers\Api\WeeklySalaryController;
@@ -31,6 +32,10 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/reports/profit-loss', [ReportController::class, 'profitLoss']);
     Route::get('/reports/employees', [ReportController::class, 'employees']);
     Route::get('/reports/projects', [ReportController::class, 'projects']);
+    Route::get('/reports/income-statement', [ProjectBreakdownController::class, 'incomeStatement']);
+    Route::get('/reports/statements/customers', [StatementController::class, 'customer']);
+    Route::get('/reports/statements/employees', [StatementController::class, 'employee']);
+    Route::get('/reports/statements/expenses', [ProjectBreakdownController::class, 'expenseStatement']);
     Route::get('/reports/customers', [ReportController::class, 'customers']);
     Route::get('/reports/payroll', [ReportController::class, 'payroll']);
     Route::get('/transactions', [TransactionController::class, 'index']);

@@ -50,7 +50,7 @@ const extractRows = (res: any): Record<string, any>[] => {
 async function loadNotifications(): Promise<Omit<ErpNotification, "unread">[]> {
     const [projRes, expRes, payRes] = await Promise.allSettled([
         axiosInstance.get("/construction/projects", { params: { per_page: 50 } }),
-        axiosInstance.get("/construction/construction-expenses", { params: { per_page: 50 } }),
+        axiosInstance.get("/construction/construction-expenses", { params: { project_id: "none", per_page: 50 } }),
         axiosInstance.get("/construction/payroll-periods", { params: { per_page: 20 } }),
     ]);
 

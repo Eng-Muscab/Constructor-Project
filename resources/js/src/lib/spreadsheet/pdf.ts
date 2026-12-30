@@ -3,13 +3,13 @@ import { triggerDownload } from "./download";
 
 /* ---------------------------------- PDF ----------------------------------- */
 
-const PDF_REPLACEMENTS: Record<string, string> = { "–": "-", "—": "-", "·": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "→": "->", "▲": "+", "▼": "-" };
+const PDF_REPLACEMENTS: Record<string, string> = { "–": "-", "—": "-", "−": "-", "·": "-", "’": "'", "‘": "'", "“": '"', "”": '"', "…": "...", "→": "->", "▲": "+", "▼": "-" };
 // Standard PDF fonts cover Latin-1 only: map common punctuation, replace anything else with "?"
 const pdfText = (value: Cell) => String(value ?? "").replace(/[^\x20-\x7e\xa0-\xff]/g, c => PDF_REPLACEMENTS[c] ?? "?").replace(/[\\()]/g, "\\$&");
 
 /** Builds and downloads a paginated table as a PDF file (no dependencies, Helvetica, A4). */
 export const writePdf = (filename: string, title: string, sheet: Sheet, subtitle = "") => {
-    const landscape = sheet.headers.length > 6;
+    const landscape = sheet.landscape ?? sheet.headers.length > 6;
     const W = landscape ? 842 : 595, H = landscape ? 595 : 842, M = 36, rowH = 19, size = sheet.headers.length > 10 ? 8 : 9;
     const usable = W - M * 2;
     const weights = sheet.headers.map((h, c) => Math.min(34, Math.max(6, h.length + 2, ...sheet.rows.slice(0, 300).map(r => String(r[c] ?? "").length))));
@@ -47,7 +47,7 @@ export const writePdf = (filename: string, title: string, sheet: Sheet, subtitle
             x = M;
             const breakRow = /\bbreak\b/i.test(String(row[0] ?? ""));
             if (breakRow) out += `0.996 0.945 0.863 rg ${M} ${y} ${usable} ${rowH} re f\n`;
-            sheet.headers.forEach((_, c) => { out += cell(row[c], x, y, widths[c], breakRow ? "F2" : "F1", breakRow ? "0.54 0.29 0.03" : "0.26 0.29 0.33"); x += widths[c]; });
+            sheet.headers.forEach((_, c) => { out += cell(row[c], x, y, widths[c], breakRow || sheet.isBold?.(row) ? "F2" : "F1", breakRow ? "0.54 0.29 0.03" : "0.26 0.29 0.33"); x += widths[c]; });
             out += `0.9 0.918 0.929 RG 0.5 w ${M} ${y} m ${W - M} ${y} l S\n`;
         });
         out += `BT /F1 8 Tf 0.55 0.58 0.62 rg ${M} ${M} Td (${pdfText(`Generated ${generated}`)}) Tj ET\n`;

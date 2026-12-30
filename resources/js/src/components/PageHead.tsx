@@ -17,6 +17,16 @@ type Props = {
     children?: React.ReactNode;
 };
 
+/** The PDF, Excel and print buttons; they go inside a "table-top-head" list. */
+export function ExportTools({ onExport, includePrint = true }: { onExport: (format: ExportFormat) => void; includePrint?: boolean }) {
+    const { tr } = useT();
+    return <>
+        <li><button type="button" onClick={() => onExport("pdf")} title={tr("Download PDF")} aria-label={tr("Download PDF")}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>
+        <li><button type="button" onClick={() => onExport("xlsx")} title={tr("Download Excel")} aria-label={tr("Download Excel")}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>
+        {includePrint && <li><button type="button" onClick={() => onExport("print")} title={tr("Print")} aria-label={tr("Print")}><Icon name="printer" size={16}/></button></li>}
+    </>;
+}
+
 /** DreamPOS page header: title + subtitle on the left, export / print / refresh tools and page buttons on the right. */
 export default function PageHead({ title, description, onExport, includePrint = true, onRefresh, beforeTools, children }: Props) {
     const { tr } = useT();
@@ -26,12 +36,7 @@ export default function PageHead({ title, description, onExport, includePrint = 
         <div className="add-item"><div className="page-title"><h4>{tr(title)}</h4>{description && <h6>{tr(description)}</h6>}</div></div>
         {beforeTools}
         {(onExport || onRefresh) && <ul className="table-top-head">
-            {onExport && <li><button onClick={() => onExport("pdf")} title={tr("Download PDF")} aria-label={tr("Download PDF")}><img src="/assets/img/icons/pdf.svg" alt=""/></button></li>}
-           
-            {onExport && <li><button onClick={() => onExport("xlsx")} title={tr("Download Excel")} aria-label={tr("Download Excel")}><img src="/assets/img/icons/excel.svg" alt=""/></button></li>}
-          
-            {onExport && includePrint && <li><button onClick={() => onExport("print")} title={tr("Print")} aria-label={tr("Print")}><Icon name="printer" size={16}/></button></li>}
-            
+            {onExport && <ExportTools onExport={onExport} includePrint={includePrint}/>}
             {onRefresh && <li><button onClick={onRefresh} title={tr("Refresh")} aria-label={tr("Refresh")}><Icon name="refresh" size={16}/></button></li>}
         </ul>}
         

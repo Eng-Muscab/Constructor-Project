@@ -105,13 +105,13 @@ export default function ConstructionDashboard() {
             {loading ? <OverviewLoading /> : <>
                 <CountStrip counts={COUNTS.filter(({ key }) => show(key)).map((item) => ({ ...item, value: resource(item.key).total.toLocaleString("en-US") }))} />
                 <div className="ov-panels">
-                    {show("revenues") && <FigurePanel tone="teal" icon={TrendingUp} title="Revenue" figures={periods(figures.revenue)} />}
+                    {show("revenues") && <FigurePanel tone="teal" icon={TrendingUp} title="Receipts" figures={periods(figures.revenue)} />}
                     {showExpenses && <FigurePanel tone="orange" icon={TrendingDown} title="Expenses" figures={periods(figures.expense)} />}
                 </div>
                 <FigurePanel figures={totals} />
 
                 <div className="ov-grid">
-                    {showExpenses && <OverviewCard className="ov-span-8" icon={ChartColumn} title={show("revenues") ? "Revenue and Expenses in the Last 6 Months" : "Expenses in the Last 6 Months"} link={{ to: "/dashboard/analysis", label: "Open analysis" }}>
+                    {showExpenses && <OverviewCard className="ov-span-8" icon={ChartColumn} title={show("revenues") ? "Receipts and Expenses in the Last 6 Months" : "Expenses in the Last 6 Months"} link={{ to: "/dashboard/analysis", label: "Open analysis" }}>
                         <MonthlyChart data={figures.months} currency={currency} series={series} look="area" />
                     </OverviewCard>}
 

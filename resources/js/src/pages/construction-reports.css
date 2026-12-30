@@ -236,8 +236,8 @@
 .cr-figures > div {
     display: grid;
     align-content: start;
-    gap: 0.2rem;
-    padding: 1rem 1.2rem;
+    gap: 0.05rem;
+    padding: 0.55rem 1rem;
     background: var(--surface, #ffffff);
 }
 
@@ -248,7 +248,7 @@
 }
 
 .cr-figures strong {
-    font-size: 1.6rem;
+    font-size: 1.25rem;
     font-weight: 800;
     line-height: 1.2;
     letter-spacing: -0.02em;
@@ -257,7 +257,7 @@
 }
 
 .cr-figures small {
-    font-size: 12px;
+    font-size: 11.5px;
     color: var(--muted, #64748b);
 }
 
@@ -335,7 +335,8 @@
     transition: transform 0.15s;
 }
 
-.cr-open.is-open svg {
+.cr-open.is-open svg,
+:is(.cr-part-toggle, .cr-fold)[aria-expanded="true"] svg {
     transform: rotate(90deg);
 }
 
@@ -438,6 +439,258 @@
 
 .cr-card > footer small {
     color: var(--muted, #64748b);
+}
+
+.cr-card-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.7rem;
+    border: 0;
+    border-top: 1px solid var(--line, #e2e8f0);
+    background: transparent;
+    color: var(--primary, #1e63c8);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.cr-card-link:hover {
+    text-decoration: underline;
+}
+
+.cr-card > footer:not(:last-child) {
+    margin-top: auto;
+}
+
+.cr-card > dl:nth-last-child(2) {
+    margin-bottom: auto;
+}
+
+/* Every report is a page in the middle, a statement narrower than the rest; on small screens it takes the whole width. */
+.cr-paper .cr-stack {
+    display: grid;
+    gap: 1.25rem;
+}
+
+:is(.cr-paper, .cr-plain) {
+    display: grid;
+    gap: 1.25rem;
+    grid-template-columns: minmax(0, 1fr);
+    width: max(60%, min(100%, 900px));
+    margin-inline: auto;
+}
+
+.cr-plain {
+    width: max(80%, min(100%, 1100px));
+}
+
+.cr-statement-head {
+    display: grid;
+    justify-items: center;
+    gap: 0.2rem;
+    padding: 1.3rem 1.2rem;
+    text-align: center;
+}
+
+.cr-statement-head h2 {
+    margin: 0;
+    font-size: 18px;
+}
+
+.cr-statement-head a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.cr-statement-head small {
+    color: var(--muted, #64748b);
+}
+
+.cr-page .cr-statement tbody td {
+    height: auto !important;
+    padding-top: 0.55rem !important;
+    padding-bottom: 0.55rem !important;
+}
+
+/* The same column widths in each table, so the three line up. */
+@media (min-width: 1100px) {
+    .cr-page :is(.cr-cost-table, .cr-expense-table) {
+        table-layout: fixed;
+    }
+
+    .cr-expense-table th:nth-child(1) { width: 19%; }
+    .cr-expense-table th:nth-child(2) { width: 12%; }
+    .cr-expense-table th:nth-child(3) { width: 22%; }
+    .cr-expense-table th:nth-child(4) { width: 14%; }
+    .cr-expense-table th:nth-child(5) { width: 11%; }
+    .cr-expense-table th:nth-child(6) { width: 11%; }
+
+    :is(.cr-cost-table, .cr-expense-table) td {
+        overflow-wrap: anywhere;
+        white-space: normal !important;
+    }
+
+    .cr-cost-table th:nth-child(1) { width: 18%; }
+    .cr-cost-table th:nth-child(2) { width: 10%; }
+    .cr-cost-table th:nth-child(3) { width: 24%; }
+    .cr-cost-table th:nth-child(4) { width: 13%; }
+    .cr-cost-table th:nth-child(5) { width: 13%; }
+    .cr-cost-table th:nth-child(6) { width: 12%; }
+}
+
+.cr-page .cr-view {
+    width: fit-content;
+}
+
+.cr-page .cr-row-link {
+    border-top: 0;
+    padding-left: 0;
+}
+
+.cr-page .cr-brief :is(td, th) {
+    font-size: 14.5px;
+}
+
+.cr-page .cr-brief tbody tr:is(.is-total, .is-balance) td {
+    font-weight: 700;
+}
+
+.cr-page .cr-brief .has-parts {
+    cursor: pointer;
+}
+
+.cr-statement-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.6rem;
+}
+
+.cr-fold {
+    width: 100%;
+    border-width: 0 0 1px;
+    border-radius: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.cr-fold.is-closed {
+    border-bottom-width: 0;
+}
+
+.cr-page .cr-fold :is(h2, b) {
+    font-size: 15px;
+    font-weight: 500;
+}
+
+.cr-fold b {
+    margin-left: auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.cr-fold svg {
+    transition: transform 0.15s;
+}
+
+.cr-page .cr-owed tbody .is-balance td {
+    font-size: 14.5px;
+}
+
+.cr-page td:has(> .cr-open) {
+    min-width: 230px;
+    white-space: normal !important;
+}
+
+.cr-customer h3 {
+    margin: 0.6rem 0 0.2rem;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.cr-customer p {
+    margin: 0.3rem 0;
+    color: var(--muted, #64748b);
+}
+
+.cr-page .cr-customer a {
+    color: var(--primary, #1e63c8);
+    text-decoration: none;
+}
+
+.cr-page .cr-customer a:hover {
+    text-decoration: underline;
+}
+
+.cr-customer-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2rem;
+}
+
+.cr-none {
+    margin: 0;
+}
+
+.cr-part-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.cr-part-toggle svg {
+    transition: transform 0.15s;
+}
+
+.cr-part {
+    padding-left: 1.6rem;
+}
+
+.cr-page .cr-brief tbody .is-part td {
+    font-size: 13.5px;
+}
+
+.cr-page .cr-brief tbody .is-balance td {
+    border-top: 2px solid var(--line, #cbd5e1);
+    font-size: 16px;
+}
+
+.cr-result dl {
+    margin: 0;
+    padding: 0.6rem 1.2rem;
+}
+
+.cr-result dl > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.55rem 0;
+}
+
+.cr-result dt {
+    font-weight: 600;
+}
+
+.cr-result dd {
+    margin: 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.cr-result dl > div:last-child:not(:first-child) {
+    border-top: 2px solid var(--line, #cbd5e1);
+    font-size: 16px;
 }
 
 .cr-list {

@@ -146,14 +146,14 @@ export default function ConstructionAnalysis() {
 
     const statusKeys = PROJECT_STATUSES.filter((status) => projects.some((row) => row.status === status.key)).map((status) => ({ label: statusLabel(status.key), color: status.color }));
     const moneyKeys = [...(showRevenues ? [REVENUE] : []), ...(showExpenses ? [EXPENSE] : [])];
-    const moneyTitle = showRevenues && showExpenses ? "Revenue and Expenses" : showRevenues ? "Revenue" : "Expenses";
+    const moneyTitle = showRevenues && showExpenses ? "Receipts and Expenses" : showRevenues ? "Receipts" : "Expenses";
     const showMoney = moneyKeys.length > 0;
     // With one project selected, comparing projects says nothing.
     const compareProjects = showProjects && !projectId;
 
     return (
         <div className="ov-page">
-            <PageHead title="Analysis" description="Revenue, expenses, projects and districts in charts" onRefresh={() => void refresh()} beforeTools={<DateTimeNow />} />
+            <PageHead title="Analysis" description="Receipts, expenses, projects and districts in charts" onRefresh={() => void refresh()} beforeTools={<DateTimeNow />} />
             <OverviewErrors errors={errors} onRetry={() => void refresh()} />
 
             <div className="ov-filters">
