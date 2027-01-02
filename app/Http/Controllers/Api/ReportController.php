@@ -182,7 +182,7 @@ class ReportController extends Controller
             $present = $days->where('status', 'present');
 
             if (! $seesSalaries) {
-                unset($employee->salary_type, $employee->salary_amount);
+                unset($employee->salary_amount);
             }
 
             return (array) $employee + [
@@ -210,16 +210,15 @@ class ReportController extends Controller
         return $this->successResponse(['salaries' => MoneyReport::salaries($companyId, $from, $to)->map(fn ($row) => (array) $row + [
             'employee_no' => $people[$row->employee_id]->employee_no ?? null,
             'name' => $people[$row->employee_id]->name ?? '',
-            'department' => $people[$row->employee_id]->department ?? null,
         ])]);
     }
 
     private function people(int $companyId, bool $deleted = false): Collection
     {
-        return DB::table('employees')->leftJoin('departments', 'departments.id', '=', 'employees.department_id')->leftJoin('positions', 'positions.id', '=', 'employees.position_id')
+        return DB::table('employees')->leftJoin('positions', 'positions.id', '=', 'employees.position_id')
             ->where('employees.company_id', $companyId)->when(! $deleted, fn ($query) => $query->whereNull('employees.deleted_at'))
             ->orderBy('employees.first_name')->orderBy('employees.last_name')
-            ->selectRaw("employees.id, employees.employee_no, TRIM(CONCAT(employees.first_name, ' ', employees.last_name)) as name, departments.name as department, positions.title as title, employees.status, employees.salary_type, employees.salary_amount")->get();
+            ->selectRaw("employees.id, employees.employee_no, TRIM(CONCAT(employees.first_name, ' ', employees.last_name)) as name, positions.title as title, employees.status, employees.salary_amount")->get();
     }
 
     /** Profit gives away revenue, expenses and salaries, so it needs the permission for all three. */

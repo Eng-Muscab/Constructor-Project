@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Hash;
  * Sign-in / sign-out and the current user.
  *
  * Related endpoints live in:
- *  - PasswordController     (forgot / reset / change password)
+ *  - PasswordController     (change password)
  *  - ProfileController      (profile, preferences, profile picture)
  *  - LockScreenController   (lock, unlock, check-lock)
  */

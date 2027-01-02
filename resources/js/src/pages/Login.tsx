@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useForgotPassword, useLogin } from "../hooks/useAuth";
+import { useLogin } from "../hooks/useAuth";
 import { useT } from "../lib/i18n";
 import Icon from "../components/Icon";
 import { useOptionalOrganization } from "../contexts/OrganizationContext";
@@ -20,7 +20,6 @@ export default function Login() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
     const login = useLogin();
-    const forgotPassword = useForgotPassword();
     const [email, setEmail] = useState(() => localStorage.getItem(REMEMBERED_EMAIL) || "");
     const [remember, setRemember] = useState(() => !!localStorage.getItem(REMEMBERED_EMAIL));
     const [password, setPassword] = useState("");
@@ -139,17 +138,7 @@ export default function Login() {
                         {fieldErrors.email && <small className="login-field-error" role="alert">{fieldErrors.email}</small>}
                     </label>
                     <label className={fieldErrors.password || login.error ? "is-error" : undefined}>
-                        <div className="login-password-heading">
-                            <span>{tr("Password")}</span>
-                            <button
-                                className="login-forgot-password"
-                                type="button"
-                                onClick={() => forgotPassword.mutate(email)}
-                                disabled={!email.includes("@") || forgotPassword.isPending}
-                            >
-                                {forgotPassword.isPending ? tr("Sending…") : tr("Forgot password?")}
-                            </button>
-                        </div>
+                        <span>{tr("Password")}</span>
                         <div>
                             <Icon name="lock" size={18}/>
                             <input

@@ -59,6 +59,54 @@ class ProjectBreakdownTest extends TestCase
         $this->assertSame(100.01, round(array_sum(array_column($sections, 'allocated_amount')), 2));
     }
 
+    public function test_structural_can_be_divided_inside_its_own_percentage_and_joined_again(): void
+    {
+        $this->project->forceFill(['floors' => 2])->save();
+        $structural = $this->sections()[0];
+        $floor = $structural['items'][0]['children'][0]['id'];
+        $this->postJson($this->url('items'), $this->worker($floor, 100, 200))->assertCreated();
+        $divide = fn (array $data) => $this->putJson($this->url('structure'), $data);
+
+        $divide(['divided' => true])->assertUnprocessable();
+        $divide(['divided' => true, 'sub_percent' => 40])->assertStatus(422);
+        // $20,000 is already used, so Super-structure cannot get less than that.
+        $divide(['divided' => true, 'sub_percent' => 25])->assertStatus(409);
+        $this->assertSame(['structural', 'finishing', 'other'], array_column($this->sections(), 'code'));
+
+        [$sub, $super, $finishing, $other] = $divide(['divided' => true, 'sub_percent' => 15])->assertOk()->json('data.sections');
+        $this->assertSame(['sub_structure', 'super_structure', 'finishing', 'other'], array_column([$sub, $super, $finishing, $other], 'code'));
+        $this->assertEquals([15000, 25000, 60000], array_column([$sub, $super, $finishing], 'allocated_amount'));
+        $this->assertSame(['Structural', 'Structural', null], array_column([$sub, $super, $finishing], 'part_of'));
+        // What was entered stays, in Super-structure, and each has its own limit.
+        $this->assertSame($structural['id'], $super['id']);
+        $this->assertEquals([0, 20000], [$sub['used_amount'], $super['used_amount']]);
+        $this->assertSame(['Faryamo', 'Feyrole', 'Material', 'Rentals'], array_column($sub['items'], 'name'));
+        $this->assertSame(['Foundation'], array_column($sub['items'][0]['children'], 'name'));
+        $this->assertSame(['1st Floor', '2nd Floor'], array_column($super['items'][0]['children'], 'name'));
+        $divide(['divided' => true, 'sub_percent' => 10])->assertStatus(409);
+        $line = $this->postJson($this->url('items'), $this->worker($sub['items'][0]['children'][0]['id'], 100, 150))->assertCreated()->json('data.id');
+        $this->postJson($this->url('items'), $this->worker($sub['items'][0]['children'][0]['id'], 1, 1))->assertStatus(422);
+
+        // Every cost stays in one section and the total is right.
+        Permission::findOrCreate('view construction expenses', 'web');
+        auth()->user()->givePermissionTo('view construction expenses');
+        $expenses = $this->getJson($this->url('expenses'))->assertOk()->json('data');
+        $this->assertEquals(35000, $expenses['total']);
+        $this->assertSame(['Sub-structure', 'Super-structure', 'Finishing', 'Other Expenses'], array_column($expenses['sections'], 'name'));
+        $this->assertEqualsCanonicalizing(['Sub-structure', 'Super-structure'], array_column($expenses['categories'][0]['expenses'], 'section'));
+
+        // It is joined only while Sub-structure is empty.
+        $divide(['divided' => false])->assertStatus(409);
+        DB::table('project_items')->where('id', $line)->delete();
+        $joined = $divide(['divided' => false])->assertOk()->json('data.sections');
+        $this->assertSame(['structural', 'finishing', 'other'], array_column($joined, 'code'));
+        $this->assertEquals([40, 20000], [$joined[0]['budget_percent'], $joined[0]['used_amount']]);
+        $divide(['divided' => false])->assertStatus(409);
+
+        $this->signIn(['view projects', 'edit projects']);
+        $divide(['divided' => true, 'sub_percent' => 15])->assertForbidden();
+    }
+
     public function test_sections_start_with_their_parts_and_floors_follow_the_project(): void
     {
         $names = fn (array $items) => array_column($items, 'name');
@@ -1042,6 +1090,48 @@ class ProjectBreakdownTest extends TestCase
         $this->assertSame('Material', $names()[5]);
         $this->patchJson("/api/v1/construction/project-items/{$material}", ['order_no' => 1, 'name' => 'Stuff'])->assertUnprocessable();
         $this->assertSame('Material', $names()[5]);
+    }
+
+    public function test_a_project_is_completed_only_when_every_floor_is_assigned_and_done(): void
+    {
+        $this->signIn(['view projects', 'edit projects', 'manage project status']);
+        DB::table('projects')->where('id', $this->project->id)->update(['status' => 'active', 'floors' => 1, 'building_type' => 'Dabaq', 'contract_amount' => 1000000]);
+        $complete = fn () => $this->postJson($this->url('status'), ['status' => 'completed']);
+
+        $complete()->assertStatus(409);
+        $open = $this->getJson($this->url('open-work'))->assertOk()->json('data');
+        $this->assertSame(['section' => 'Structural', 'part' => 'Faryamo', 'not_assigned' => 1, 'not_done' => 0], $open[0]);
+        $this->assertNotContains('Material', array_column($open, 'part'));
+
+        $floors = DB::table('project_items')->whereNotNull('floor_no')->pluck('id');
+        $this->assertCount(count($open), $floors);
+        // A floor marked as done before it had an engineer does not count.
+        DB::table('project_items')->whereIn('id', $floors)->update(['progress' => 100]);
+        $complete()->assertStatus(409);
+        foreach ($floors as $id) {
+            $this->postJson($this->url('items'), ['project_section_id' => DB::table('project_items')->where('id', $id)->value('project_section_id')] + $this->worker($id, 10, 5))->assertCreated();
+        }
+        $this->assertSame([0, 1], array_values(array_intersect_key($this->getJson($this->url('open-work'))->json('data.0'), ['not_assigned' => 1, 'not_done' => 1])));
+        foreach ($floors as $id) {
+            $complete()->assertStatus(409);
+            $this->patchJson("/api/v1/construction/project-items/{$id}", ['progress' => 100])->assertOk();
+        }
+        $this->getJson($this->url('open-work'))->assertOk()->assertJsonCount(0, 'data');
+        $complete()->assertOk()->assertJsonPath('data.status', 'completed');
+
+        // A completed project gets no new or reopened work, until it is active again.
+        $part = ['project_section_id' => DB::table('project_sections')->where('project_id', $this->project->id)->where('code', 'finishing')->value('id'), 'type' => 'work', 'name' => 'Garden'];
+        $this->patchJson("/api/v1/construction/project-items/{$floors[0]}", ['progress' => 50])->assertStatus(409);
+        $this->postJson($this->url('items'), $part)->assertStatus(409);
+        $this->patchJson("/api/v1/construction/projects/{$this->project->id}", ['floors' => 2])->assertStatus(409);
+        $this->postJson($this->url('contract-additions'), ['floors_added' => 1, 'amount' => 100, 'addition_date' => '2026-12-01'])->assertStatus(409);
+        $this->assertSame(100, (int) DB::table('project_items')->where('id', $floors[0])->value('progress'));
+        $this->assertSame(1, (int) DB::table('projects')->where('id', $this->project->id)->value('floors'));
+        $this->patchJson("/api/v1/construction/project-items/{$floors[0]}", ['notes' => 'Checked'])->assertOk();
+
+        $this->postJson($this->url('status'), ['status' => 'active'])->assertOk()->assertJsonPath('data.actual_end_date', null);
+        $this->postJson($this->url('items'), $part)->assertCreated();
+        $complete()->assertStatus(409);
     }
 
     private function engineer(string $first, string $last, string $phone = '0615000000'): int

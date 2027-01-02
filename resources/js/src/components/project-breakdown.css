@@ -3,6 +3,12 @@
 .project-breakdown__bar p,.project-breakdown__bar h4{margin:0}
 .project-breakdown__bar h4{font-size:15px}
 .project-breakdown__sections{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.project-breakdown__sections.is-four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.field.engineer-reports{display:flex!important;flex-direction:row!important;align-items:flex-start;gap:10px;cursor:pointer}
+.field.engineer-reports input{flex:none;width:18px!important;min-width:18px;height:18px!important;min-height:18px;margin:2px 0 0;padding:0!important}
+.field.engineer-reports input:checked{background:var(--primary)!important;border-color:var(--primary)!important}
+.field.engineer-reports small{display:block;font-weight:400}
+.project-breakdown__part-of{color:var(--text-muted);font-size:12px}
 .project-breakdown__section{display:grid;align-content:start;gap:9px;padding:16px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:inherit;font:inherit;text-align:left;cursor:pointer}
 .project-breakdown__section:hover,.project-breakdown__section.active{border-color:var(--primary)}
 .project-breakdown__section.active{box-shadow:inset 0 3px 0 var(--primary)}
@@ -20,7 +26,8 @@
 .project-breakdown__item .ui-icon{flex:none;color:var(--primary)}
 .project-breakdown__item small{display:block;color:var(--text-muted);white-space:normal}
 .construction-record-detail__table-wrap .project-breakdown__amount{text-align:right}
-@media(max-width:900px){.project-breakdown__sections{grid-template-columns:1fr}}
+@media(max-width:1200px){.project-breakdown__sections.is-four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.project-breakdown__sections,.project-breakdown__sections.is-four{grid-template-columns:1fr}}
 .project-breakdown .project-images{padding:0}
 .project-images figcaption{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .project-images figcaption>span:first-child{min-width:0}
@@ -322,3 +329,11 @@ html[data-theme="dark"] .section-limit .is-over b, html[data-theme="dark"] .sect
 /* Dark mode makes all text white, so these labels need a strong background. */
 html[data-theme="dark"] .project-breakdown .status-pill:not(.inactive) { background: #23804f; }
 html[data-theme="dark"] .project-breakdown .status-pill.pending { background: #a85d0c; }
+
+/* One engineer of the project */
+.engineer-open{padding:0;border:0;background:none;color:var(--primary);font:inherit;font-weight:600;text-align:left;cursor:pointer}
+.engineer-open:hover{text-decoration:underline}
+.engineer-details h4{margin:0;font-size:17px;color:var(--dp-title)}
+.engineer-details .record-figures{margin-bottom:16px}
+.engineer-details__tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.engineer-details__note{margin:12px 0 0}

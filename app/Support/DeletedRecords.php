@@ -35,10 +35,14 @@ class DeletedRecords
         'project_budget_extras' => 'Extra Money',
         'project_items' => 'Work Lines',
         'project_contract_files' => 'Contract Files',
+        'site_report_images' => 'Site Report Photos',
+        'site_report_workers' => 'Site Report Days',
+        'engineer_workers' => 'Site Workers',
+        'site_worker_payments' => 'Salary Payments',
     ];
 
     /** Records with an active/inactive switch, which is what to use instead of deleting. */
-    private const CAN_BE_INACTIVE = ['users', 'employees', 'customers', 'suppliers', 'materials'];
+    private const CAN_BE_INACTIVE = ['users', 'employees', 'customers', 'suppliers', 'materials', 'engineer_workers'];
 
     private const NAME_FIELDS = ['name', 'title', 'reference', 'code', 'employee_no', 'supplier_code', 'customer_code', 'expense_no', 'asset_no', 'description'];
 

@@ -13,7 +13,6 @@ import { usePermission } from "../hooks/usePermission";
 import { dateText } from "../lib/dates";
 import axiosInstance from "../utils/axios";
 import { methodTypeLabel } from "../utils/paymentMethods";
-import { salaryTypeLabel } from "../utils/salaries";
 import "./construction-resource-people.css";
 
 /** A salary charge: what an employee is owed for a month. Draft and approved charges are still unpaid. */
@@ -55,9 +54,9 @@ type Payment = {
     who_action: string | null;
 };
 
-type EmployeeOption = { id: number; employee_no: string; first_name: string; last_name: string; status: string; salary_type?: string | null; salary_amount?: number | string | null };
+type EmployeeOption = { id: number; employee_no: string; first_name: string; last_name: string; status: string; salary_amount?: number | string | null };
 /** One row of the "All employees" table; salary is the employee's saved salary, if any. */
-type BulkItem = { employee_id: number; label: string; salary_type: string; salary: string; basic_amount: string; allowances: string; deductions: string };
+type BulkItem = { employee_id: number; label: string; salary: string; basic_amount: string; allowances: string; deductions: string };
 const savedSalary = (employee?: EmployeeOption) => (employee && Number(employee.salary_amount) > 0 ? String(Number(employee.salary_amount)) : "");
 const CHARGE_MODES: Choice[] = [{ value: "single", label: "Single Employee" }, { value: "all", label: "All Employees" }];
 
@@ -164,7 +163,7 @@ const PayrollPage: React.FC = () => {
                 const list: EmployeeOption[] = extractList(empRes.value);
                 setEmployees(list);
                 setAllBulkItems(list.filter(e => e.status === "active").map(e => ({
-                    employee_id: e.id, label: `${e.employee_no} — ${e.first_name} ${e.last_name}`.trim(), salary_type: salaryTypeLabel(e.salary_type),
+                    employee_id: e.id, label: `${e.employee_no} — ${e.first_name} ${e.last_name}`.trim(),
                     salary: savedSalary(e), basic_amount: savedSalary(e), allowances: "", deductions: "",
                 })));
             }
@@ -423,11 +422,10 @@ const PayrollPage: React.FC = () => {
                         <div style={{ display: "grid", gap: "12px" }}>
                             <div className="activity-kv-table-wrap">
                                 <table className="activity-kv-table payroll-bulk-table">
-                                    <thead><tr><th>Employee</th><th>Salary Type</th><th>Basic Salary</th><th>Allowances</th><th>Deductions</th><th>Net Salary</th><th aria-label="Remove"/></tr></thead>
+                                    <thead><tr><th>Employee</th><th>Basic Salary</th><th>Allowances</th><th>Deductions</th><th>Net Salary</th><th aria-label="Remove"/></tr></thead>
                                     <tbody>
                                         {bulkItems.map((item, index) => <tr key={item.employee_id}>
                                             <td>{item.label}</td>
-                                            <td>{item.salary_type || "—"}</td>
                                             <td><input type="number" step="0.01" min="0.01" value={item.basic_amount} placeholder={item.salary ? "0.00" : "No salary saved"} readOnly={Boolean(item.salary)} aria-label={`Basic, ${item.label}`} onChange={e => setBulk(index, { basic_amount: e.target.value })}/></td>
                                             <td><input type="number" step="0.01" min="0.01" value={item.allowances} placeholder="0.00" aria-label={`Allowances, ${item.label}`} onChange={e => setBulk(index, { allowances: e.target.value })}/></td>
                                             <td><input type="number" step="0.01" min="0.01" value={item.deductions} placeholder="0.00" aria-label={`Deductions, ${item.label}`} onChange={e => setBulk(index, { deductions: e.target.value })}/></td>
@@ -435,9 +433,9 @@ const PayrollPage: React.FC = () => {
                                             <td><button type="button" className="payroll-bulk-remove" title="Remove from this charge" aria-label={`Remove ${item.label} from this charge`}
                                                 onClick={() => setBulkItems(prev => prev.filter(row => row.employee_id !== item.employee_id))}><Icon name="trash" size={15}/></button></td>
                                         </tr>)}
-                                        {!bulkItems.length && <tr><td colSpan={7} style={{ textAlign: "center" }}>No employees in this charge.</td></tr>}
+                                        {!bulkItems.length && <tr><td colSpan={6} style={{ textAlign: "center" }}>No employees in this charge.</td></tr>}
                                     </tbody>
-                                    {bulkItems.length > 0 && <tfoot><tr><td colSpan={5}><strong>Total Net Payroll</strong></td><td><strong>{money(bulkTotalNet)}</strong></td><td/></tr></tfoot>}
+                                    {bulkItems.length > 0 && <tfoot><tr><td colSpan={4}><strong>Total Net Payroll</strong></td><td><strong>{money(bulkTotalNet)}</strong></td><td/></tr></tfoot>}
                                 </table>
                             </div>
                         </div>

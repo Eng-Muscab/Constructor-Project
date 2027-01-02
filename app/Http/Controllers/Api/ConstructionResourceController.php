@@ -201,11 +201,6 @@ class ConstructionResourceController extends Controller
             if ($resource === 'customers' && isset($data['name'])) {
                 DB::table('projects')->where('customer_id', $id)->update(['client_name' => $data['name']]);
             }
-            if ($resource === 'employees' && (isset($data['salary_type']) || isset($data['salary_amount']))) {
-                // Days worked before the first salary was entered are charged now; charged days keep their amount.
-                $rate = WorkWeek::dayRate($data['salary_type'] ?? $old['salary_type'], $data['salary_amount'] ?? $old['salary_amount']);
-                DB::table('attendance_details')->where('employee_id', $id)->where('status', 'present')->whereNull('amount')->update(['amount' => $rate]);
-            }
             $this->audit($companyId, $request, 'updated', $definition['table'], $id, $old, $data);
 
             return DB::table($definition['table'])->where('company_id', $companyId)->where('id', $id)->first();
@@ -348,8 +343,10 @@ class ConstructionResourceController extends Controller
             $seesSalary = $this->seesSalary(request());
             $rows->each(function ($row) use ($seesSalary) {
                 $row->full_name = trim("{$row->first_name} {$row->last_name}");
+                // Kept from before; the screens no longer use them.
+                unset($row->salary_type, $row->department_id);
                 if (! $seesSalary) {
-                    unset($row->salary_type, $row->salary_amount);
+                    unset($row->salary_amount);
                 }
             });
         }
@@ -414,6 +411,7 @@ class ConstructionResourceController extends Controller
 
         if ($resource === 'projects' && $old !== []) {
             $this->keepContractAdditions($data, (int) $old['id']);
+            abort_if($old['status'] === 'completed' && (int) ($data['floors'] ?? 0) > (int) $old['floors'], 409, 'This project is completed. Change its status to Active first, then add or reopen work.');
         }
 
         if ($resource === 'projects' && array_key_exists('customer_id', $data)) {

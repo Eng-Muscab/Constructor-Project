@@ -7,6 +7,7 @@ use App\Http\Controllers\Api\Concerns\ResolvesWho;
 use App\Http\Controllers\Api\Concerns\TakesPayments;
 use App\Support\CancelledPayments;
 use App\Support\LocalTime;
+use App\Support\ProjectWork;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -1031,6 +1032,17 @@ class ConstructionWorkflowController extends BaseController
         return $this->createdResponse(DB::table('activity_progress')->where('id', $id)->first(), 'Activity progress recorded.');
     }
 
+    /** What still has to be finished before the project can be completed. */
+    public function openProjectWork(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'manage project status');
+        $project = DB::table('projects')->where('company_id', $companyId)->where('id', $projectId)->whereNull('deleted_at')->first();
+        abort_if(! $project, 404, 'Project not found.');
+        app(ProjectBreakdownController::class)->prepare($project);
+
+        return $this->successResponse(ProjectWork::open($projectId));
+    }
+
     public function changeProjectStatus(Request $request, int $projectId)
     {
         $companyId = $this->authorizeCompany($request, 'manage project status');
@@ -1046,10 +1058,15 @@ class ConstructionWorkflowController extends BaseController
                 'planning' => ['active', 'cancelled'],
                 'active' => ['on_hold', 'completed', 'cancelled'],
                 'on_hold' => ['active', 'cancelled'],
-                'completed' => [],
+                // Completed by mistake, or the customer wants more work.
+                'completed' => ['active'],
                 'cancelled' => [],
             ];
             abort_unless(in_array($data['status'], $allowed[$project->status] ?? [], true), 409, "Project cannot move from {$project->status} to {$data['status']}.");
+            if ($data['status'] === 'completed') {
+                app(ProjectBreakdownController::class)->prepare($project);
+                abort_if(ProjectWork::open($projectId)->isNotEmpty(), 409, 'This project cannot be completed yet, because some of its work is not finished. Every floor needs an engineer and 100% progress.');
+            }
 
             $now = now();
             $changes = ['status' => $data['status'], 'updated_at' => $now];
@@ -1058,6 +1075,8 @@ class ConstructionWorkflowController extends BaseController
             }
             if (in_array($data['status'], ['completed', 'cancelled'], true)) {
                 $changes['actual_end_date'] = $now->toDateString();
+            } elseif ($project->status === 'completed') {
+                $changes['actual_end_date'] = null;
             }
             DB::table('projects')->where('id', $projectId)->update($changes);
             DB::table('project_status_history')->insert([

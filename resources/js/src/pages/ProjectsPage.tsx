@@ -46,6 +46,9 @@ type District = { name: string; flag: string };
 type CustomerOption = { id: number; name: string; customer_code: string; phone?: string | null };
 
 const STATUS_OPTIONS = ["planning", "active", "on_hold", "completed", "cancelled"] as const;
+/** What each status can change to, the same as on the server. */
+const NEXT_STATUS: Record<string, string[]> = { planning: ["active", "cancelled"], active: ["on_hold", "completed", "cancelled"], on_hold: ["active", "cancelled"], completed: ["active"], cancelled: [] };
+type OpenWork = { section: string; part: string; not_assigned: number; not_done: number };
 
 const extractList = (payload: any): any[] => {
     const body = payload?.data?.data ?? payload?.data;
@@ -99,7 +102,20 @@ const ProjectsPage: React.FC = () => {
     const [form, setForm] = useState(emptyForm);
 
     const [statusModalProject, setStatusModalProject] = useState<Project | null>(null);
-    const [nextStatus, setNextStatus] = useState("active");
+    const [nextStatus, setNextStatus] = useState("");
+    /** What is not finished yet, asked when Completed is chosen; null while it loads. */
+    const [openWork, setOpenWork] = useState<OpenWork[] | null>(null);
+    const statusProjectId = statusModalProject?.id;
+    const completing = !!statusProjectId && nextStatus === "completed";
+    useEffect(() => {
+        if (!completing) return;
+        let current = true;
+        setOpenWork(null);
+        axiosInstance.get(`/construction/projects/${statusProjectId}/open-work`)
+            .then(({ data }) => { if (current) setOpenWork(data.data); })
+            .catch((err) => { if (current) setError(getErrorMessage(err)); });
+        return () => { current = false; };
+    }, [completing, statusProjectId]);
     const [statusReason, setStatusReason] = useState("");
     const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
 
@@ -173,7 +189,7 @@ const ProjectsPage: React.FC = () => {
     const saveQuickCustomer = async () => {
         if (!quickCustomer || quickSaving) return;
         const values = Object.fromEntries(Object.entries(quickCustomer).map(([key, value]) => [key, value.trim()])) as ReturnType<typeof emptyCustomer>;
-        const labels = { name: values.customer_type === "person" ? "Full name" : "Company name", phone: "Phone", contact_name: "Contact name", contact_phone: "Contact phone", register_date: "Register date" };
+        const labels = { name: values.customer_type === "person" ? "Full name" : "Company name", phone: "Phone", register_date: "Register date" };
         const missing = (Object.keys(labels) as (keyof typeof labels)[]).find((key) => !values[key]);
         if (missing) {
             setQuickError(`${labels[missing]} is required.`);
@@ -197,8 +213,8 @@ const ProjectsPage: React.FC = () => {
     };
     const districtChoices = useMemo(() => districts.map((d) => ({ value: d.name, label: d.name, image: d.flag })), [districts]);
     const statusChoices = useMemo(
-        () => STATUS_OPTIONS.map((s) => ({ value: s, label: s.replace("_", " ").toUpperCase() })),
-        []
+        () => (NEXT_STATUS[statusModalProject?.status ?? ""] ?? []).map((s) => ({ value: s, label: s.replace("_", " ").toUpperCase() })),
+        [statusModalProject],
     );
 
     const { rows: filteredProjects, filters } = useRowFilters(projects, useMemo(() => ({
@@ -407,7 +423,7 @@ const ProjectsPage: React.FC = () => {
                         icon: "refresh" as const,
                         onClick: () => {
                             setStatusModalProject(row);
-                            setNextStatus(row.status || "active");
+                            setNextStatus("");
                             setStatusReason("");
                             setError("");
                         },
@@ -530,12 +546,12 @@ const ProjectsPage: React.FC = () => {
                             <input type="tel" required maxLength={40} value={quickCustomer.phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
                         </label>
                         <label className="field">
-                            <span>Contact Name *</span>
-                            <input required maxLength={150} value={quickCustomer.contact_name} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_name: e.target.value })} placeholder="e.g. Mohamed Ali" />
+                            <span>Contact Name</span>
+                            <input maxLength={150} value={quickCustomer.contact_name} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_name: e.target.value })} placeholder="e.g. Mohamed Ali" />
                         </label>
                         <label className="field">
-                            <span>Contact Phone *</span>
-                            <input type="tel" required maxLength={40} value={quickCustomer.contact_phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
+                            <span>Contact Phone</span>
+                            <input type="tel" maxLength={40} value={quickCustomer.contact_phone} onChange={(e) => setQuickCustomer({ ...quickCustomer, contact_phone: e.target.value })} placeholder="e.g. +252 61 234 5678" />
                         </label>
                         <label className="field full">
                             <span>Register Date *</span>
@@ -554,7 +570,7 @@ const ProjectsPage: React.FC = () => {
                 footer={
                     <>
                         <button type="button" className="btn btn-light" onClick={() => setStatusModalProject(null)}>Cancel</button>
-                        <button type="button" className="btn btn-primary" disabled={saving} onClick={() => void handleStatusSave()}>
+                        <button type="button" className="btn btn-primary" disabled={saving || !nextStatus || (completing && openWork?.length !== 0)} onClick={() => void handleStatusSave()}>
                             {saving ? "Updating…" : "Update Status"}
                         </button>
                     </>
@@ -563,8 +579,17 @@ const ProjectsPage: React.FC = () => {
                 <div className="form-grid">
                     <label className="field full">
                         <span>Project Status *</span>
-                        <SearchSelect value={nextStatus} choices={statusChoices} onChange={(val) => setNextStatus(val)} placeholder="Select status" />
+                        <SearchSelect value={nextStatus} choices={statusChoices} disabled={!statusChoices.length} onChange={(val) => { setError(""); setNextStatus(val); }} placeholder={statusChoices.length ? "Select status" : "A cancelled project cannot change"} />
                     </label>
+                    {completing && !!openWork?.length && <div className="field full open-work" role="alert">
+                        <b>This project cannot be completed yet</b>
+                        <p>Every floor needs an engineer and 100% progress. Finish these in the Breakdown tab first:</p>
+                        <div className="open-work__list"><table className="table">
+                            <thead><tr><th>Part</th><th className="open-work__number">No engineer</th><th className="open-work__number">Not finished</th></tr></thead>
+                            <tbody>{openWork.map((row) => <tr key={`${row.section}-${row.part}`}><td><b>{row.part}</b> <small>{row.section}</small></td><td className="open-work__number">{row.not_assigned || "—"}</td><td className="open-work__number">{row.not_done || "—"}</td></tr>)}</tbody>
+                        </table></div>
+                        <button type="button" className="btn btn-light" onClick={() => navigate(`/construction/projects/${statusProjectId}`)}>Open the project</button>
+                    </div>}
                     <label className="field full">
                         <span>Reason / Audit Note</span>
                         <textarea rows={2} value={statusReason} onChange={(e) => setStatusReason(e.target.value)} placeholder="Optional note for status history" />

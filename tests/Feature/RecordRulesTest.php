@@ -65,12 +65,11 @@ class RecordRulesTest extends TestCase
         $this->assertSame('EQP-0001', $this->create('equipment', ['name' => 'Loader'])['asset_no']);
     }
 
-    public function test_employee_needs_name_phone_department_and_salary(): void
+    public function test_an_employee_needs_a_name_phone_and_monthly_salary_only(): void
     {
-        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
-        $this->postJson(self::API . 'employees', [])->assertStatus(422)->assertJsonValidationErrors(['full_name', 'phone', 'department_id', 'salary_type', 'salary_amount']);
+        $this->postJson(self::API . 'employees', [])->assertStatus(422)->assertJsonValidationErrors(['full_name', 'phone', 'salary_amount']);
 
-        $data = ['full_name' => 'Ahmed Hassan Ali', 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260];
+        $data = ['full_name' => 'Ahmed Hassan Ali', 'phone' => '61', 'salary_amount' => 260];
         $employee = $this->create('employees', $data);
         $this->assertSame(['EMP0001', 'Ahmed Hassan Ali', \App\Support\WorkWeek::today(), null], [$employee['employee_no'], $employee['full_name'], substr($employee['hire_date'], 0, 10), $employee['user_id']]);
         $this->assertStringStartsWith('2020-01-05', $this->create('employees', ['full_name' => 'Ayaan', 'hire_date' => '2020-01-05'] + $data)['hire_date']);
@@ -80,9 +79,13 @@ class RecordRulesTest extends TestCase
         $this->getJson(self::API . 'employees?search=' . urlencode('Ahmed Yusuf'))->assertOk()->assertJsonPath('total', 1);
     }
 
-    public function test_customer_fields_are_all_required_and_register_date_defaults_to_today(): void
+    public function test_a_customer_needs_a_name_and_phone_but_no_contact_and_register_date_defaults_to_today(): void
     {
-        $this->postJson(self::API . 'customers', [])->assertStatus(422)->assertJsonValidationErrors(['customer_type', 'name', 'phone', 'contact_name', 'contact_phone']);
+        $this->postJson(self::API . 'customers', [])->assertStatus(422)->assertJsonValidationErrors(['customer_type', 'name', 'phone'])->assertJsonMissingValidationErrors(['contact_name', 'contact_phone']);
+        // The form sends the contact empty when it is not filled in; a saved one can be emptied again.
+        $customer = $this->create('customers', ['contact_name' => '', 'contact_phone' => ''] + $this->customer());
+        $this->assertNull($customer['contact_name']);
+        $this->patchJson(self::API . 'customers/' . $this->create('customers', $this->customer())['id'], ['contact_name' => '', 'contact_phone' => ''])->assertOk()->assertJsonPath('data.contact_phone', null);
         $this->assertSame(\App\Support\WorkWeek::today(), substr($this->create('customers', $this->customer())['register_date'], 0, 10));
         $this->assertSame('2025-03-04', substr($this->create('customers', $this->customer() + ['register_date' => '2025-03-04'])['register_date'], 0, 10));
     }
@@ -135,12 +138,11 @@ class RecordRulesTest extends TestCase
 
     public function test_payroll_numbers_payments_and_shows_who(): void
     {
-        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
         $period = $this->create('payroll-periods', ['name' => 'December', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'])['id'];
         $method = $this->create('payment-methods', ['name' => 'EVC Plus', 'method_type' => 'mobile'])['id'];
         $closed = $this->create('payment-methods', ['name' => 'Old till', 'method_type' => 'cash', 'is_active' => false])['id'];
         foreach (['Ahmed Ali', 'Ayaan Omar'] as $name) {
-            $employee = $this->create('employees', ['full_name' => $name, 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260])['id'];
+            $employee = $this->create('employees', ['full_name' => $name, 'phone' => '61', 'salary_amount' => 260])['id'];
             $this->postJson(self::API . "payroll-periods/{$period}/records", ['mode' => 'single', 'employee_id' => $employee, 'basic_amount' => 100])->assertCreated();
         }
         $this->postJson(self::API . "payroll-periods/{$period}/approve")->assertOk();
@@ -161,9 +163,8 @@ class RecordRulesTest extends TestCase
 
     public function test_salary_is_charged_by_month_and_year_then_paid_and_listed(): void
     {
-        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
         $method = $this->create('payment-methods', ['name' => 'EVC Plus', 'method_type' => 'mobile'])['id'];
-        $employee = $this->create('employees', ['full_name' => 'Ahmed Ali', 'phone' => '61', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => 260])['id'];
+        $employee = $this->create('employees', ['full_name' => 'Ahmed Ali', 'phone' => '61', 'salary_amount' => 260])['id'];
 
         $this->postJson(self::API . 'payroll-charges', ['mode' => 'single', 'employee_id' => $employee, 'basic_amount' => 100])
             ->assertUnprocessable()->assertJsonValidationErrors(['month', 'year']);
@@ -242,11 +243,10 @@ class RecordRulesTest extends TestCase
 
     public function test_a_salary_charge_can_be_paid_in_parts_up_to_its_balance(): void
     {
-        $department = $this->create('departments', ['name' => 'Engineering'])['id'];
         $method = $this->create('payment-methods', ['name' => 'EVC Plus', 'method_type' => 'mobile'])['id'];
         $ids = [];
         foreach (['Ahmed Ali' => 300, 'Ayaan Omar' => 200] as $name => $salary) {
-            $ids[] = $employee = $this->create('employees', ['full_name' => $name, 'phone' => '615550000', 'department_id' => $department, 'salary_type' => 'monthly', 'salary_amount' => $salary])['id'];
+            $ids[] = $employee = $this->create('employees', ['full_name' => $name, 'phone' => '615550000', 'salary_amount' => $salary])['id'];
             $this->postJson(self::API . 'payroll-charges', ['month' => 12, 'year' => 2026, 'mode' => 'single', 'employee_id' => $employee, 'basic_amount' => $salary])->assertCreated();
         }
         $charge = collect($this->getJson(self::API . 'payroll-records')->json('data'))->firstWhere('employee_id', $ids[0]);

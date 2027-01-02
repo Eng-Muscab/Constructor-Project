@@ -20,7 +20,7 @@ import "./project-breakdown.css";
 
 type ItemType = "work" | "material" | "labour" | "rental";
 type PaymentStatus = "unpaid" | "partially_paid" | "paid";
-type Payment = { id: number; payment_no: string; payment_date: string; amount: number; payment_method: string | null; reference: string | null; who: string | null };
+type Payment = { id: number; payment_no: string; payment_date: string; amount: number; payment_method: string | null; reference: string | null; who: string | null; for_workers?: boolean };
 type BreakdownItem = {
     id: number;
     parent_id: number | null;
@@ -115,7 +115,7 @@ const messageOf = (error: unknown): string => {
     return Object.values(data?.errors ?? {})[0]?.[0] ?? data?.message ?? "Request could not be completed.";
 };
 /** Structural is the building itself, Finishing the painting and fitting out, Other Expenses everything else. */
-const SECTION_ICONS: Record<string, IconName> = { structural: "building", finishing: "brush", other: "receipt" };
+const SECTION_ICONS: Record<string, IconName> = { structural: "building", sub_structure: "layers", super_structure: "building", finishing: "brush", other: "receipt" };
 const isFixed = (item: BreakdownItem | null | undefined) => !!item && (item.code !== null || item.floor_no !== null);
 const isRentalPart = (item: BreakdownItem | null | undefined) => item?.code === "rental";
 const partIcon = (item: BreakdownItem): IconName => isRentalPart(item) ? "clock" : item.type === "material" ? "store" : "building";
@@ -132,7 +132,7 @@ function PaymentsList({ target, money, onCancel }: { target: PayTarget | null; m
             <div><span>Left to pay</span><b>{money(cents(Math.max(0, target.total - target.paid)))}</b></div>
         </div>
         {target.payments.length > 0 && <ul>{target.payments.map(payment => <li key={payment.id}>
-            <span><b>{payment.payment_no}</b><small>{[dateText(payment.payment_date), payment.payment_method, payment.reference, payment.who].filter(Boolean).join(" · ")}</small></span>
+            <span><b>{payment.payment_no}</b><small>{[payment.for_workers && "Salaries of the workers", dateText(payment.payment_date), payment.payment_method, payment.reference, payment.who].filter(Boolean).join(" · ")}</small></span>
             <span className="project-payments__amount"><b>{money(payment.amount)}</b>
                 {onCancel && <button type="button" className="text-button" aria-label={`Cancel payment ${payment.payment_no}`} onClick={() => onCancel(payment)}>Cancel payment</button>}</span>
         </li>)}</ul>}
@@ -154,6 +154,9 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const [itemModal, setItemModal] = useState<ItemModal | null>(null);
     const [form, setForm] = useState<ItemForm>(EMPTY_ITEM);
     const [split, setSplit] = useState<Record<number, string> | null>(null);
+    /** Sub-structure's share while Structural is being divided; Super-structure gets the rest. */
+    const [divide, setDivide] = useState<string | null>(null);
+    const [joining, setJoining] = useState(false);
     const [deleteTarget, setDeleteTarget] = useState<BreakdownItem | null>(null);
     /** The worker line being added (line null) or edited. */
     const [workerModal, setWorkerModal] = useState<{ line: BreakdownItem | null } | null>(null);
@@ -192,6 +195,10 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
     const materials = [...data.materials, ...addedMaterials.filter(added => !data.materials.some(entry => entry.id === added.id))];
     const splitTotal = split ? Math.round(Object.values(split).reduce((sum, value) => sum + Number(value || 0), 0) * 100) / 100 : 0;
     const unassigned = data.unassigned_expenses.spent_amount;
+    const structural = data.sections.find(entry => entry.code === "structural");
+    const structuralPieces = data.sections.filter(entry => entry.part_of === "Structural");
+    const structuralPercent = structural?.budget_percent ?? cents(structuralPieces.reduce((sum, entry) => sum + entry.budget_percent, 0));
+    const superPercent = cents(structuralPercent - Number(divide || 0));
 
     const reload = () => { onChange?.(); void load(); };
 
@@ -306,6 +313,12 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
         const sections = data.sections.map(entry => ({ id: entry.id, budget_percent: Number(split[entry.id] || 0) }));
         void save(() => axiosInstance.put(`/construction/projects/${projectId}/sections`, { sections }), "Budget split updated.", () => setSplit(null));
     };
+
+    const submitDivide = (event: FormEvent) => {
+        event.preventDefault();
+        void save(() => axiosInstance.put(`/construction/projects/${projectId}/structure`, { divided: true, sub_percent: Number(divide) }), "Structural divided.", () => { setDivide(null); setActiveCode("sub_structure"); });
+    };
+    const join = () => void save(() => axiosInstance.put(`/construction/projects/${projectId}/structure`, { divided: false }), "Structural joined again.", () => { setJoining(false); setActiveCode("structural"); });
 
     const pickMaterial = (value: string) => {
         const material = materials.find(entry => String(entry.id) === value);
@@ -661,20 +674,26 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             <p className="project-contract__total">
                 <span>Contract amount <b>{money(data.contract_amount)}</b></span>
                 {!!data.floors && <span>Floors <b>{data.floors}</b></span>}
+                {structuralPieces.length > 0 && <span>Structural <b>{`${structuralPercent}% · ${money(cents(structuralPieces.reduce((sum, entry) => sum + entry.allocated_amount, 0)))}`}</b></span>}
             </p>
-            {hasPermission("manage extra money") && <button type="button" className="btn btn-light" onClick={() => {
+            {hasPermission("manage extra money") && <div className="project-breakdown__tools">
+            {structural
+                ? <button type="button" className="btn btn-light" onClick={() => { setFormError(""); setDivide(String(cents(structuralPercent * 0.375))); }}><Icon name="layers" size={15}/> Divide Structural</button>
+                : structuralPieces.length > 0 && <button type="button" className="btn btn-light" onClick={() => { setFormError(""); setJoining(true); }}><Icon name="layers" size={15}/> Join Structural</button>}
+            <button type="button" className="btn btn-light" onClick={() => {
                 setFormError("");
                 setSplit(Object.fromEntries(data.sections.map(entry => [entry.id, String(entry.budget_percent)])));
-            }}><Icon name="edit" size={15}/> Edit budget split</button>}
+            }}><Icon name="edit" size={15}/> Edit budget split</button></div>}
         </div>
 
-        <div className="project-breakdown__sections">
+        <div className={`project-breakdown__sections${data.sections.length > 3 ? " is-four" : ""}`}>
             {data.sections.map((entry, index) => {
                 const { limit_amount: limit } = entry;
                 const over = limit !== null && entry.used_amount > limit;
                 const used = limit ? Math.min(100, entry.used_amount / limit * 100) : over ? 100 : 0;
                 return <button key={entry.id} type="button" aria-pressed={entry.id === section.id} className={`project-breakdown__section${entry.id === section.id ? " active" : ""}`} onClick={() => setActiveCode(entry.code)}>
                     <span className="project-breakdown__section-head"><b><span className="project-breakdown__section-icon"><Icon name={SECTION_ICONS[entry.code] ?? "layers"} size={15}/></span>{index + 1}. {entry.name}</b><em>{limit === null ? "No limit" : `${entry.budget_percent}%`}</em></span>
+                    {entry.part_of && <small className="project-breakdown__part-of">{`Part of ${entry.part_of}`}</small>}
                     <strong>{money(limit ?? entry.used_amount)}</strong>
                     {limit !== null && <span className="progress"><i className={over ? "low" : ""} style={{ width: `${used}%` }}/></span>}
                     <span className="project-breakdown__figure"><span>{limit === null ? "Used so far" : `${money(entry.used_amount)} used`}</span>{!!entry.extra_amount && <b>{`Includes ${money(entry.extra_amount)} extra`}</b>}</span>
@@ -716,7 +735,7 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
                                 : <button type="button" className="btn btn-primary" onClick={() => openItem(null, part)}><Icon name="plus" size={15}/> Add item</button>)}
                     </div>
                 </div>
-                {hasFloors && !data.floors && <p className="project-breakdown__note">This project has no number of floors yet. Edit the project and enter its floors to see them here.</p>}
+                {hasFloors && !data.floors && !floors.length && <p className="project-breakdown__note">This project has no number of floors yet. Edit the project and enter its floors to see them here.</p>}
                 {isRentalPart(part) ? renderRentals(part) : isMaterialPart(part) ? renderMaterials(part) : hasFloors ? <>{renderFloors()}{renderWorkers()}</> : part.children.length
                     ? <div className="construction-record-detail__table-wrap"><table>
                         <thead><tr><th>Item</th><th className="project-breakdown__minor">Type</th><th>Quantity</th><th>Progress</th><th className="project-breakdown__amount">Planned cost</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
@@ -984,6 +1003,41 @@ export default function ProjectBreakdown({ projectId, onChange }: { projectId: s
             <p className={splitTotal === 100 ? "" : "text-danger"} aria-live="polite">Total: <b>{splitTotal}%</b></p>
             {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
         </Modal>
+
+        <Modal
+            open={divide !== null}
+            title="Divide Structural"
+            subtitle={`Sub-structure and Super-structure share the ${structuralPercent}% of Structural.`}
+            onClose={() => setDivide(null)}
+            footer={<>
+                <button type="button" className="btn btn-cancel" onClick={() => setDivide(null)}>Cancel</button>
+                <button type="submit" form="project-divide-form" className="btn btn-primary" disabled={saving || !(Number(divide) > 0) || superPercent <= 0}>{saving ? "Saving…" : "Divide"}</button>
+            </>}
+        >
+            <form id="project-divide-form" className="form-grid" onSubmit={submitDivide}>
+                <label className="field"><span>Sub-structure (%) *</span>
+                    <input type="number" required min="0.01" max={cents(structuralPercent - 0.01)} step="0.01" value={divide ?? ""} onChange={event => setDivide(event.target.value)}/>
+                    <small>{money(cents(data.contract_amount * Number(divide || 0) / 100))}</small>
+                </label>
+                <label className="field"><span>Super-structure (%)</span>
+                    <input disabled value={superPercent}/>
+                    <small>{money(cents(data.contract_amount * superPercent / 100))}</small>
+                </label>
+            </form>
+            <p>Sub-structure is the foundation, Super-structure the floors above it. What is already entered in Structural goes to Super-structure.</p>
+            {formError && <div role="alert" className="alert alert-danger">{formError}</div>}
+        </Modal>
+        <Modal
+            variant="confirm"
+            open={joining}
+            title="Join Structural"
+            subtitle="Sub-structure and Super-structure become one Structural section again."
+            onClose={() => setJoining(false)}
+            footer={<>
+                <button type="button" className="btn btn-cancel" onClick={() => setJoining(false)}>Cancel</button>
+                <button type="button" className="btn btn-primary" disabled={saving} onClick={join}>{saving ? "Saving…" : "Join"}</button>
+            </>}
+        >{formError && <div role="alert" className="alert alert-danger">{formError}</div>}</Modal>
 
         <DeleteDialog
             open={!!cancelTarget}

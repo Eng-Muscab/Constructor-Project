@@ -20,7 +20,7 @@ const messageOf = (error: unknown) => (error as { message?: string })?.message |
 
 type Props = {
     list: "salaries" | "payments";
-    employee: { id: string; name: string; status: string; salary_type?: string | null; salary_amount?: number | string | null };
+    employee: { id: string; name: string; status: string; salary_amount?: number | string | null };
     about: RecordAbout;
     /** Reads the figures and lists again after a charge or a payment. */
     onChange: () => void;
@@ -35,8 +35,7 @@ export default function EmployeeSalaries({ list, employee, about, onChange }: Pr
     // Weeks of attendance are paid on their own page.
     const unpaid = charges.filter(charge => charge.record_id && charge.balance > 0);
 
-    // Only a monthly salary is the amount of a month.
-    const saved = employee.salary_type === "monthly" && Number(employee.salary_amount) > 0 ? String(Number(employee.salary_amount)) : "";
+    const saved = Number(employee.salary_amount) > 0 ? String(Number(employee.salary_amount)) : "";
     const [charging, setCharging] = useState(false);
     const [form, setForm] = useState({ month: "", year: "", basic: "", allowances: "", deductions: "" });
     const [saving, setSaving] = useState(false);

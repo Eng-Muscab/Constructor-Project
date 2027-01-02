@@ -33,8 +33,13 @@ class ProjectPayments
             ->leftJoin('users', 'users.id', '=', 'payments.created_by')
             ->orderByDesc('payments.payment_date')->orderByDesc('payments.id')
             ->get(['payment_allocations.target_id', 'payments.id', 'payments.payment_no', 'payments.payment_date', 'payment_allocations.amount',
-                'payment_methods.name as payment_method', 'payments.reference', 'users.name as who'])
-            ->each(fn ($payment) => $payment->amount = (float) $payment->amount)->groupBy('target_id');
+                'payment_methods.name as payment_method', 'payments.reference', 'users.name as who',
+                // It was the salary of the engineer's workers, paid out of the engineer's money.
+                DB::raw('EXISTS (SELECT 1 FROM site_worker_payments wages WHERE wages.payment_id = payments.id) as for_workers')])
+            ->each(function ($payment) {
+                $payment->amount = (float) $payment->amount;
+                $payment->for_workers = (bool) $payment->for_workers;
+            })->groupBy('target_id');
     }
 
     /** The projects that work lines or invoices belong to. */

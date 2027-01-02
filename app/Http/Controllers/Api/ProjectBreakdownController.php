@@ -11,6 +11,7 @@ use App\Support\MoneyReport;
 use App\Support\ProjectBudget;
 use App\Support\ProjectFinance;
 use App\Support\ProjectPayments;
+use App\Support\ProjectWork;
 use App\Support\WorkWeek;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
@@ -388,6 +389,62 @@ class ProjectBreakdownController extends Controller
         return $this->successResponse($this->breakdown($project), 'Budget split updated.');
     }
 
+    /**
+     * Divides Structural into Sub-structure (below the ground) and Super-structure (the floors), which share its percentage, or joins them again.
+     * What is already entered in Structural stays in Super-structure.
+     */
+    public function updateStructure(Request $request, int $projectId)
+    {
+        $companyId = $this->authorizeCompany($request, 'manage extra money');
+        $project = $this->project($companyId, $projectId);
+        $this->ensureSections($project);
+        $data = $request->validate([
+            'divided' => ['required', 'boolean'],
+            'sub_percent' => ['required_if:divided,true', 'numeric', 'gt:0', 'lt:100', 'decimal:0,2'],
+        ]);
+        $divide = $request->boolean('divided');
+
+        DB::transaction(function () use ($companyId, $project, $data, $divide, $request) {
+            DB::table('projects')->where('id', $project->id)->lockForUpdate()->value('id');
+            $sections = ProjectBudget::sections($project->id)->keyBy('code');
+            $main = $sections->get($divide ? 'structural' : 'super_structure');
+            abort_if(! $main, 409, $divide ? 'Structural is already divided in this project.' : 'Structural is not divided in this project.');
+            $old = $sections->map(fn ($section) => (float) $section->budget_percent)->all();
+
+            if ($divide) {
+                $left = round((float) $main->budget_percent - (float) $data['sub_percent'], 2);
+                abort_if($left <= 0, 422, 'Sub-structure must be less than the ' . (float) $main->budget_percent . '% of Structural, so something is left for Super-structure.');
+                DB::table('project_sections')->where('project_id', $project->id)->where('sort_order', '>=', $main->sort_order)->increment('sort_order');
+                DB::table('project_sections')->where('id', $main->id)->update(['code' => 'super_structure', 'name' => 'Super-structure', 'budget_percent' => $left, 'updated_at' => now()]);
+                DB::table('project_sections')->insert(['company_id' => $project->company_id, 'project_id' => $project->id, 'code' => 'sub_structure', 'name' => 'Sub-structure',
+                    'budget_percent' => $data['sub_percent'], 'sort_order' => $main->sort_order, 'created_at' => now(), 'updated_at' => now()]);
+                ProjectBudget::abortIfAlreadyUsed($project->id, 'Structural cannot be divided like this.', $main->id);
+            } else {
+                $sub = $sections['sub_structure'];
+                abort_if($this->isUsed($sub->id), 409, 'Sub-structure already has costs or work in it, so it cannot be joined with Super-structure again.');
+                DB::table('project_items')->where('project_section_id', $sub->id)->whereNotNull('parent_id')->delete();
+                DB::table('project_sections')->where('id', $sub->id)->delete();
+                DB::table('project_sections')->where('id', $main->id)->update(['code' => 'structural', 'name' => 'Structural',
+                    'budget_percent' => round((float) $sub->budget_percent + (float) $main->budget_percent, 2), 'updated_at' => now()]);
+            }
+            $this->ensureParts($project);
+            $this->audit($companyId, $request, 'updated', 'project_sections', $project->id, $old,
+                ProjectBudget::sections($project->id)->mapWithKeys(fn ($section) => [$section->code => (float) $section->budget_percent])->all());
+        });
+
+        return $this->successResponse($this->breakdown($project), $divide ? 'Structural divided.' : 'Structural joined again.');
+    }
+
+    /** Whether anything was entered in a section, other than the parts and floors it starts with. */
+    private function isUsed(int $sectionId): bool
+    {
+        return DB::table('project_items')->where('project_section_id', $sectionId)
+            ->where(fn ($item) => $item->where(fn ($own) => $own->whereNull('code')->whereNull('floor_no'))
+                ->orWhere('progress', '>', 0)->orWhere('planned_amount', '>', 0)->orWhereNotNull('notes'))->exists()
+            || DB::table('project_budget_extras')->where('project_section_id', $sectionId)->exists()
+            || DB::table('construction_expenses')->where('project_section_id', $sectionId)->whereNull('deleted_at')->exists();
+    }
+
     /** The customer adds floors and money to the contract. The new total gives every section its share, and the new floors appear in every part. */
     public function storeContractAddition(Request $request, int $projectId)
     {
@@ -412,7 +469,7 @@ class ProjectBreakdownController extends Controller
             $id = DB::table('project_contract_additions')->insertGetId($data + ['company_id' => $companyId, 'project_id' => $project->id, 'created_at' => now(), 'updated_at' => now()]);
             $this->audit($companyId, $request, 'created', 'project_contract_additions', $id, [], $data);
             $this->addContractFiles($companyId, $request, $project->id, $id, $saved);
-            $this->changeContract($companyId, $request, $current, $data['floors_added'], (float) $data['amount']);
+            ProjectWork::keepCompleted($project->id, fn () => $this->changeContract($companyId, $request, $current, $data['floors_added'], (float) $data['amount']));
         });
 
         return $this->createdResponse($this->breakdown($this->project($companyId, $projectId)), 'Contract updated.');
@@ -617,11 +674,10 @@ class ProjectBreakdownController extends Controller
             'order_no' => ['nullable', 'integer', 'min:1', 'max:999'],
         ]);
 
-        $id = DB::transaction(function () use ($companyId, $project, $data, $request) {
-            DB::table('projects')->where('id', $project->id)->lockForUpdate()->value('id');
+        $id = ProjectWork::keepCompleted($project->id, function () use ($companyId, $project, $data, $request) {
             $values = ['project_section_id' => $data['project_section_id'], 'parent_id' => null, 'type' => 'work', 'name' => trim($data['name']), 'has_floors' => true, 'planned_amount' => 0];
             $id = DB::table('project_items')->insertGetId($values + ['created_at' => now(), 'updated_at' => now()]);
-            $this->matchFloors($data['project_section_id'], $id, (int) $project->floors);
+            $this->matchFloors($data['project_section_id'], $id, $this->floorNames((int) $data['project_section_id'], $project));
             $this->placePart((int) $data['project_section_id'], $id, isset($data['order_no']) ? (int) $data['order_no'] : null);
             $this->audit($companyId, $request, 'created', 'project_items', $id, [], $values);
 
@@ -1191,6 +1247,7 @@ class ProjectBreakdownController extends Controller
                     'id' => $section->id,
                     'code' => $section->code,
                     'name' => $section->name,
+                    'part_of' => in_array($section->code, ['sub_structure', 'super_structure'], true) ? 'Structural' : null,
                     'budget_percent' => (float) $section->budget_percent,
                     'allocated_amount' => $shares[$section->id],
                     'extra_amount' => $seesExtra ? $extra : null,
@@ -1330,6 +1387,13 @@ class ProjectBreakdownController extends Controller
         return ['paid_amount' => round((float) $payments?->sum('amount'), 2), 'payments' => $payments?->values()->all() ?? []];
     }
 
+    /** Gives the project all of its sections, parts and floors, as the Breakdown tab shows them. */
+    public function prepare(object $project): void
+    {
+        $this->ensureSections($project);
+        $this->ensureParts($project);
+    }
+
     private function ensureSections(object $project): void
     {
         if (DB::table('project_sections')->where('project_id', $project->id)->exists()) {
@@ -1361,20 +1425,31 @@ class ProjectBreakdownController extends Controller
                 }
                 // Every part with floors, also the ones added by name, follows the project's number of floors.
                 foreach (DB::table('project_items')->where('project_section_id', $section->id)->whereNull('parent_id')->where('has_floors', true)->pluck('id') as $partId) {
-                    $this->matchFloors($section->id, $partId, (int) $project->floors);
+                    $this->matchFloors($section->id, $partId, $this->floorNames($section->id, $project));
                 }
             }
         });
     }
 
-    private function matchFloors(int $sectionId, int $partId, int $floors): void
+    /** Floor number => name. Sub-structure is below the floors, so its work is all on the foundation. */
+    private function floorNames(int $sectionId, object $project): array
+    {
+        if (DB::table('project_sections')->where('id', $sectionId)->value('code') === 'sub_structure') {
+            return [1 => 'Foundation'];
+        }
+        $floors = (int) $project->floors;
+
+        return $floors > 0 ? collect(range(1, $floors))->mapWithKeys(fn ($floor) => [$floor => $this->ordinal($floor) . ' Floor'])->all() : [];
+    }
+
+    private function matchFloors(int $sectionId, int $partId, array $names): void
     {
         $have = DB::table('project_items')->where('parent_id', $partId)->whereNotNull('floor_no')->pluck('floor_no')->all();
-        foreach ($floors > 0 ? array_diff(range(1, $floors), $have) : [] as $floor) {
-            $this->addPart($sectionId, $partId, $this->ordinal($floor) . ' Floor', 'work', ['floor_no' => $floor]);
+        foreach (array_diff_key($names, array_flip($have)) as $floor => $name) {
+            $this->addPart($sectionId, $partId, $name, 'work', ['floor_no' => $floor]);
         }
         // A floor the project no longer has goes away, unless something was already entered on it.
-        $extra = DB::table('project_items')->where('parent_id', $partId)->where('floor_no', '>', $floors)
+        $extra = DB::table('project_items')->where('parent_id', $partId)->where('floor_no', '>', count($names))
             ->where('planned_amount', 0)->whereNull('quantity')->whereNull('notes')->pluck('id');
         $used = DB::table('project_items')->whereIn('parent_id', $extra)->pluck('parent_id');
         DB::table('project_items')->whereIn('id', $extra->diff($used))->delete();

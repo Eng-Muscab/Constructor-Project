@@ -60,7 +60,7 @@ class PermissionsMatchTest extends TestCase
         // The name is one a menu, a tab or a part of the settings has. These are not pages, but something done on one.
         $screens = $sidebar . File::get(resource_path('js/src/components/ModuleTabs.tsx')) . File::get(resource_path('js/src/components/SystemTabs.tsx'))
             . File::get(resource_path('js/src/lib/settingsNavigation.ts')) . File::get(resource_path('js/src/pages/ConstructionResourcePage.tsx'));
-        $notPages = ['Project Status', 'Extra Money', 'Cancelled Payments', 'Project Departments', 'Roles'];
+        $notPages = ['Project Status', 'Extra Money', 'Cancelled Payments', 'Roles'];
         $this->assertSame([], $menu->flatMap(fn ($modules) => array_values($modules))->unique()->diff($notPages)->reject(fn ($name) => str_contains($screens, "\"{$name}\""))->values()->all());
 
         // Both the list of the Roles page and a refusal use that name.

@@ -21,8 +21,6 @@ use Illuminate\Support\Facades\Route;
 Route::post('/login', [AuthController::class, 'login']);
 Route::post('/admin/login', [AuthController::class, 'adminLogin']);
 Route::post('/google/login', [AuthController::class, 'googleLogin']);
-Route::post('/forgot-password', [PasswordController::class, 'forgotPassword']);
-Route::post('/reset-password', [PasswordController::class, 'resetPassword']);
 Route::post('/check-token', [AuthController::class, 'checkToken']);
 
 // Protected routes (authentication required)

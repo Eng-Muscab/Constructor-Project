@@ -42,8 +42,8 @@ type IncomeStatement = {
 type Figures = { received_amount: number; workers: number; materials: number; rentals: number; expenses: number; salaries: number; spent_amount: number; profit_amount: number };
 type ProjectRow = Figures & { id: number; reference: string | null; name: string; status: string; client_name: string | null; manager: string | null; currency_code: string; contract_amount: number; to_receive_amount: number; spent_ever_amount: number; other_currency: boolean };
 type CustomerRow = { key: string; customer_id: number | null; customer: string; customer_code: string | null; phone: string | null; currency_code: string; projects: string[]; project_rows: { id: number; name: string; contract_amount: number; paid_amount: number; balance: number }[]; contract_amount: number; paid_amount: number; balance: number; last_payment: string | null; other_currency: boolean; payments: { id: number; revenue_no: string; project: string; date: string; method: string | null; amount: number }[] };
-type EmployeeRow = { id: number; employee_no: string; name: string; department: string | null; title: string | null; status: string; salary_type?: string | null; salary_amount?: number | string | null; days_worked: number; days_absent: number; projects: string[]; earned: number | null; paid: number | null; owed_now: number | null };
-type SalaryRow = { key: string; type: "weekly" | "monthly"; employee_no: string | null; name: string; department: string | null; period: string | null; start_date: string; end_date: string; days: number | null; earned: number; paid: number; balance: number; status: string; paid_on: string | null };
+type EmployeeRow = { id: number; employee_no: string; name: string; title: string | null; status: string; salary_amount?: number | string | null; earned: number | null; paid: number | null; owed_now: number | null };
+type SalaryRow = { key: string; type: "weekly" | "monthly"; employee_no: string | null; name: string; period: string | null; start_date: string; end_date: string; days: number | null; earned: number; paid: number; balance: number; status: string; paid_on: string | null };
 
 /** One column describes the table, its total and the exported file. */
 type Column<T> = {
@@ -133,14 +133,11 @@ const CUSTOMER_COLUMNS: Column<CustomerRow>[] = [
 ];
 
 const usd = () => "USD";
-const person = (row: { name: string; employee_no: string | null; department: string | null }) => <div className="cr-project"><b>{row.name}</b><small>{[row.employee_no, row.department].filter(Boolean).join(" · ")}</small></div>;
-const salaryOf = (row: EmployeeRow) => row.salary_type && Number(row.salary_amount) > 0 ? `${money(Number(row.salary_amount), "USD")} / ${{ daily: "day", weekly: "week", monthly: "month" }[row.salary_type] ?? row.salary_type}` : "";
+const person = (row: { name: string; employee_no: string | null }) => <div className="cr-project"><b>{row.name}</b><small>{row.employee_no}</small></div>;
+const salaryOf = (row: EmployeeRow) => Number(row.salary_amount) > 0 ? `${money(Number(row.salary_amount), "USD")} / month` : "";
 const EMPLOYEE_COLUMNS: Column<EmployeeRow>[] = [
     { header: "Employee", value: row => row.name, render: person },
     { header: "Title", value: row => row.title ?? "" },
-    { header: "Worked on", value: row => row.projects.join(", ") },
-    { header: "Days worked", value: row => row.days_worked, total: true },
-    { header: "Days absent", value: row => row.days_absent, total: true },
 ];
 const EMPLOYEE_MONEY: Column<EmployeeRow>[] = [
     { header: "Salary", value: row => salaryOf(row) || "Not set", render: row => salaryOf(row) || <span className="cr-missing">Not set</span> },
@@ -152,7 +149,6 @@ const EMPLOYEE_MONEY: Column<EmployeeRow>[] = [
 const SALARY_COLUMNS: Column<SalaryRow>[] = [
     { header: "Employee", value: row => row.name, render: person },
     { header: "Period", value: row => `${row.period ?? "Week"}: ${dateText(row.start_date)} – ${dateText(row.end_date)}`, render: row => <div className="cr-project"><b>{row.period ?? "Week"}</b><small>{dateText(row.start_date)} – {dateText(row.end_date)}</small></div> },
-    { header: "Days worked", value: row => row.days ?? "", total: true },
     { header: "Charged", value: row => row.earned, currency: usd, total: true },
     { header: "Paid", value: row => row.paid, currency: usd, total: true },
     { header: "Still owed", value: row => row.balance, currency: usd, total: true },
@@ -410,14 +406,12 @@ export default function ConstructionReports() {
     }, [projectData, picked]);
     const customerRows = useMemo(() => (customerData?.customers ?? []).filter(row => (!picked.customer || row.customer === picked.customer) && (!picked.project || row.projects.includes(picked.project))
         && (!picked.balance || (picked.balance === "owing" ? row.balance > 0 : row.balance === 0))), [customerData, picked]);
-    const active = (row: EmployeeRow) => row.days_worked + row.days_absent > 0 || !!row.earned || !!row.paid || !!row.owed_now;
-    const employeeRows = useMemo(() => (employeeData?.employees ?? []).filter(row => (picked.show === "all" || active(row)) && (!picked.department || row.department === picked.department)
-        && (!picked.project || row.projects.includes(picked.project)) && matchesSearch(search, [row.employee_no, row.name, row.department, row.title, ...row.projects])), [employeeData, picked, search]);
-    const salaryRows = useMemo(() => (salaryData?.salaries ?? []).filter(row => (!picked.status || row.status === picked.status) && (!picked.department || row.department === picked.department)
-        && (!picked.type || row.type === picked.type) && matchesSearch(search, [row.employee_no, row.name, row.department, row.period])), [salaryData, picked, search]);
-    // Company staff are paid through payroll and have no attendance on projects.
-    const workColumns = employeeRows.some(row => row.days_worked + row.days_absent > 0) ? EMPLOYEE_COLUMNS.slice(2) : [];
-    const employeeColumns = employeeData?.salaries_visible ? [...EMPLOYEE_COLUMNS.slice(0, 2), ...EMPLOYEE_MONEY, ...workColumns] : [...EMPLOYEE_COLUMNS.slice(0, 2), ...workColumns];
+    const active = (row: EmployeeRow) => !!row.earned || !!row.paid || !!row.owed_now;
+    const employeeRows = useMemo(() => (employeeData?.employees ?? []).filter(row => (picked.show === "all" || active(row))
+        && matchesSearch(search, [row.employee_no, row.name, row.title])), [employeeData, picked, search]);
+    const salaryRows = useMemo(() => (salaryData?.salaries ?? []).filter(row => (!picked.status || row.status === picked.status)
+        && matchesSearch(search, [row.employee_no, row.name, row.period])), [salaryData, picked, search]);
+    const employeeColumns = employeeData?.salaries_visible ? [...EMPLOYEE_COLUMNS, ...EMPLOYEE_MONEY] : EMPLOYEE_COLUMNS;
 
     if (!report) return <section className="construction-page construction-page--flat cr-page"><PageHead title="Reports"/><p className="construction-muted">You do not have permission to open any report.</p></section>;
 
@@ -431,13 +425,9 @@ export default function ConstructionReports() {
             { key: "status", all: "All statuses", options: statusOptions((projectData?.projects ?? []).map(row => row.status)) },
         ],
         employees: [
-            { key: "department", all: "All departments", options: optionsOf((employeeData?.employees ?? []).map(row => row.department)) },
-            { key: "project", all: "All projects", options: optionsOf((employeeData?.employees ?? []).flatMap(row => row.projects)) },
-            { key: "show", all: "With salary or attendance", options: [{ value: "all", label: "All employees" }] },
+            { key: "show", all: "With a salary charge", options: [{ value: "all", label: "All employees" }] },
         ],
         payroll: [
-            { key: "department", all: "All departments", options: optionsOf((salaryData?.salaries ?? []).map(row => row.department)) },
-            { key: "type", all: "Weekly and monthly", options: [{ value: "weekly", label: "Weekly" }, { value: "monthly", label: "Monthly" }] },
             { key: "status", all: "All statuses", options: [{ value: "paid", label: "Paid" }, { value: "partially_paid", label: "Partially Paid" }, { value: "unpaid", label: "Unpaid" }] },
         ],
     }[report];
@@ -543,7 +533,6 @@ export default function ConstructionReports() {
         return `${share}% of the contract`;
     };
     const owing = (rows: { balance: number; employee_no: string | null; name: string }[]) => new Set(rows.filter(row => row.balance > 0).map(row => row.employee_no ?? row.name)).size;
-    const unpriced = employeeData?.salaries_visible ? employeeRows.filter(row => row.days_worked > 0 && !row.earned && !salaryOf(row)).length : 0;
     const hidden = report === "employees" && picked.show !== "all" ? (employeeData?.employees ?? []).filter(row => !active(row)).length : 0;
     const only = (value: number): [string, number][] => [[income?.currency_code ?? "USD", value]];
     const accountTotals = (key: "charged_amount" | "paid_amount" | "balance"): [string, number][] => (accountData?.accounts ?? []).map((account: Account) => [account.currency_code, account[key]]);
@@ -584,7 +573,6 @@ export default function ConstructionReports() {
         figureOf("Balance", customerRows, column(CUSTOMER_COLUMNS, "Balance"), { note: "Still has to be paid" }),
     ] : report === "employees" ? [
         { label: "Employees", totals: [["", employeeRows.length]], plain: true },
-        ...(!workColumns.length ? [] : [figureOf("Days worked", employeeRows, column(EMPLOYEE_COLUMNS, "Days worked"), { plain: true, note: `${employeeRows.reduce((sum, row) => sum + row.days_absent, 0)} days absent` })]),
         ...(employeeData?.salaries_visible ? [
             figureOf("Charged", employeeRows, EMPLOYEE_MONEY[1]),
             figureOf("Balance", employeeRows, EMPLOYEE_MONEY[3], { note: "Unpaid until today, in all dates" }),
@@ -614,8 +602,8 @@ export default function ConstructionReports() {
         </div>;
     };
     const empty = report === "profit-loss" ? false : kind ? waiting : report === "projects" ? !projectRows.length : report === "customers" ? !customerRows.length : report === "employees" ? !employeeRows.length : !salaryRows.length;
-    const emptyText = report === "payroll" ? "No salaries in these dates. A salary shows here after attendance is marked for an employee who has a salary, or after a monthly salary is charged."
-        : report === "employees" ? "No salary or attendance in these dates. Charge a salary, or choose All employees."
+    const emptyText = report === "payroll" ? "No salaries in these dates. A salary shows here after it is charged in Payroll."
+        : report === "employees" ? "No salary in these dates. Charge a salary, or choose All employees."
         : kind ? accountKind === "customers" ? accountLists?.choices.length ? "Select a customer to see the statement." : "Add a customer first."
             : accountKind === "employees" ? accountLists?.choices.length ? "Select an employee to see the statement." : "Add an employee first."
             : kind === "expenses" ? "Select an expense to see the statement." : incomeLists?.projects.length ? "Select a project to see the statement." : "Add a project first."
@@ -676,9 +664,8 @@ export default function ConstructionReports() {
                 {report === "customers" && customerRows.some(row => row.other_currency) && <p className="cr-note">Some records in another currency are not included in these figures.</p>}
                 {report === "employees" && <ReportTable rows={employeeRows} columns={employeeColumns} rowKey={row => row.id}/>}
                 {report === "payroll" && <ReportTable rows={salaryRows} columns={SALARY_COLUMNS} rowKey={row => row.key}/>}
-                {unpriced > 0 && <p className="cr-note">{`${counted(unpriced, "employee")} worked but have no salary set, so their days cost $0.`} <Link to="/construction/employees">Set salaries</Link></p>}
-                {hidden > 0 && <p className="cr-note">{`${counted(hidden, "employee")} without salary or attendance in these dates not shown.`}</p>}
-                {report === "payroll" && days && <p className="cr-note">A week or month is shown whole when any of its days is inside the chosen dates.</p>}
+                {hidden > 0 && <p className="cr-note">{`${counted(hidden, "employee")} without a salary in these dates not shown.`}</p>}
+                {report === "payroll" && days && <p className="cr-note">A month is shown whole when any of its days is inside the chosen dates.</p>}
             </div>}
         </div>}
     </section>;

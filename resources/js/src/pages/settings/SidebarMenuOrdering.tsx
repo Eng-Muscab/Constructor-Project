@@ -26,8 +26,8 @@ const menusForSection = (sectionId: string) => {
 
 /** The names the tabs have on their pages. */
 const TAB_LABELS = new Map([...ACCOUNTS_TABS, ...ATTENDANCE_TABS, ...EXPENSE_TABS, ...EQUIPMENT_TABS, ...SYSTEM_TABS.administration, ...SYSTEM_TABS.operations].map(tab => [tab.path, tab.label]));
-// The tabs of the Employees page.
-TAB_LABELS.set("/construction/departments", "Departments").set("/construction/positions", "Titles");
+// The tab of the Employees page.
+TAB_LABELS.set("/construction/positions", "Titles");
 
 const tabsForMenu = (menuId: string) => {
     if (menuId === "settings") return SETTINGS_NAVIGATION.map(item => ({ ...item }));

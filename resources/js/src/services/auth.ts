@@ -50,34 +50,6 @@ export const authService = {
     },
 
     /**
-     * Request password reset link
-     * @param email User email
-     * @returns Promise with reset link response
-     */
-    forgotPassword: async (email: string): Promise<AuthResponse> => {
-        return await fetcherPost<AuthResponse>("/auth/forgot-password", {
-            email,
-        });
-    },
-
-    /**
-     * Reset password with token
-     * @param resetData Password reset data
-     * @returns Promise with reset response
-     */
-    resetPassword: async (resetData: {
-        token: string;
-        email: string;
-        password: string;
-        password_confirmation: string;
-    }): Promise<AuthResponse> => {
-        return await fetcherPost<AuthResponse>(
-            "/auth/reset-password",
-            resetData
-        );
-    },
-
-    /**
      * Lock user session
      * @param password User password for verification
      * @returns Promise with lock response

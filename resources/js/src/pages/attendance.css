@@ -55,3 +55,25 @@ html[data-theme="dark"] .attendance-page .is-absent,html[data-theme="dark"] .tra
     margin-top: 3px;
     color: var(--text-muted);
 }
+
+/* Site reports */
+.site-report-form{--dp-border:var(--border)}
+.attendance-check .site-report-form__row{display:flex;align-items:center;gap:8px;padding-right:12px}
+.attendance-check .site-report-form__row label{flex:1;min-width:0}
+.attendance-check .site-report-form__row .row-actions{flex:none}
+.attendance-check .site-report-form__row{border-top:1px solid var(--dp-border)}
+.site-report-form__head{display:flex!important;flex-flow:row wrap!important;align-items:center;gap:10px 16px}
+.site-report-form__head h4{flex:1;margin:0;font-size:15px;color:var(--dp-title)}
+.site-report-form__worker{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:14px;border:1px solid var(--dp-border);border-radius:5px}
+.site-report-form__worker>div{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+.site-report-text{display:-webkit-box;min-width:200px;max-width:380px;overflow:hidden;white-space:normal;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.site-report-view h4{margin:18px 0 8px;font-size:15px;color:var(--dp-title)}
+.site-report-view h4:first-child{margin-top:0}
+.site-report-view__text{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.site-reports__bar{padding:0 16px;margin:16px 0}
+@media(max-width:760px){.site-report-form__worker{grid-template-columns:1fr}}
+
+/* Where a salary is paid from */
+.pay-from p{display:flex;justify-content:space-between;gap:12px;margin:0 0 4px;color:var(--dp-title)}
+.pay-from small{color:#c62828}
+html[data-theme="dark"] .pay-from small{color:#ff8a80}

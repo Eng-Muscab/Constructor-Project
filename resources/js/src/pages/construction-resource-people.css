@@ -436,3 +436,10 @@
 
 .construction-resource-form .customer-type-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0}
 .construction-resource-form .customer-type-tabs button{justify-content:center}
+
+/* What is left before a project can be completed */
+.open-work{padding:14px;border:1px solid var(--dp-border);border-left:3px solid #e0a100;border-radius:6px}
+.open-work p{margin:4px 0 10px;font-size:13px}
+.open-work__list{margin-bottom:12px}
+.open-work__list :is(th,td){padding:7px 10px!important;white-space:normal!important}
+.open-work__number{text-align:right!important}

@@ -91,7 +91,6 @@ class ConstructionRecordDetailsController extends Controller
 
         return [
             'money_visible' => $seesSalaries,
-            'department' => DB::table('departments')->where('id', $employee->department_id)->value('name'),
             'title' => DB::table('positions')->where('id', $employee->position_id)->value('title'),
             'days_worked' => $present->unique('attendance_date')->count(),
             // Present on any project wins over an absent mark on another one.

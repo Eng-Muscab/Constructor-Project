@@ -26,8 +26,8 @@ trait TakesPayments
         return [$data, DB::table('payment_methods')->find($data['payment_method_id'])];
     }
 
-    /** Saves the payment of one record. Call inside the transaction that locked the record; needs GeneratesCodes. */
-    private function postPayment(Request $request, int $companyId, array $data, object $method, string $currency, string $type, int $id): int
+    /** Saves the payment of one record, or of several at once as id => amount. Call inside the transaction that locked the record; needs GeneratesCodes. */
+    private function postPayment(Request $request, int $companyId, array $data, object $method, string $currency, string $type, int|array $ids): int
     {
         $now = now();
         $paymentId = DB::table('payments')->insertGetId([
@@ -46,7 +46,9 @@ trait TakesPayments
             'created_at' => $now,
             'updated_at' => $now,
         ]);
-        DB::table('payment_allocations')->insert(['payment_id' => $paymentId, 'target_type' => $type, 'target_id' => $id, 'amount' => $data['amount'], 'created_at' => $now, 'updated_at' => $now]);
+        foreach (is_array($ids) ? $ids : [$ids => $data['amount']] as $id => $amount) {
+            DB::table('payment_allocations')->insert(['payment_id' => $paymentId, 'target_type' => $type, 'target_id' => $id, 'amount' => $amount, 'created_at' => $now, 'updated_at' => $now]);
+        }
 
         return $paymentId;
     }

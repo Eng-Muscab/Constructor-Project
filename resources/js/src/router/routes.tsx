@@ -16,7 +16,9 @@ const ProjectsPage = lazyPage(() => import("../pages/ProjectsPage"));
 const PayrollPage = lazyPage(() => import("../pages/PayrollPage"));
 const ExpensePaymentsPage = lazyPage(() => import("../pages/ExpensePaymentsPage"));
 const WaafiPage = lazyPage(() => import("../pages/WaafiPage"));
+const SiteReportsPage = lazyPage(() => import("../pages/SiteReportsPage"));
 const AttendancePage = lazyPage(() => import("../pages/AttendancePage"));
+const SiteWorkersPage = lazyPage(() => import("../pages/SiteWorkersPage"));
 const WeeklySalariesPage = lazyPage(() => import("../pages/WeeklySalariesPage"));
 const TransactionsPage = lazyPage(() => import("../pages/TransactionsPage"));
 const WorkCategoriesPage = lazyPage(() => import("../pages/WorkCategoriesPage"));
@@ -111,7 +113,6 @@ export const publicRoutes: RouteConfig[] = [
 ];
 
 const constructionResourcePermissions: Record<string, string> = {
-    departments: "departments",
     positions: "positions",
     employees: "employees",
     customers: "customers",
@@ -220,6 +221,18 @@ export const protectedRoutes: RouteConfig[] = [
         element: page(<ProjectsPage />),
         layout: "default",
         permissions: ["view projects"],
+    },
+    {
+        path: "/construction/site-reports",
+        element: page(<SiteReportsPage />),
+        layout: "default",
+        permissions: ["view site reports"],
+    },
+    {
+        path: "/construction/site-workers",
+        element: page(<SiteWorkersPage />),
+        layout: "default",
+        permissions: ["view site workers"],
     },
     {
         path: "/construction/attendance",

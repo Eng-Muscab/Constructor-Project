@@ -8,19 +8,25 @@ import AppLoader from "./AppLoader";
 import DeleteDialog from "./DeleteDialog";
 import Icon from "./Icon";
 import Modal from "./Modal";
+import ProjectEngineerDetails from "./ProjectEngineerDetails";
 import SearchSelect, { namePhone } from "./SearchSelect";
 import { WhoCell, type WhoFields } from "./whoColumn";
 import "./project-breakdown.css";
 
 type Person = { id: number; name: string; phone: string };
-type Engineer = Person & WhoFields & { engineer_id: number; created_at: string };
+type Engineer = Person & WhoFields & { engineer_id: number; created_at: string; sends_reports: boolean; user_id: number | null; account: string | null };
+type Account = { id: number; name: string; email: string };
 /** `mode` is how an engineer is added: typed in for the first time, or chosen because another project already has them. */
-type Form = { mode: "new" | "known"; engineer_id: string; name: string; phone: string };
-const EMPTY: Form = { mode: "new", engineer_id: "", name: "", phone: "" };
+type Form = { mode: "new" | "known"; engineer_id: string; name: string; phone: string; sends_reports: boolean; user_id: string };
+const EMPTY: Form = { mode: "new", engineer_id: "", name: "", phone: "", sends_reports: false, user_id: "" };
 
 /** The project's engineers: people from outside who take work paid per m² and manage their own workers. Not employees or users. */
 export default function ProjectEngineers({ projectId }: { projectId: string }) {
-    const canEdit = usePermission().hasPermission("edit projects");
+    const { hasPermission } = usePermission();
+    const canEdit = hasPermission("edit projects");
+    /** The account an engineer signs in with is chosen from the users. */
+    const seesAccounts = hasPermission("view users");
+    const [accounts, setAccounts] = useState<Account[]>([]);
     const [engineers, setEngineers] = useState<Engineer[] | null>(null);
     const [available, setAvailable] = useState<Person[]>([]);
     const [error, setError] = useState("");
@@ -29,12 +35,15 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     const [modal, setModal] = useState<{ engineer: Engineer | null } | null>(null);
     const [form, setForm] = useState<Form>(EMPTY);
     const [removeTarget, setRemoveTarget] = useState<Engineer | null>(null);
+    /** The engineer whose details are open. */
+    const [opened, setOpened] = useState<number | null>(null);
 
     const load = useCallback(async () => {
         try {
             const { data } = (await axiosInstance.get(`/construction/projects/${projectId}/engineers`)).data;
             setEngineers(data.engineers);
             setAvailable(data.available);
+            setAccounts(data.accounts);
             setError("");
         } catch (requestError) {
             setError(apiError(requestError));
@@ -44,6 +53,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
 
     const choices = useMemo(() => available.map(person => ({ value: String(person.id), label: person.name, pick: namePhone(person.name, person.phone) })), [available]);
 
+    if (opened) return <ProjectEngineerDetails projectId={projectId} engineerId={opened} onBack={() => setOpened(null)}/>;
     if (error) return <div role="alert" className="alert alert-danger">{error}</div>;
     if (!engineers) return <AppLoader size="table"/>;
 
@@ -65,7 +75,7 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
     };
 
     const open = (engineer: Engineer | null) => {
-        setForm({ ...EMPTY, name: engineer?.name ?? "", phone: engineer?.phone ?? "" });
+        setForm({ ...EMPTY, name: engineer?.name ?? "", phone: engineer?.phone ?? "", sends_reports: engineer?.sends_reports ?? false, user_id: engineer?.user_id ? String(engineer.user_id) : "" });
         setFormError("");
         setModal({ engineer });
     };
@@ -75,7 +85,12 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
         const engineer = modal?.engineer;
         const known = !engineer && form.mode === "known";
         if (known && !form.engineer_id) return setFormError("Select an engineer.");
-        const details = known ? { engineer_id: Number(form.engineer_id) } : { name: form.name.trim(), phone: form.phone.trim() };
+        const details = {
+            ...(known ? { engineer_id: Number(form.engineer_id) } : { name: form.name.trim(), phone: form.phone.trim() }),
+            sends_reports: form.sends_reports,
+            // Someone registered before keeps the account they have; it is changed by editing them.
+            ...(seesAccounts && !known ? { user_id: form.user_id ? Number(form.user_id) : null } : {}),
+        };
         void run(
             () => engineer
                 ? axiosInstance.patch(`/construction/project-engineers/${engineer.id}`, details)
@@ -91,16 +106,19 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
         </div>
         {engineers.length
             ? <div className="construction-record-detail__table-wrap"><table>
-                <thead><tr><th>Engineer</th><th>Phone</th><th>Register date</th><th>Who</th>{canEdit && <th className="project-breakdown__actions">Actions</th>}</tr></thead>
+                <thead><tr><th>Engineer</th><th>Phone</th><th>Site reports</th>{seesAccounts && <th>Login account</th>}<th>Register date</th><th>Who</th><th className="project-breakdown__actions">Actions</th></tr></thead>
                 <tbody>{engineers.map(engineer => <tr key={engineer.id}>
-                    <td><b>{engineer.name}</b></td>
+                    <td><button type="button" className="engineer-open" onClick={() => setOpened(engineer.engineer_id)}>{engineer.name}</button></td>
                     <td>{engineer.phone || "—"}</td>
+                    <td>{engineer.sends_reports ? "Every day" : "No"}</td>
+                    {seesAccounts && <td>{engineer.account || "—"}</td>}
                     <td>{dateTimeText(engineer.created_at)}</td>
                     <td><WhoCell who={engineer.who} who_action={engineer.who_action}/></td>
-                    {canEdit && <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
-                        <button type="button" title="Edit engineer" aria-label={`Edit ${engineer.name}`} onClick={() => open(engineer)}><Icon name="edit" size={15}/></button>
-                        <button type="button" className="danger" title="Remove engineer" aria-label={`Remove ${engineer.name}`} onClick={() => setRemoveTarget(engineer)}><Icon name="delete" size={15}/></button>
-                    </div></td>}
+                    <td className="project-breakdown__actions"><div className="row-actions construction-row-actions">
+                        <button type="button" title="View engineer" aria-label={`View ${engineer.name}`} onClick={() => setOpened(engineer.engineer_id)}><Icon name="eye" size={15}/></button>
+                        {canEdit && <><button type="button" title="Edit engineer" aria-label={`Edit ${engineer.name}`} onClick={() => open(engineer)}><Icon name="edit" size={15}/></button>
+                        <button type="button" className="danger" title="Remove engineer" aria-label={`Remove ${engineer.name}`} onClick={() => setRemoveTarget(engineer)}><Icon name="delete" size={15}/></button></>}
+                    </div></td>
                 </tr>)}</tbody>
             </table></div>
             : <p className="construction-record-detail__empty">No engineers are assigned to this project yet.</p>}
@@ -133,6 +151,14 @@ export default function ProjectEngineers({ projectId }: { projectId: string }) {
                             <input type="tel" required maxLength={40} value={form.phone} onChange={event => setForm({ ...form, phone: event.target.value })} placeholder="e.g. +252 61 234 5678"/>
                         </label>
                     </>}
+                <label className="field full engineer-reports"><input type="checkbox" checked={form.sends_reports} onChange={event => setForm({ ...form, sends_reports: event.target.checked })}/>
+                    <span>Sends a daily site report<small>Their workers, attendance and photos of what was done today.</small></span>
+                </label>
+                {seesAccounts && form.mode === "new" && <label className="field full"><span>Login account</span>
+                    <SearchSelect value={form.user_id} placeholder="No account" onChange={value => setForm({ ...form, user_id: value })}
+                        choices={[{ value: "", label: "No account" }, ...accounts.map(account => ({ value: String(account.id), label: account.name, hint: account.email }))]}/>
+                    <small>With an account the engineer signs in and sends the report. They see only their own reports.</small>
+                </label>}
                 <label className="field full"><span>Register date</span>
                     <input disabled value={dateTimeText(modal?.engineer?.created_at ?? new Date().toISOString())}/>
                 </label>

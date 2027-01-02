@@ -204,48 +204,6 @@ export const useAuthCheck = () => {
 };
 
 /**
- * Hook for password reset request
- */
-export const useForgotPassword = () => {
-    return useMutation({
-        mutationFn: (email: string) => authService.forgotPassword(email),
-        onSuccess: () => {
-            toast.success("Password reset link sent to your email");
-        },
-        onError: (error: any) => {
-            const message = getErrorMessage(error);
-            toast.error(message);
-        },
-    });
-};
-
-/**
- * Hook for password reset
- */
-export const useResetPassword = () => {
-    const navigate = useNavigate();
-
-    return useMutation({
-        mutationFn: (resetData: {
-            token: string;
-            email: string;
-            password: string;
-            password_confirmation: string;
-        }) => authService.resetPassword(resetData),
-        onSuccess: () => {
-            toast.success(
-                "Password reset successfully. Please login with your new password."
-            );
-            navigate("/auth/login");
-        },
-        onError: (error: any) => {
-            const message = getErrorMessage(error);
-            toast.error(message);
-        },
-    });
-};
-
-/**
  * Hook for locking user session
  */
 export const useLock = () => {

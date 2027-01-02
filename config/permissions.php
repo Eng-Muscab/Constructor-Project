@@ -11,13 +11,14 @@ return [
         'projects' => ['view', 'create', 'edit', 'delete'],
         'project status' => ['manage'],
         'extra money' => ['manage'],
+        'site reports' => ['view', 'create', 'delete'],
         'work categories' => ['view', 'create', 'edit', 'delete'],
 
         'employees' => ['view', 'create', 'edit', 'delete'],
-        'departments' => ['view', 'create', 'edit', 'delete'],
         'positions' => ['view', 'create', 'edit', 'delete'],
         'customers' => ['view', 'create', 'edit', 'delete'],
-        'attendance' => ['view', 'create'],
+        'site workers' => ['view', 'create', 'edit', 'delete'],
+        'attendance' => ['view'],
 
         'materials' => ['view', 'create', 'edit', 'delete'],
         'equipment' => ['view', 'create', 'edit', 'delete'],
@@ -48,9 +49,8 @@ return [
      */
     'menu' => [
         'Dashboard' => ['dashboard' => 'Dashboard'],
-        // "Project" keeps these apart from the departments of the employees.
-        'Projects' => ['projects' => 'Projects', 'project status' => 'Project Status', 'extra money' => 'Extra Money', 'work categories' => 'Project Departments'],
-        'People' => ['employees' => 'Employees', 'departments' => 'Departments', 'positions' => 'Titles', 'customers' => 'Customers', 'attendance' => 'Attendance'],
+        'Projects' => ['projects' => 'Projects', 'project status' => 'Project Status', 'extra money' => 'Extra Money', 'site reports' => 'Site Reports', 'work categories' => 'Departments'],
+        'People' => ['employees' => 'Employees', 'positions' => 'Titles', 'customers' => 'Customers', 'site workers' => 'Site Workers', 'attendance' => 'Attendance'],
         'Equipment' => ['materials' => 'Materials', 'equipment' => 'Machines'],
         'Finance & Payroll' => [
             'transactions' => 'Transactions', 'cancelled payments' => 'Cancelled Payments', 'payment methods' => 'Payment Methods', 'waafi settings' => 'Waafi',
@@ -66,6 +66,7 @@ return [
      * When a screen is made, move its line to the modules above.
      */
     'without_screen' => [
+        'departments' => ['view', 'create', 'edit', 'delete'],
         'chart of accounts' => ['view', 'create', 'edit', 'delete'],
         'cash accounts' => ['view', 'create', 'edit', 'delete'],
         'bank accounts' => ['view', 'create', 'edit', 'delete'],

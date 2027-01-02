@@ -38,6 +38,7 @@ export const constructionSections: MenuSection[] = [
         label: "Projects",
         items: [
             link("projects", "Projects", "building", "/construction/projects", ["view projects"]),
+            link("site-reports", "Site Reports", "image", "/construction/site-reports", ["view site reports"]),
             link("work-categories", "Departments", "settings", "/construction/work-categories", ["view work categories"]),
         ],
     },
@@ -46,10 +47,11 @@ export const constructionSections: MenuSection[] = [
         label: "People",
         items: [
             {
-                ...link("employees", "Employees", "users", "/construction/employees", ["view employees", "view departments", "view positions"]),
-                matchRoutes: ["/construction/employees", "/construction/departments", "/construction/positions"],
+                ...link("employees", "Employees", "users", "/construction/employees", ["view employees", "view positions"]),
+                matchRoutes: ["/construction/employees", "/construction/positions"],
             },
             link("customers", "Customers", "users", "/construction/customers", ["view customers"]),
+            link("site-workers", "Site Workers", "users", "/construction/site-workers", ["view site workers"]),
             {
                 ...link("attendance", "Attendance", "calendar", "/construction/attendance", ["view attendance", "view payroll periods"]),
                 matchRoutes: ["/construction/attendance", "/construction/weekly-salaries"],
@@ -158,7 +160,6 @@ export const visibleSidebarSections = (access: SidebarAccessChecker): MenuSectio
 
 /** One of these opens the page, so a menu never leads someone to a page they may not see. */
 const TAB_VIEW_PERMISSIONS: Record<string, string[]> = {
-    "/construction/departments": ["view departments"],
     "/construction/positions": ["view positions"],
     "/construction/attendance": ["view attendance"],
     "/construction/weekly-salaries": ["view payroll periods"],

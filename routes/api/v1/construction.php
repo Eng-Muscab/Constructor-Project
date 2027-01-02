@@ -14,6 +14,8 @@ use App\Http\Controllers\Api\ReportController;
 use App\Http\Controllers\Api\StatementController;
 use App\Http\Controllers\Api\TransactionController;
 use App\Http\Controllers\Api\WaafiSettingsController;
+use App\Http\Controllers\Api\SiteReportController;
+use App\Http\Controllers\Api\SiteWorkerController;
 use App\Http\Controllers\Api\WeeklySalaryController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -56,6 +58,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::post('/project-budgets/{budgetId}/approve', [ConstructionWorkflowController::class, 'approveProjectBudget']);
     Route::post('/project-budgets/{budgetId}/revisions', [ConstructionWorkflowController::class, 'requestBudgetRevision']);
     Route::post('/budget-revisions/{revisionId}/approve', [ConstructionWorkflowController::class, 'approveBudgetRevision']);
+    Route::get('/projects/{projectId}/open-work', [ConstructionWorkflowController::class, 'openProjectWork']);
     Route::post('/projects/{projectId}/status', [ConstructionWorkflowController::class, 'changeProjectStatus']);
     Route::post('/work-activities/{activityId}/progress', [ConstructionWorkflowController::class, 'recordActivityProgress']);
 
@@ -71,7 +74,18 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::post('/inventory/returns', [ConstructionWorkflowController::class, 'returnMaterials']);
     Route::post('/inventory/adjustments', [ConstructionWorkflowController::class, 'adjustStock']);
     Route::get('/attendance', [AttendanceController::class, 'index']);
-    Route::post('/attendance', [AttendanceController::class, 'store']);
+    Route::get('/site-reports', [SiteReportController::class, 'index']);
+    Route::get('/site-reports/options', [SiteReportController::class, 'options']);
+    Route::get('/site-reports/today', [SiteReportController::class, 'today']);
+    Route::post('/site-reports', [SiteReportController::class, 'store']);
+    Route::get('/site-reports/{id}', [SiteReportController::class, 'show'])->whereNumber('id');
+    Route::delete('/site-reports/{id}', [SiteReportController::class, 'destroy'])->whereNumber('id');
+    Route::post('/site-reports/{id}/images', [SiteReportController::class, 'storeImage'])->whereNumber('id');
+    Route::delete('/site-reports/{id}/images/{imageId}', [SiteReportController::class, 'destroyImage'])->whereNumber(['id', 'imageId']);
+    Route::get('/site-workers', [SiteWorkerController::class, 'index']);
+    Route::post('/site-workers', [SiteWorkerController::class, 'store']);
+    Route::patch('/site-workers/{id}', [SiteWorkerController::class, 'update'])->whereNumber('id');
+    Route::delete('/site-workers/{id}', [SiteWorkerController::class, 'destroy'])->whereNumber('id');
     Route::get('/weekly-salaries', [WeeklySalaryController::class, 'index']);
     Route::post('/weekly-salaries/payments', [WeeklySalaryController::class, 'pay']);
     Route::get('/payroll-records', [ConstructionWorkflowController::class, 'listPayrollRecords']);
@@ -88,6 +102,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
     Route::get('/projects/{projectId}/summary', [ProjectBreakdownController::class, 'summary'])->whereNumber('projectId');
     Route::get('/projects/{projectId}/expenses', [ProjectBreakdownController::class, 'expenses'])->whereNumber('projectId');
     Route::put('/projects/{projectId}/sections', [ProjectBreakdownController::class, 'updateSections'])->whereNumber('projectId');
+    Route::put('/projects/{projectId}/structure', [ProjectBreakdownController::class, 'updateStructure'])->whereNumber('projectId');
     Route::post('/projects/{projectId}/contract-additions', [ProjectBreakdownController::class, 'storeContractAddition'])->whereNumber('projectId');
     Route::delete('/project-contract-additions/{additionId}', [ProjectBreakdownController::class, 'destroyContractAddition'])->whereNumber('additionId');
     Route::post('/projects/{projectId}/contract-files', [ProjectBreakdownController::class, 'storeContractFiles'])->whereNumber('projectId');
@@ -103,6 +118,7 @@ Route::middleware(['auth:sanctum', 'active.user', 'unlocked.session', 'delete.re
 
     Route::get('/districts', fn () => response()->json(['data' => collect(config('construction.districts'))->map(fn ($flag, $name) => ['name' => $name, 'flag' => $flag])->values()]));
     Route::get('/projects/{projectId}/engineers', [ProjectEngineerController::class, 'index'])->whereNumber('projectId');
+    Route::get('/projects/{projectId}/engineers/{engineerId}', [ProjectEngineerController::class, 'show'])->whereNumber(['projectId', 'engineerId']);
     Route::post('/projects/{projectId}/engineers', [ProjectEngineerController::class, 'store'])->whereNumber('projectId');
     Route::patch('/project-engineers/{id}', [ProjectEngineerController::class, 'update'])->whereNumber('id');
     Route::delete('/project-engineers/{id}', [ProjectEngineerController::class, 'destroy'])->whereNumber('id');

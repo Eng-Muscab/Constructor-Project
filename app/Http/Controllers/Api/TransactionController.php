@@ -18,7 +18,7 @@ class TransactionController extends Controller
 {
     use ApiResponseTrait, WorksOnProjects;
 
-    private const TYPES = ['revenue', 'salary', 'expense', 'engineer', 'material', 'rental', 'supplier', 'other'];
+    private const TYPES = ['revenue', 'salary', 'expense', 'engineer', 'worker', 'material', 'rental', 'supplier', 'other'];
 
     public function index(Request $request)
     {
@@ -147,8 +147,12 @@ class TransactionController extends Controller
                     WHERE paid.payment_id = payments.id AND paid.target_type = 'project_work' AND rental.type = 'rental' LIMIT 1)";
         $employee = "TRIM(CONCAT(employees.first_name, ' ', employees.last_name))";
 
-        $type = "CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'project_work' THEN IF({$rented} IS NULL, 'engineer', 'rental') WHEN 'material_invoice' THEN 'material' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END";
-        $details = "COALESCE(suppliers.name,
+        // Salaries of site workers are paid out of the engineer's money.
+        $workers = "(SELECT CONCAT(GROUP_CONCAT(DISTINCT workers.name ORDER BY workers.name SEPARATOR ', '), ' — ', MIN(projects.name)) FROM site_worker_payments wages JOIN engineer_workers workers ON workers.id = wages.engineer_worker_id
+                    JOIN projects ON projects.id = wages.project_id WHERE wages.payment_id = payments.id)";
+
+        $type = "CASE {$target} WHEN 'weekly_salary' THEN 'salary' WHEN 'payroll_record' THEN 'salary' WHEN 'construction_expense' THEN 'expense' WHEN 'project_work' THEN IF(EXISTS (SELECT 1 FROM site_worker_payments wages WHERE wages.payment_id = payments.id), 'worker', IF({$rented} IS NULL, 'engineer', 'rental')) WHEN 'material_invoice' THEN 'material' WHEN 'supplier_invoice' THEN 'supplier' ELSE 'other' END";
+        $details = "COALESCE(suppliers.name, {$workers},
                     (SELECT GROUP_CONCAT({$employee} ORDER BY employees.first_name SEPARATOR ', ') FROM weekly_salary_payments weekly JOIN employees ON employees.id = weekly.employee_id WHERE weekly.payment_id = payments.id),
                     (SELECT GROUP_CONCAT({$employee} ORDER BY employees.first_name SEPARATOR ', ') FROM payroll_payments monthly JOIN payroll_records records ON records.id = monthly.payroll_record_id JOIN employees ON employees.id = records.employee_id WHERE monthly.payment_id = payments.id),
                     (SELECT CONCAT(expenses.expense_no, ' — ', expenses.description) FROM payment_allocations paid JOIN construction_expenses expenses ON expenses.id = paid.target_id WHERE paid.payment_id = payments.id AND paid.target_type = 'construction_expense' LIMIT 1),

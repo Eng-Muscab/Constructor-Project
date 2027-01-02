@@ -363,65 +363,6 @@ html[data-theme="dark"] .login-screen .login-form > label > span {
     color: #E2ECFA !important;
 }
 
-html[data-theme="dark"] .login-screen .login-form > label > .login-password-heading,
-.login-screen .login-form > label > .login-password-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    height: auto !important;
-    min-height: 0 !important;
-    margin-bottom: 6px;
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    box-shadow: none !important;
-}
-
-.login-screen .login-password-heading > span {
-    margin: 0 !important;
-    color: #1E293B !important;
-    font-size: 13px;
-    font-weight: 600;
-}
-
-html[data-theme="dark"] .login-screen .login-password-heading > span {
-    color: #E2ECFA !important;
-}
-
-.login-password-heading .login-forgot-password {
-    border: 0 !important;
-    padding: 0;
-    background: transparent !important;
-    color: #1E63C8;
-    font: inherit;
-    font-size: 12.5px;
-    font-weight: 500;
-    cursor: pointer;
-}
-
-html[data-theme="dark"] .login-password-heading .login-forgot-password {
-    color: #2E7BF6;
-}
-
-.login-password-heading .login-forgot-password:hover:not(:disabled) {
-    color: #174FA3;
-    text-decoration: underline;
-}
-
-html[data-theme="dark"] .login-password-heading .login-forgot-password:hover:not(:disabled) {
-    color: #60A5FA;
-}
-
-.login-password-heading .login-forgot-password:disabled {
-    color: #94A3B8;
-    cursor: not-allowed;
-    opacity: .75;
-}
-
-html[data-theme="dark"] .login-password-heading .login-forgot-password:disabled {
-    color: #5E7696;
-}
-
 .login-screen .login-form > label > div:not(.login-password-heading) {
     height: 44px !important;
     min-height: 44px;

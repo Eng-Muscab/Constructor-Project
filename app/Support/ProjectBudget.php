@@ -69,15 +69,17 @@ class ProjectBudget
     /**
      * Runs a change to a project's costs and undoes it when it makes a section use more than its limit.
      * Changes that add nothing to a section always pass, also when the section is already over its limit.
+     * A completed project gets no new work.
      */
-    public static function guard(?int $projectId, callable $change): mixed
+    public static function guard(?int $projectId, callable $original): mixed
     {
-        return DB::transaction(function () use ($projectId, $change) {
+        return DB::transaction(function () use ($projectId, $original) {
             // Locking the project first makes two people saving at the same moment wait for each other.
             $project = $projectId ? DB::table('projects')->where('id', $projectId)->lockForUpdate()->first() : null;
             if (! $project) {
-                return $change();
+                return $original();
             }
+            $change = fn () => ProjectWork::keepCompleted($projectId, $original);
             $sections = self::sections($projectId);
             $before = self::used($project, $sections);
             $result = $change();

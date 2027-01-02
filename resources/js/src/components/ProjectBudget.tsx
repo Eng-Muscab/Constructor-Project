@@ -19,6 +19,8 @@ export type SectionBudget = {
     id: number;
     code: string;
     name: string;
+    /** "Structural" for Sub-structure and Super-structure, which share its percentage. */
+    part_of: string | null;
     budget_percent: number;
     /** The section's share of the contract. */
     allocated_amount: number;

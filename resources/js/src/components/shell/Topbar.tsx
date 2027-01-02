@@ -29,9 +29,11 @@ type SearchItem = {
 
 const LOOKING_FOR: SearchItem[] = [
     { label: "Projects", path: "/construction/projects", icon: "building", permissions: ["view projects"] },
+    { label: "Site Reports", path: "/construction/site-reports", icon: "image", permissions: ["view site reports"] },
     { label: "Departments", path: "/construction/work-categories", icon: "filter", permissions: ["view work categories"] },
     { label: "Employees", path: "/construction/employees", icon: "users", permissions: ["view employees"] },
     { label: "Customers", path: "/construction/customers", icon: "users", permissions: ["view customers"] },
+    { label: "Site Workers", path: "/construction/site-workers", icon: "users", permissions: ["view site workers"] },
     { label: "Attendance", path: "/construction/attendance", icon: "calendar", permissions: ["view attendance"] },
     { label: "Weekly Salaries", path: "/construction/weekly-salaries", icon: "wallet", permissions: ["view payroll periods"] },
     { label: "Transactions", path: "/construction/transactions", icon: "receipt", permissions: ["view transactions"] },

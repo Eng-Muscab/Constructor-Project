@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import Icon, { type IconName } from "../components/Icon";
 import ProjectBreakdown from "../components/ProjectBreakdown";
+import SiteReports from "../components/SiteReports";
 import ProjectEngineers from "../components/ProjectEngineers";
 import { ProjectContracts } from "../components/ProjectBudget";
 import ProjectExpenses from "../components/ProjectExpenses";
@@ -21,17 +22,15 @@ type DetailTab = {
     label: string;
     icon: IconName;
     fields?: DetailField[];
-    kind?: RecordKind | "images" | "breakdown" | "expenses" | "contracts" | "engineers";
+    kind?: RecordKind | "images" | "breakdown" | "expenses" | "contracts" | "engineers" | "site-reports";
 };
 type DetailRow = Record<string, unknown>;
 
 const DETAIL_TABS: Record<string, DetailTab[]> = {
     employees: [
-        { label: "Overview", icon: "users", fields: [{ key: "full_name", label: "Full name", icon: "user" }, { key: "phone", label: "Phone" }, { key: "department", label: "Department", icon: "building" }, { key: "title", label: "Title", icon: "award" }, { key: "hire_date", label: "Hire date", icon: "calendar" }, { key: "last_day", label: "Last day worked", icon: "calendar" }, { key: "salary_type", label: "Salary type", icon: "wallet" }, { key: "salary_amount", label: "Salary", icon: "wallet" }] },
+        { label: "Overview", icon: "users", fields: [{ key: "full_name", label: "Full name", icon: "user" }, { key: "phone", label: "Phone" }, { key: "title", label: "Title", icon: "award" }, { key: "hire_date", label: "Hire date", icon: "calendar" }, { key: "salary_amount", label: "Monthly salary", icon: "wallet" }] },
         { label: "Salary Charges", icon: "receipt", kind: "salaries" },
         { label: "Salary Payments", icon: "wallet", kind: "payments" },
-        { label: "Projects", icon: "building", kind: "projects" },
-        { label: "Attendance", icon: "calendar", kind: "attendance" },
     ],
     customers: [
         { label: "Overview", icon: "users", fields: [{ key: "name", label: "Name", icon: "user" }, { key: "customer_type", label: "Customer type", icon: "tag" }, { key: "phone", label: "Phone" }, { key: "register_date", label: "Register date", icon: "calendar" }, { key: "contact_name", label: "Contact name", icon: "user" }, { key: "contact_phone", label: "Contact phone" }] },
@@ -53,6 +52,7 @@ const DETAIL_TABS: Record<string, DetailTab[]> = {
         ] },
         { label: "Breakdown", icon: "layers", kind: "breakdown" },
         { label: "Engineers", icon: "users", kind: "engineers" },
+        { label: "Site Reports", icon: "calendar", kind: "site-reports" },
         { label: "Expenses", icon: "receipt", kind: "expenses" },
         { label: "Contracts", icon: "briefcase", kind: "contracts" },
     ],
@@ -84,7 +84,7 @@ const displayValue = (key: string, value: unknown): string => {
     if (key === "salary_amount") return money(Number(value), "USD");
     if (key === "customer_type") return statusLabel(String(value));
     if (["contract_amount"].includes(key) || key === "default_unit_cost") return Number(value).toLocaleString(undefined, { maximumFractionDigits: 2 });
-    if (["status", "approval_status", "salary_type"].includes(key)) return statusLabel(String(value));
+    if (["status", "approval_status"].includes(key)) return statusLabel(String(value));
     return String(value);
 };
 
@@ -103,9 +103,7 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
     const seesSalaries = hasPermission("edit employees") || hasPermission("view payroll periods");
     const tabs = DETAIL_TABS[resource]
         // A project shows only its images here: its money is in the Breakdown tab.
-        ? [...DETAIL_TABS[resource].filter(tab => (tab.kind !== "expenses" || hasPermission("view construction expenses"))
-            // Company staff are paid through payroll; only those with attendance have projects and days.
-            && (resource !== "employees" || !["projects", "attendance"].includes(tab.kind ?? "") || !!related?.attendance.length)
+        ? [...DETAIL_TABS[resource].filter(tab => (tab.kind !== "expenses" || hasPermission("view construction expenses")) && (tab.kind !== "site-reports" || hasPermission("view site reports"))
             && (!["salaries", "payments"].includes(tab.kind ?? "") || (resource === "customers" ? hasPermission("view revenues") : seesSalaries))), IMAGES_TAB]
         : [];
     const title = TITLES[resource] || "Record";
@@ -163,9 +161,9 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
     if (!tabs.length) return <section className="construction-record-detail"><div role="alert" className="alert alert-danger">Unknown record type.</div></section>;
 
     const activeDetailTab = tabs[activeTab];
-    // Names of the department and title, and the last day worked, come with the related records.
-    const shown: DetailRow = { ...record, department: related?.department, title: related?.title, last_day: related?.last_day };
-    const salary = Number(record?.salary_amount) > 0 ? `${money(Number(record?.salary_amount), "USD")} / ${{ daily: "day", weekly: "week", monthly: "month" }[String(record?.salary_type)] ?? "month"}` : "";
+    // The name of the title comes with the related records.
+    const shown: DetailRow = { ...record, title: related?.title };
+    const salary = Number(record?.salary_amount) > 0 ? `${money(Number(record?.salary_amount), "USD")} / month` : "";
     const reloadRelated = () => void axiosInstance.get(`/construction/${resource}/${id}/details`)
         .then(response => setRelated(response.data.data))
         .catch((requestError: unknown) => setRelatedError(errorMessage(requestError, "Could not load related records.")));
@@ -209,11 +207,11 @@ export default function ConstructionRecordDetails({ resource }: { resource: stri
 
                     <section className="construction-record-detail__card panel">
                         <h3><Icon name={activeDetailTab.icon} size={17}/>{activeDetailTab.label}</h3>
-                        {activeDetailTab.kind === "breakdown" && id ? <ProjectBreakdown projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "engineers" && id ? <ProjectEngineers projectId={id}/> : activeDetailTab.kind === "contracts" && id ? <ProjectContracts projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "expenses" && id ? <ProjectExpenses key={`${id}-${breakdownVersion}`} projectId={id}/> : activeDetailTab.kind === "images" && id ? <RecordImages key={`${resource}-${id}`} resource={resource} recordId={id} onPrimary={url => setRecord(current => current && { ...current, image_url: url })}/> : activeDetailTab.kind
+                        {activeDetailTab.kind === "breakdown" && id ? <ProjectBreakdown projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "site-reports" && id ? <SiteReports key={id} projectId={id}/> : activeDetailTab.kind === "engineers" && id ? <ProjectEngineers projectId={id}/> : activeDetailTab.kind === "contracts" && id ? <ProjectContracts projectId={id} onChange={() => setBreakdownVersion(version => version + 1)}/> : activeDetailTab.kind === "expenses" && id ? <ProjectExpenses key={`${id}-${breakdownVersion}`} projectId={id}/> : activeDetailTab.kind === "images" && id ? <RecordImages key={`${resource}-${id}`} resource={resource} recordId={id} onPrimary={url => setRecord(current => current && { ...current, image_url: url })}/> : activeDetailTab.kind
                             ? relatedLoading ? <AppLoader size="table"/> : related && record && resource === "employees" && (activeDetailTab.kind === "salaries" || activeDetailTab.kind === "payments") ? <EmployeeSalaries key={activeDetailTab.kind} list={activeDetailTab.kind} about={related} onChange={reloadRelated}
-                                employee={{ id: String(id), name: displayName, status: String(record.status), salary_type: record.salary_type as string | null, salary_amount: record.salary_amount as string | null }}/> : related && <RecordTable kind={activeDetailTab.kind as RecordKind} about={related} resource={resource}/>
+                                employee={{ id: String(id), name: displayName, status: String(record.status), salary_amount: record.salary_amount as string | null }}/> : related && <RecordTable kind={activeDetailTab.kind as RecordKind} about={related} resource={resource}/>
                             : <dl>
-                                {(activeDetailTab.fields ?? []).filter(field => (field.key !== "last_day" || related?.last_day) && (field.key in shown || !["salary_type", "salary_amount"].includes(field.key))).map(field => <div key={field.key}>
+                                {(activeDetailTab.fields ?? []).filter(field => field.key in shown || field.key !== "salary_amount").map(field => <div key={field.key}>
                                     <dt>{field.icon && <Icon name={field.icon} size={14}/>}{field.label}</dt>
                                     <dd>{displayValue(field.key, shown[field.key])}</dd>
                                 </div>)}

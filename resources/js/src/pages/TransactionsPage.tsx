@@ -47,7 +47,7 @@ type Answer = {
 const DIRECTIONS = [{ value: "in", label: "Money in" }, { value: "out", label: "Money out" }];
 const TYPES = [
     { value: "revenue", label: "Receipt" }, { value: "salary", label: "Salary" }, { value: "expense", label: "Expense" },
-    { value: "engineer", label: "Engineer" }, { value: "material", label: "Material" }, { value: "rental", label: "Rental" },
+    { value: "engineer", label: "Engineer" }, { value: "worker", label: "Site worker" }, { value: "material", label: "Material" }, { value: "rental", label: "Rental" },
     { value: "supplier", label: "Supplier" }, { value: "other", label: "Other" },
 ];
 const typeLabel = (type: string) => TYPES.find(({ value }) => value === type)?.label ?? type;

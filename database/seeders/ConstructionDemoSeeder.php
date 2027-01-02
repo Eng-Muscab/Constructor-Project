@@ -410,14 +410,14 @@ class ConstructionDemoSeeder extends Seeder
     private function seedUsers(int $companyId): array
     {
         $rolePermissions = [
-            'Site Manager' => ['view dashboard', 'view projects', 'view work categories', 'view employees', 'view departments', 'view positions', 'view users'],
+            'Site Manager' => ['view dashboard', 'view projects', 'view work categories', 'view employees', 'view positions', 'view users'],
             'Project Engineer' => ['view projects', 'view work categories', 'view materials'],
             'Site Supervisor' => ['view projects', 'view employees', 'view materials'],
             'Procurement Officer' => ['view materials'],
             'Store Keeper' => ['view materials'],
             'Accountant' => ['view dashboard', 'view expense categories', 'view construction expenses', 'view payroll periods'],
             'Finance' => ['view dashboard', 'view expense categories', 'view construction expenses'],
-            'HR Officer' => ['view employees', 'view departments', 'view positions', 'view payroll periods'],
+            'HR Officer' => ['view employees', 'view positions', 'view payroll periods'],
             'Equipment Manager' => ['view equipment', 'view employees', 'view projects'],
             'Safety Officer' => ['view employees', 'view projects'],
             'Quality Inspector' => ['view projects', 'view work categories'],

@@ -28,6 +28,14 @@ $districts = [
     'Yaaqshiid' => '/assets/img/districts/yaaqshiid.jpg',
 ];
 
+// What the building itself starts with, also when it is divided into Sub-structure and Super-structure.
+$structuralParts = [
+    ['code' => 'faryamo', 'name' => 'Faryamo', 'type' => 'work', 'floors' => true],
+    ['code' => 'feyrole', 'name' => 'Feyrole', 'type' => 'work', 'floors' => true],
+    ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
+    ['code' => 'rental', 'name' => 'Rentals', 'type' => 'rental', 'floors' => false],
+];
+
 return [
     'districts' => $districts,
     // Decides which day "today" is when attendance is taken.
@@ -42,12 +50,9 @@ return [
     ],
     // The parts each section starts with. A part with floors gets one line per floor of the project.
     'project_parts' => [
-        'structural' => [
-            ['code' => 'faryamo', 'name' => 'Faryamo', 'type' => 'work', 'floors' => true],
-            ['code' => 'feyrole', 'name' => 'Feyrole', 'type' => 'work', 'floors' => true],
-            ['code' => 'material', 'name' => 'Material', 'type' => 'material', 'floors' => false],
-            ['code' => 'rental', 'name' => 'Rentals', 'type' => 'rental', 'floors' => false],
-        ],
+        'structural' => $structuralParts,
+        'sub_structure' => $structuralParts,
+        'super_structure' => $structuralParts,
         'finishing' => [
             ['code' => 'tubiste', 'name' => 'Tubiste', 'type' => 'work', 'floors' => true],
             ['code' => 'korontiste', 'name' => 'Korontiste', 'type' => 'work', 'floors' => true],
@@ -99,12 +104,10 @@ return [
         'positions' => [
             'table' => 'positions',
             'permission' => 'positions',
-            'filters' => ['department_id'],
             'search' => ['title'],
-            'fields' => ['department_id', 'title', 'description'],
+            'fields' => ['title', 'description'],
             'required' => ['title'],
-            'relations' => ['department_id' => 'departments'],
-            'rules' => ['department_id' => 'nullable|integer|exists:departments,id', 'title' => 'string|max:120', 'description' => 'nullable|string'],
+            'rules' => ['title' => 'string|max:120', 'description' => 'nullable|string'],
         ],
         'customers' => [
             'table' => 'customers',
@@ -114,20 +117,21 @@ return [
             'date' => 'register_date',
             'search' => ['customer_code', 'name', 'phone', 'contact_name', 'contact_phone'],
             'fields' => ['customer_type', 'name', 'phone', 'contact_name', 'contact_phone', 'register_date'],
-            'required' => ['customer_type', 'name', 'phone', 'contact_name', 'contact_phone'],
-            'rules' => ['customer_type' => 'in:company,person', 'name' => 'string|max:180', 'phone' => 'string|max:40|phone', 'contact_name' => 'string|max:150', 'contact_phone' => 'string|max:40|phone', 'register_date' => 'date'],
+            'required' => ['customer_type', 'name', 'phone'],
+            'rules' => ['customer_type' => 'in:company,person', 'name' => 'string|max:180', 'phone' => 'string|max:40|phone', 'contact_name' => 'nullable|string|max:150', 'contact_phone' => 'nullable|string|max:40|phone', 'register_date' => 'date'],
         ],
+        // The office staff. Their salary is for a month and is paid through payroll; who works on a building is a site worker of an engineer.
         'employees' => [
             'table' => 'employees',
             'code' => ['column' => 'employee_no', 'prefix' => 'EMP', 'separator' => ''],
             'permission' => 'employees',
-            'filters' => ['status', 'position_id', 'department_id', 'salary_type'],
+            'filters' => ['status', 'position_id'],
             'date' => 'hire_date',
             'search' => ['employee_no', 'full_name', 'phone'],
-            'fields' => ['full_name', 'phone', 'department_id', 'position_id', 'hire_date', 'salary_type', 'salary_amount', 'status'],
-            'required' => ['full_name', 'phone', 'department_id', 'salary_type', 'salary_amount'],
-            'relations' => ['department_id' => 'departments', 'position_id' => 'positions'],
-            'rules' => ['full_name' => 'string|max:100', 'phone' => 'string|max:40|phone', 'department_id' => 'integer|exists:departments,id', 'position_id' => 'nullable|integer|exists:positions,id', 'hire_date' => 'date', 'salary_type' => 'in:daily,weekly,monthly', 'salary_amount' => 'numeric|gt:0|max:99999999', 'status' => 'in:active,inactive,on_leave,terminated'],
+            'fields' => ['full_name', 'phone', 'position_id', 'hire_date', 'salary_amount', 'status'],
+            'required' => ['full_name', 'phone', 'salary_amount'],
+            'relations' => ['position_id' => 'positions'],
+            'rules' => ['full_name' => 'string|max:100', 'phone' => 'string|max:40|phone', 'position_id' => 'nullable|integer|exists:positions,id', 'hire_date' => 'date', 'salary_amount' => 'numeric|gt:0|max:99999999', 'status' => 'in:active,inactive,on_leave,terminated'],
         ],
         // 'category' is a name: an existing category is used again, a new one is added.
         'materials' => [

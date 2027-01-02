@@ -291,7 +291,6 @@ class ReportsTest extends TestCase
     {
         $customer = $this->row('customers', ['customer_code' => 'C5', 'name' => 'Hodan', 'phone' => '1']);
         DB::table('projects')->where('id', $this->project)->update(['customer_id' => $customer]);
-        DB::table('employees')->where('id', $this->asha)->update(['department_id' => $this->row('departments', ['name' => 'Masonry', 'code' => 'M'])]);
         $details = fn (string $resource, int $id) => $this->getJson("/api/v1/construction/{$resource}/{$id}/details");
 
         $this->signIn([...self::MONEY, 'view customers']);
@@ -304,7 +303,7 @@ class ReportsTest extends TestCase
         $row = $this->report('employees')->json('data.employees.0');
         $about = $details('employees', $this->asha)->assertOk()->json('data');
         $this->assertEquals([['currency_code' => 'USD', 'earned' => $row['earned'], 'paid_amount' => $row['paid'], 'balance' => $row['owed_now']]], $about['totals']);
-        $this->assertSame(['Masonry', $row['days_worked'], $row['days_absent'], '2026-12-06'], [$about['department'], $about['days_worked'], $about['days_absent'], $about['last_day']]);
+        $this->assertSame([$row['days_worked'], $row['days_absent'], '2026-12-06'], [$about['days_worked'], $about['days_absent'], $about['last_day']]);
         $this->assertEquals([['Zope', 3, 60]], array_map(fn ($project) => [$project['name'], $project['days'], $project['earned']], $about['projects']));
         $this->assertSame([2, 1], [count($about['salaries']), count($about['payments'])]);
 
